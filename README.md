@@ -53,6 +53,20 @@ A aplicação roda em `http://localhost:3000` por padrão.
 | `npm run build`    | Build de produção (`next build`)           |
 | `npm run start`    | Serve o build de produção (`next start`)   |
 | `npx tsc --noEmit` | Verificação de tipos (TypeScript)          |
+| `npm run test:unit`| Testes de componentes/utilitários (Vitest + React Testing Library) |
+| `npm test`         | Testes `node --test` existentes + Vitest   |
+
+### Testes
+
+```bash
+npm run test:unit
+npm test
+npx tsc --noEmit
+npm run build
+```
+
+O workflow `.github/workflows/ci.yml` executa `npm ci`, typecheck, testes e
+build em cada push/PR.
 
 ## Variáveis de ambiente
 

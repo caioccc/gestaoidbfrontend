@@ -33,7 +33,7 @@ function buildMonths() {
 function resolveView(isAdmin: boolean, role: string | null): DashboardView | null {
   if (isAdmin) return 'ADMIN';
   if (role === 'TESOUREIRO') return 'TESOUREIRO';
-  if (role === 'PASTOR') return 'PASTOR';
+  if (role === 'PASTOR' || role === 'ADMIN_TECNICO') return 'PASTOR';
   return null;
 }
 

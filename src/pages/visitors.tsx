@@ -13,7 +13,7 @@ export default function VisitorsPage() {
   const cardData = useChurchCardConfig();
 
   return (
-    <AuthGuard roles={['MEMBRO', 'PASTOR', 'SECRETARIA', 'TESOUREIRO']}>
+    <AuthGuard roles={['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO']}>
       <Layout>
         <PageHeader
           title={t.membersPage.tabsVisitors}

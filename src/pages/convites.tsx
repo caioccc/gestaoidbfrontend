@@ -255,7 +255,7 @@ export default function VisitorInvitesPage() {
   );
 
   return (
-    <AuthGuard roles={['MEMBRO', 'PASTOR', 'SECRETARIA', 'TESOUREIRO']}>
+    <AuthGuard roles={['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO']}>
       <Layout>
         <PageHeader title={t.visitorInvites.title} description={t.visitorInvites.subtitle}>
           <Button

@@ -35,18 +35,13 @@ import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { accountsApi } from '../api/accounts';
 import { ChurchMembership, Role } from '../types';
 import { toUpperCamelWords, isValidEmail } from '../utils/format';
+import {
+  ROLE_LABELS,
+  assignableRoleOptions,
+  canChangeMembership,
+  canRemoveMembership,
+} from '../utils/rolePermissions';
 import { useFeedback } from '../hooks/useFeedback';
-
-  const ROLE_OPTIONS: { value: Role; label: string }[] = [
-    { value: 'MEMBRO', label: 'Membro / Discipulador' },
-    { value: 'PASTOR', label: 'Pastor(a)' },
-  { value: 'TESOUREIRO', label: 'Tesoureiro(a)' },
-  { value: 'SECRETARIA', label: 'Secretário(a)' },
-  { value: 'INTERCESSAO', label: 'Intercessor(a)' },
-  { value: 'LOUVOR', label: 'Líder de Louvor & Música' },
-  { value: 'MUSICO', label: 'Músico / Voluntário' },
-  { value: 'PROFESSOR_EBD', label: 'Professor(a) de EBD' },
-];
 
 interface AddUserForm {
   email: string;
@@ -63,9 +58,28 @@ export default function UsersPage() {
   const { t } = useLanguage();
   const fb = useFeedback();
   const { user } = useAuth();
-  const { hasRole } = useRoleHelpers(user);
-  // Secretária vê a lista (somente leitura); Pastor(a)/ADMIN gerenciam.
-  const canManageUsers = hasRole('PASTOR');
+  const { canManageChurchUsers } = useRoleHelpers(user);
+  // Secretária vê a lista (somente leitura); Pastor(a)/Admin Técnico gerenciam.
+  const canManageUsers = canManageChurchUsers;
+  const roleOptions = assignableRoleOptions(user);
+  const defaultRole: Role =
+    roleOptions.find((option) => option.value === 'PASTOR')?.value ??
+    roleOptions[0]?.value ??
+    'MEMBRO';
+  // O seletor desabilitado precisa exibir o papel atual mesmo quando ele não
+  // é atribuível ao ator (Pastor, outro Admin Técnico ou o próprio vínculo).
+  const displayOptionsFor = (membership: ChurchMembership) => {
+    if (roleOptions.some((option) => option.value === membership.role)) {
+      return roleOptions;
+    }
+    return [
+      {
+        value: membership.role,
+        label: ROLE_LABELS[membership.role] ?? membership.role_display,
+      },
+      ...roleOptions,
+    ];
+  };
   const churchId = user?.church?.id ?? null;
   const [users, setUsers] = useState<ChurchMembership[]>([]);
   const [loading, setLoading] = useState(false);
@@ -94,7 +108,7 @@ export default function UsersPage() {
     initialValues: {
       email: '',
       name: '',
-      role: 'PASTOR',
+      role: defaultRole,
       password: '',
       password2: '',
     },
@@ -167,7 +181,7 @@ export default function UsersPage() {
 
   if (!churchId) {
     return (
-      <AuthGuard roles={['PASTOR', 'SECRETARIA']}>
+      <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA']}>
         <Layout>
           <EmptyState
             variant="center"
@@ -183,18 +197,24 @@ export default function UsersPage() {
   const roleSelect = (u: ChurchMembership) => (
     <Select
       size="xs"
+      maxDropdownHeight={420}
       value={u.role}
-      data={ROLE_OPTIONS}
-      disabled={!canManageUsers || u.user_id === user?.id || savingRoleId === u.id}
+      data={displayOptionsFor(u)}
+      disabled={
+        !canManageUsers ||
+        !canChangeMembership(u) ||
+        u.user_id === user?.id ||
+        savingRoleId === u.id
+      }
       onChange={(v) => v && handleRoleChange(u.id, v as Role)}
       data-testid={`user-role-${u.id}`}
       variant="default"
-      w={150}
+      w={230}
     />
   );
 
   const deleteAction = (u: ChurchMembership) =>
-    canManageUsers ? (
+    canManageUsers && canRemoveMembership(u) ? (
       <Button
         size="xs"
         variant="subtle"
@@ -255,7 +275,7 @@ export default function UsersPage() {
   ));
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA']}>
       <Layout>
         <PageHeader
           title={t.usersPage.title}
@@ -347,7 +367,8 @@ export default function UsersPage() {
               <Select
                 label={t.usersPage.userRole}
                 required
-                data={ROLE_OPTIONS}
+                maxDropdownHeight={420}
+                data={roleOptions}
                 data-testid="user-role-new"
                 {...form.getInputProps('role')}
               />

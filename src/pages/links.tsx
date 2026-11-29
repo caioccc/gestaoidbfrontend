@@ -212,7 +212,7 @@ export default function LinksPage() {
   );
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA']}>
       <Layout>
         <PageHeader title={t.linksPage.title} description={t.linksPage.subtitle} />
 

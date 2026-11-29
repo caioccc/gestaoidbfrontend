@@ -1636,7 +1636,7 @@ export default function InventoryPage() {
   };
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'TESOUREIRO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO']}>
       <Layout>
         <PageHeader title={t.inventoryPage.title} description={t.inventoryPage.subtitle}>
           <Tabs value={tab} onChange={handleTabChange} variant="default">

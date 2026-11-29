@@ -252,11 +252,24 @@ export default function MemberFormModal({
   // A lista de contas (church/users) só responde a PASTOR e SECRETARIA, então o
   // campo fica oculto para os demais papéis em vez de falhar em silêncio.
   const canLinkAccount =
-    !viewOnly && (isAdmin || role === 'PASTOR' || role === 'SECRETARIA');
+    !viewOnly && (
+      isAdmin ||
+      role === 'PASTOR' ||
+      role === 'ADMIN_TECNICO' ||
+      role === 'SECRETARIA'
+    );
   const canEditCoordinates =
-    !viewOnly && (isAdmin || role === 'PASTOR' || role === 'TESOUREIRO');
+    !viewOnly && (
+      isAdmin ||
+      role === 'PASTOR' ||
+      role === 'ADMIN_TECNICO' ||
+      role === 'TESOUREIRO'
+    );
   const canEditCardDelivery =
-    !viewOnly && (isAdmin || hasRole('PASTOR', 'SECRETARIA', 'TESOUREIRO'));
+    !viewOnly && (
+      isAdmin ||
+      hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO')
+    );
   const [accountOptions, setAccountOptions] = useState<
     { value: string; label: string }[]
   >([]);

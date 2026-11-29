@@ -103,7 +103,7 @@ export default function SundaySchoolPage() {
   const [tab, setTab] = useState<string | null>('classes');
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'PROFESSOR_EBD']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD']}>
       <Layout>
         <PageHeader title={t.sundaySchool.title} description={t.sundaySchool.subtitle} />
         <Tabs value={tab} onChange={setTab} variant="default" mb="lg">

@@ -1,5 +1,6 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 import Cookies from 'js-cookie';
+import { withCorrelationHeaders } from '../utils/trace';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -43,7 +44,10 @@ function refreshAccessToken(): Promise<string> {
       .post(
         `${apiClient.defaults.baseURL}${REFRESH_URL}`,
         { refresh: Cookies.get('idb_refresh_token') },
-        { timeout: 15000 }
+        {
+          timeout: 15000,
+          headers: withCorrelationHeaders({}) as Record<string, string>,
+        }
       )
       .then((r) => {
         const access: string | undefined = r.data?.access;
@@ -63,6 +67,8 @@ apiClient.interceptors.request.use((config) => {
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Correlação ponta a ponta: o backend ecoa e registra os identificadores.
+  withCorrelationHeaders(config.headers as unknown as Record<string, unknown>);
   return config;
 });
 

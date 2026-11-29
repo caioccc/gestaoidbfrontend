@@ -948,7 +948,7 @@ export default function VisitationPage() {
   );
 
   return (
-    <AuthGuard roles={["PASTOR", "SECRETARIA", "INTERCESSAO"]}>
+    <AuthGuard roles={["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "INTERCESSAO"]}>
       <>
         <Group
           justify="space-between"

@@ -35,13 +35,15 @@ export interface UserSession {
   role_display?: string | null;
   can_manage_churches?: boolean;
   can_approve_congregations?: boolean;
+  can_manage_church_users?: boolean;
+  assignable_roles?: Role[];
 }
 
-const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN'] as const;
-const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN'] as const;
-const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'SECRETARIA'] as const;
-const MUSIC_MANAGER_ROLES = ['LOUVOR', 'PASTOR', 'SECRETARIA', 'ADMIN'] as const;
-const MUSIC_VIEW_ROLES = ['MUSICO', 'LOUVOR', 'PASTOR', 'SECRETARIA', 'ADMIN'] as const;
+const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
+const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
+const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA'] as const;
+const MUSIC_MANAGER_ROLES = ['LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
+const MUSIC_VIEW_ROLES = ['MUSICO', 'LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
 
 interface AuthContextType {
   user: UserSession | null;
@@ -151,12 +153,18 @@ export function useRoleHelpers(user: UserSession | null) {
   const canIntercession = hasRole(...INTERCESSION_ROLES);
   const canManageMusic = hasRole(...MUSIC_MANAGER_ROLES);
   const canViewMusic = hasRole(...MUSIC_VIEW_ROLES);
-  const canManageSetlists = hasRole('PASTOR');
+  const canManageSetlists = hasRole('PASTOR', 'ADMIN_TECNICO');
+  // Troca de contexto e governança de Sede continuam exclusivas do Pastor/ADMIN.
   const canManageChurch =
     isAdmin ||
     !!user?.can_manage_churches ||
     (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR'));
   const canApproveCongregations = isAdmin || !!user?.can_approve_congregations;
+  // O backend é a fonte de verdade das capacidades de gestão de usuários.
+  const canManageChurchUsers =
+    isAdmin ||
+    !!user?.can_manage_church_users ||
+    hasRole('PASTOR');
   return {
     isAdmin,
     role,
@@ -169,5 +177,6 @@ export function useRoleHelpers(user: UserSession | null) {
     canManageSetlists,
     canManageChurch,
     canApproveCongregations,
+    canManageChurchUsers,
   };
 }

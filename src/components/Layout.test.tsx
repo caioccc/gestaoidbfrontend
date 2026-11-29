@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { layoutRoleVisibility } from '../utils/rolePermissions';
+import type { UserSession } from '../contexts/AuthContext';
+
+function session(overrides: Partial<UserSession>): UserSession {
+  return {
+    id: 1,
+    email: 'sessao@exemplo.invalid',
+    name: 'Sessão',
+    is_staff: false,
+    is_active: true,
+    ...overrides,
+  };
+}
+
+describe('visibilidade de menus do Layout', () => {
+  it('Admin Técnico vê as seções locais', () => {
+    const tecnico = session({
+      role: 'ADMIN_TECNICO',
+      church: {
+        id: 7,
+        name: 'Congregação',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    });
+
+    const visibility = layoutRoleVisibility(tecnico);
+
+    expect(visibility.canSeeMembers).toBe(true);
+    expect(visibility.canSeeVisitation).toBe(true);
+    expect(visibility.canSeePrayerRequests).toBe(true);
+    expect(visibility.canSeeUsers).toBe(true);
+  });
+
+  it('Admin Técnico não vê igrejas nem governança de Sede', () => {
+    const tecnico = session({
+      role: 'ADMIN_TECNICO',
+      church: {
+        id: 1,
+        name: 'Sede',
+        status: 'ACTIVE',
+        church_type: 'INDEPENDENT',
+      },
+    });
+
+    const visibility = layoutRoleVisibility(tecnico);
+
+    expect(visibility.canManageChurch).toBe(false);
+    expect(visibility.canApproveCongregations).toBe(false);
+  });
+
+  it('Pastor de Sede mantém a governança', () => {
+    const pastor = session({
+      role: 'PASTOR',
+      can_manage_churches: true,
+      can_approve_congregations: true,
+      church: {
+        id: 1,
+        name: 'Sede',
+        status: 'ACTIVE',
+        church_type: 'INDEPENDENT',
+      },
+    });
+
+    const visibility = layoutRoleVisibility(pastor);
+
+    expect(visibility.canManageChurch).toBe(true);
+    expect(visibility.canApproveCongregations).toBe(true);
+  });
+
+  it('Secretaria não vê a gestão de usuários', () => {
+    const visibility = layoutRoleVisibility(
+      session({ role: 'SECRETARIA' }),
+    );
+
+    expect(visibility.canSeeUsers).toBe(false);
+    expect(visibility.canSeeMembers).toBe(true);
+  });
+});
