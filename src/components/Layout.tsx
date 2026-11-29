@@ -675,7 +675,7 @@ function ChurchSwitcher() {
   };
 
   return (
-    <Menu shadow="md" width={240}>
+    <Menu shadow="md" width={340} position="bottom-end">
       <Menu.Target>
         <Tooltip label={t.nav.switchChurch}>
           <ActionIcon variant="subtle" aria-label="switch-church" size="lg">
@@ -685,7 +685,12 @@ function ChurchSwitcher() {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{t.nav.switchChurch}</Menu.Label>
-        <ScrollArea.Autosize mah={320}>
+        <ScrollArea.Autosize
+          mah={360}
+          type="auto"
+          scrollbars="y"
+          offsetScrollbars="y"
+        >
           {churches.map((church) => (
             <Menu.Item
               key={church.id}
@@ -693,7 +698,12 @@ function ChurchSwitcher() {
               onClick={() => handleSwitch(church)}
               style={{ fontWeight: church.id === user.church?.id ? 700 : 400 }}
             >
-              <Text size="sm" truncate>
+              <Text
+                size="sm"
+                truncate
+                title={church.name}
+                style={{ flex: 1, minWidth: 0 }}
+              >
                 {church.name}
               </Text>
             </Menu.Item>
