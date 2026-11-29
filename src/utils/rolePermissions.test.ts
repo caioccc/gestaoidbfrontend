@@ -110,9 +110,22 @@ describe('capacidades por linha', () => {
 });
 
 describe('canSeeChurchList', () => {
-  it('é falso para Admin Técnico e verdadeiro para Pastor de Sede', () => {
+  it('Admin Técnico de Sede vê; de congregação não', () => {
     expect(
-      canSeeChurchList(session({ role: 'ADMIN_TECNICO' })),
+      canSeeChurchList(
+        session({
+          role: 'ADMIN_TECNICO',
+          can_access_sede_congregations: true,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      canSeeChurchList(
+        session({
+          role: 'ADMIN_TECNICO',
+          can_access_sede_congregations: false,
+        }),
+      ),
     ).toBe(false);
     expect(
       canSeeChurchList(

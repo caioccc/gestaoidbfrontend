@@ -61,9 +61,13 @@ export function canRemoveMembership(membership: ChurchMembership): boolean {
   return membership.can_remove === true;
 }
 
-/** Lista/seletor de igrejas e governança de Sede: nunca para Admin Técnico. */
+/** Lista/seletor de igrejas: Admin Técnico de Sede entra; de congregação não. */
 export function canSeeChurchList(user: UserSession | null): boolean {
-  return !!user?.is_staff || !!user?.can_manage_churches;
+  return (
+    !!user?.is_staff ||
+    !!user?.can_manage_churches ||
+    !!user?.can_access_sede_congregations
+  );
 }
 
 /** Visibilidade de menus por papel (fonte única da Sidebar do Layout). */
@@ -76,6 +80,11 @@ export function layoutRoleVisibility(user: UserSession | null) {
     canManageChurch:
       !!user?.is_staff ||
       !!user?.can_manage_churches ||
+      (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR')),
+    canSwitchChurch:
+      !!user?.is_staff ||
+      !!user?.can_manage_churches ||
+      !!user?.can_access_sede_congregations ||
       (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR')),
     canSeeMembers: hasRole(
       'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO',

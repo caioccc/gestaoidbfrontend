@@ -39,9 +39,11 @@ describe('useRoleHelpers', () => {
     expect(result.current.canManageChurchUsers).toBe(true);
   });
 
-  it('não dá ao Admin Técnico poderes de Sede', () => {
+  it('Admin Técnico de Sede opera as filhas, sem governança', () => {
     const tecnico = session({
       role: 'ADMIN_TECNICO',
+      can_access_sede_congregations: true,
+      can_manage_church_users: true,
       church: {
         id: 1,
         name: 'Sede',
@@ -52,8 +54,28 @@ describe('useRoleHelpers', () => {
 
     const { result } = renderHook(() => useRoleHelpers(tecnico));
 
+    expect(result.current.canSwitchChurch).toBe(true);
     expect(result.current.canManageChurch).toBe(false);
     expect(result.current.canApproveCongregations).toBe(false);
+    expect(result.current.canManageChurchUsers).toBe(true);
+  });
+
+  it('Admin Técnico de congregação não troca de igreja', () => {
+    const tecnico = session({
+      role: 'ADMIN_TECNICO',
+      can_access_sede_congregations: false,
+      church: {
+        id: 7,
+        name: 'Congregação',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    });
+
+    const { result } = renderHook(() => useRoleHelpers(tecnico));
+
+    expect(result.current.canSwitchChurch).toBe(false);
+    expect(result.current.canManageChurch).toBe(false);
   });
 
   it('mantém o Pastor de Sede inalterado', () => {

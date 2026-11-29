@@ -33,9 +33,10 @@ describe('visibilidade de menus do Layout', () => {
     expect(visibility.canSeeUsers).toBe(true);
   });
 
-  it('Admin Técnico não vê igrejas nem governança de Sede', () => {
+  it('Admin Técnico de Sede acessa as filhas sem governança', () => {
     const tecnico = session({
       role: 'ADMIN_TECNICO',
+      can_access_sede_congregations: true,
       church: {
         id: 1,
         name: 'Sede',
@@ -46,8 +47,26 @@ describe('visibilidade de menus do Layout', () => {
 
     const visibility = layoutRoleVisibility(tecnico);
 
+    expect(visibility.canSwitchChurch).toBe(true);
     expect(visibility.canManageChurch).toBe(false);
     expect(visibility.canApproveCongregations).toBe(false);
+  });
+
+  it('Admin Técnico de congregação não vê a Sede', () => {
+    const tecnico = session({
+      role: 'ADMIN_TECNICO',
+      can_access_sede_congregations: false,
+      church: {
+        id: 7,
+        name: 'Congregação',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    });
+
+    const visibility = layoutRoleVisibility(tecnico);
+
+    expect(visibility.canSwitchChurch).toBe(false);
   });
 
   it('Pastor de Sede mantém a governança', () => {

@@ -640,14 +640,10 @@ function ChurchSwitcher() {
   const router = useRouter();
   const { t } = useLanguage();
   const { user, switchChurch } = useAuth();
-  const { hasRole } = useRoleHelpers(user);
+  const { hasRole, canSwitchChurch } = useRoleHelpers(user);
   const [churches, setChurches] = useState<Church[]>([]);
 
-  const canManage =
-    !!user?.is_staff ||
-    !!user?.can_manage_churches ||
-    (user?.church?.church_type === "INDEPENDENT" && hasRole("PASTOR"));
-  const show = canManage && !!user?.church;
+  const show = canSwitchChurch && !!user?.church;
 
   useEffect(() => {
     if (!show) return;

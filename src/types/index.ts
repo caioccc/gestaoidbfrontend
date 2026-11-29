@@ -62,6 +62,7 @@ export interface User {
   role_display?: string | null;
   can_manage_church_users?: boolean;
   assignable_roles?: Role[];
+  can_access_sede_congregations?: boolean;
 }
 
 export interface LoginResponse {

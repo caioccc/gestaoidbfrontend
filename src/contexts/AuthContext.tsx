@@ -37,6 +37,7 @@ export interface UserSession {
   can_approve_congregations?: boolean;
   can_manage_church_users?: boolean;
   assignable_roles?: Role[];
+  can_access_sede_congregations?: boolean;
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
@@ -154,11 +155,14 @@ export function useRoleHelpers(user: UserSession | null) {
   const canManageMusic = hasRole(...MUSIC_MANAGER_ROLES);
   const canViewMusic = hasRole(...MUSIC_VIEW_ROLES);
   const canManageSetlists = hasRole('PASTOR', 'ADMIN_TECNICO');
-  // Troca de contexto e governança de Sede continuam exclusivas do Pastor/ADMIN.
+  // Governança de Sede (gerenciar igrejas) continua exclusiva do Pastor/ADMIN.
   const canManageChurch =
     isAdmin ||
     !!user?.can_manage_churches ||
     (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR'));
+  // Admin Técnico de Sede opera as congregações filhas, mas não as governa.
+  const canSwitchChurch =
+    canManageChurch || !!user?.can_access_sede_congregations;
   const canApproveCongregations = isAdmin || !!user?.can_approve_congregations;
   // O backend é a fonte de verdade das capacidades de gestão de usuários.
   const canManageChurchUsers =
@@ -176,6 +180,7 @@ export function useRoleHelpers(user: UserSession | null) {
     canViewMusic,
     canManageSetlists,
     canManageChurch,
+    canSwitchChurch,
     canApproveCongregations,
     canManageChurchUsers,
   };
