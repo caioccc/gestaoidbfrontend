@@ -962,7 +962,7 @@ export default function SongsPage() {
   ];
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
       <Layout>
         <PageHeader title={t.music.songsTitle} description={t.music.songsSubtitle}>
           {isCompact ? (

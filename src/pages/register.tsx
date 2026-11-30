@@ -38,7 +38,9 @@ const UF_LIST = [
   'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
 ];
 
-const ROLE_OPTIONS = [
+// Cadastro público: o papel Administrador(a) Técnico(a) nunca é oferecido.
+// A escolha é restrita a Pastor(a) e Tesoureiro(a) (FR-022).
+export const ROLE_OPTIONS = [
   { value: 'PASTOR', label: 'Pastor(a)' },
   { value: 'TESOUREIRO', label: 'Tesoureiro(a)' },
 ];

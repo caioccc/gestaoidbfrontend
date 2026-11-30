@@ -59,6 +59,7 @@ import {
     IconQrcode,
   } from "@tabler/icons-react";
 import { useAuth, useRoleHelpers } from "../contexts/AuthContext";
+import { layoutRoleVisibility } from "../utils/rolePermissions";
 import { useLanguage, SupportedLocale } from "../i18n";
 import { accountsApi } from "../api/accounts";
 import { Church, ChurchType } from "../types";
@@ -83,14 +84,17 @@ interface NavItem {
   children?: NavItem[];
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  PASTOR: "Pastor(a)",
-  SECRETARIA: "Secretaria",
-  TESOUREIRO: "Tesoureiro(a)",
-  INTERCESSAO: "Intercessão & Visitação",
-  LOUVOR: "Líder de Louvor & Música",
-  MUSICO: "Músico / Voluntário",
-  PROFESSOR_EBD: "Professor(a) de EBD",
+// Rótulos curtos para o badge do cabeçalho (o nome completo aparece no
+// tooltip e nas telas de gestão de usuários).
+const HEADER_ROLE_LABELS: Record<string, string> = {
+  PASTOR: "PASTOR",
+  ADMIN_TECNICO: "ADM. TÉCNICO",
+  SECRETARIA: "SECRETARIA",
+  TESOUREIRO: "TESOURARIA",
+  INTERCESSAO: "INTERCESSÃO",
+  LOUVOR: "LOUVOR",
+  MUSICO: "MÚSICO",
+  PROFESSOR_EBD: "PROF. EBD",
 };
 
 function SidebarContent({
@@ -164,22 +168,14 @@ function SidebarContent({
   const showChurchSections =
     !isAdminWithoutChurch || !!adminChurchId || !!congregationId;
 
-  const canManageChurch =
-    !!user?.is_staff ||
-    !!user?.can_manage_churches ||
-    (user?.church?.church_type === "INDEPENDENT" && hasRole("PASTOR"));
-  // Tesoureiro(a) e Pastor(a) lidam com o financeiro; Secretária não enxerga
-  // os módulos financeiros no menu (entradas, saídas, dizimistas, fechamentos,
-  // DRE, extratos e validação mensal). Tesoureiro(a) também acessa os módulos
-  // de secretaria da igreja (membros, patrimônio, relatórios), mas não vê
-  // Usuários nem Governança.
-  const canSeeMembers = hasRole("PASTOR", "SECRETARIA", "TESOUREIRO");
-  const canSeeVisitation = hasRole("PASTOR", "SECRETARIA", "INTERCESSAO");
-  // Papel MEMBRO não gere a secretaria, mas usa as ferramentas próprias do
-  // membro (visitantes sob sua responsabilidade, convites e inscrição em GC).
-  const canSeeMemberTools = hasRole("MEMBRO");
-  const canSeePrayerRequests = hasRole("INTERCESSAO", "PASTOR", "SECRETARIA");
-  const canSeeUsers = hasRole("PASTOR");
+  const {
+    canManageChurch,
+    canSeeMembers,
+    canSeeVisitation,
+    canSeeMemberTools,
+    canSeePrayerRequests,
+    canSeeUsers,
+  } = layoutRoleVisibility(user);
   const isMusicRole = user?.role === "MUSICO" || user?.role === "LOUVOR";
   const isEbdRole = user?.role === "PROFESSOR_EBD";
   const hideDashboard = isMusicRole || user?.role === "INTERCESSAO" || isEbdRole;
@@ -243,7 +239,7 @@ function SidebarContent({
           icon: <IconListCheck size={18} />,
           href: "/events",
           fixed: true,
-          roles: ["PASTOR", "SECRETARIA", "TESOUREIRO", "ADMIN"],
+          roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "ADMIN"],
         } as NavItem,
       ],
     },
@@ -258,92 +254,92 @@ function SidebarContent({
                 label: t.nav.members,
                 icon: <IconUsersGroup size={18} />,
                 href: "/members",
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.memberReports,
                 icon: <IconChartPie size={18} />,
                 href: "/members-reports",
                 fixed: true,
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.visitors,
                 icon: <IconChartFunnel size={18} />,
                 href: "/visitors",
                 fixed: true,
-                roles: ["MEMBRO", "PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.invites,
                 icon: <IconQrcode size={18} />,
                 href: "/convites",
                 fixed: true,
-                roles: ["MEMBRO", "PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.cultos,
                 icon: <IconBuildingChurch size={18} />,
                 href: "/cultos",
                 fixed: true,
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.inventory,
                 icon: <IconPackage size={18} />,
                 href: "/inventory",
                 fixed: true,
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.minutes,
                 icon: <IconFileText size={18} />,
                 href: "/atas",
                 fixed: true,
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.folders.navTitle,
                 icon: <IconFolders size={18} />,
                 href: "/folders",
                 fixed: true,
-                roles: ["PASTOR", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
               {
                 label: t.nav.certificates,
                 icon: <IconCertificate size={18} />,
                 href: "/certificates",
-                roles: ["PASTOR", "SECRETARIA"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
               } as NavItem,
               {
                 label: t.nav.links,
                 icon: <IconLink size={18} />,
                 href: "/links",
-                roles: ["PASTOR", "SECRETARIA"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
               } as NavItem,
               {
                 label: t.nav.growthGroups,
                 icon: <IconHomeHeart size={18} />,
                 href: "/growth-groups",
-                roles: ["MEMBRO", "PASTOR", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD"],
               } as NavItem,
               {
                 label: t.nav.visitation,
                 icon: <IconMap size={18} />,
                 href: "/visitation",
-                roles: ["PASTOR", "SECRETARIA", "INTERCESSAO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "INTERCESSAO"],
               } as NavItem,
               {
                 label: t.nav.prayerRequests,
                 icon: <IconPray size={18} />,
                 href: "/prayer-requests",
-                roles: ["INTERCESSAO", "PASTOR", "SECRETARIA"],
+                roles: ["INTERCESSAO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
               } as NavItem,
               {
                 label: t.nav.sundaySchool,
                 icon: <IconSchool size={18} />,
                 href: "/sunday-school",
-                roles: ["PASTOR", "SECRETARIA", "PROFESSOR_EBD"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "PROFESSOR_EBD"],
               } as NavItem,
             ],
           },
@@ -644,14 +640,10 @@ function ChurchSwitcher() {
   const router = useRouter();
   const { t } = useLanguage();
   const { user, switchChurch } = useAuth();
-  const { hasRole } = useRoleHelpers(user);
+  const { hasRole, canSwitchChurch } = useRoleHelpers(user);
   const [churches, setChurches] = useState<Church[]>([]);
 
-  const canManage =
-    !!user?.is_staff ||
-    !!user?.can_manage_churches ||
-    (user?.church?.church_type === "INDEPENDENT" && hasRole("PASTOR"));
-  const show = canManage && !!user?.church;
+  const show = canSwitchChurch && !!user?.church;
 
   useEffect(() => {
     if (!show) return;
@@ -683,7 +675,7 @@ function ChurchSwitcher() {
   };
 
   return (
-    <Menu shadow="md" width={240}>
+    <Menu shadow="md" width={340} position="bottom-end">
       <Menu.Target>
         <Tooltip label={t.nav.switchChurch}>
           <ActionIcon variant="subtle" aria-label="switch-church" size="lg">
@@ -693,7 +685,12 @@ function ChurchSwitcher() {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{t.nav.switchChurch}</Menu.Label>
-        <ScrollArea.Autosize mah={320}>
+        <ScrollArea.Autosize
+          mah={360}
+          type="auto"
+          scrollbars="y"
+          offsetScrollbars="y"
+        >
           {churches.map((church) => (
             <Menu.Item
               key={church.id}
@@ -701,7 +698,12 @@ function ChurchSwitcher() {
               onClick={() => handleSwitch(church)}
               style={{ fontWeight: church.id === user.church?.id ? 700 : 400 }}
             >
-              <Text size="sm" truncate>
+              <Text
+                size="sm"
+                truncate
+                title={church.name}
+                style={{ flex: 1, minWidth: 0 }}
+              >
                 {church.name}
               </Text>
             </Menu.Item>
@@ -722,7 +724,9 @@ function HeaderControls() {
   useEffect(() => setMounted(true), []);
   const isDark = mounted && colorScheme === "dark";
   const roleLabel =
-    user?.role_display || (user?.role ? ROLE_LABELS[user.role] : null);
+    (user?.role && HEADER_ROLE_LABELS[user.role]) ||
+    user?.role_display ||
+    null;
   const currentLocale = LOCALES.find((l) => l.value === locale);
   const themeLabel = mounted
     ? isDark
@@ -836,7 +840,7 @@ function HeaderControls() {
                 <Avatar size="sm" radius="xl" color="blue">
                   {user.name?.charAt(0)?.toUpperCase()}
                 </Avatar>
-                <Box style={{ textAlign: "left" }} w={150} visibleFrom="sm">
+                <Box style={{ textAlign: "left" }} w={300} visibleFrom="sm">
                   <Text size="sm" fw={600} truncate>
                     {user.name}
                   </Text>
@@ -847,11 +851,22 @@ function HeaderControls() {
                   ) : (
                     <Flex align="center" gap={4} wrap="nowrap">
                       {roleLabel && (
-                        <Badge size="xs" color="blue" variant="light">
+                        <Badge
+                          size="xs"
+                          color="blue"
+                          variant="light"
+                          title={user.role_display || roleLabel}
+                          style={{ flexShrink: 0 }}
+                        >
                           {roleLabel}
                         </Badge>
                       )}
-                      <Text size="xs" c="dimmed" truncate>
+                      <Text
+                        size="xs"
+                        c="dimmed"
+                        truncate
+                        title={user.church.name}
+                      >
                         {user.church.name}
                       </Text>
                     </Flex>

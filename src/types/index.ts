@@ -5,6 +5,7 @@ export type ChurchType = 'INDEPENDENT' | 'CONGREGATION';
 export type Role =
   | 'MEMBRO'
   | 'PASTOR'
+  | 'ADMIN_TECNICO'
   | 'SECRETARIA'
   | 'TESOUREIRO'
   | 'INTERCESSAO'
@@ -59,6 +60,9 @@ export interface User {
   church?: Church | null;
   role?: Role | null;
   role_display?: string | null;
+  can_manage_church_users?: boolean;
+  assignable_roles?: Role[];
+  can_access_sede_congregations?: boolean;
 }
 
 export interface LoginResponse {
@@ -823,6 +827,8 @@ export interface ChurchMembership {
   role: Role;
   role_display: string;
   created_at: string;
+  can_change_role?: boolean;
+  can_remove?: boolean;
 }
 
 export type MemberStatus = 'ACTIVE' | 'INACTIVE';

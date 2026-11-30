@@ -998,7 +998,7 @@ const fb = useFeedback();
   };
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
       <Layout>
         <PageHeader title={t.music.setlistsTitle} description={t.music.setlistsSubtitle}>
           {isCompact ? (

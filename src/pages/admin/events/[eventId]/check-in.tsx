@@ -21,7 +21,7 @@ import type {
   EventCheckinTeamMember,
 } from '../../../../types';
 
-const CHECKIN_ROLES = ['PASTOR', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'];
+const CHECKIN_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'];
 
 export default function EventCheckinPage() {
   const { t } = useLanguage();

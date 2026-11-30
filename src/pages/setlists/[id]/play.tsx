@@ -227,7 +227,7 @@ const fb = useFeedback();
 
     if (loading) {
       return (
-        <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+        <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
           <Layout>
             <Stack gap="md">
               <Card withBorder p="md">
@@ -251,7 +251,7 @@ const fb = useFeedback();
     }
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
       <Layout expanded={stageMode}>
         {setlist ? (
           <>

@@ -1640,7 +1640,7 @@ export default function MembersPage() {
   };
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'TESOUREIRO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO']}>
       <Layout>
         <PageHeader title={t.membersPage.title} description={t.membersPage.subtitle}>
           <Tabs

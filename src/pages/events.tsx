@@ -51,7 +51,7 @@ import type {
   EventSource,
 } from '../types';
 
-const EVENT_ROLES = ['PASTOR', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'];
+const EVENT_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'];
 const PAGE_SIZE = 20;
 
 interface EventFormValues {

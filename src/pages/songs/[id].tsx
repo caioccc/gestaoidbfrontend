@@ -161,7 +161,7 @@ const load = useCallback(async () => {
 
     if (loading || !song) {
       return (
-        <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+        <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
           <Layout>
             <Stack gap="md">
               <SkeletonPageHeader width="30%" subWidth="18%" />
@@ -180,7 +180,7 @@ const load = useCallback(async () => {
     }
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
       <Layout expanded={stageMode}>
         <PageHeader title={song.title} description={song.artist}>
           <Group gap="xs" wrap="nowrap">

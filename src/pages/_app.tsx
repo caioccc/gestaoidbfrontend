@@ -81,7 +81,7 @@ const FINANCE_ROUTES = [
   '/validation',
 ];
 
-const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN'];
+const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'];
 
 const PUBLIC_ROUTES = [
   '/p/[slug]',
@@ -103,6 +103,7 @@ const PUBLIC_ROUTES = [
 // acesso nem renderizem o conteúdo, mesmo acessando a URL diretamente.
 const ALL_ROLES = [
   'PASTOR',
+  'ADMIN_TECNICO',
   'SECRETARIA',
   'TESOUREIRO',
   'INTERCESSAO',
@@ -112,13 +113,13 @@ const ALL_ROLES = [
 ];
 
 const ROUTE_ROLES: Record<string, string[]> = {
-  '/sunday-school': ['PASTOR', 'SECRETARIA', 'PROFESSOR_EBD'],
-  '/growth-groups': ['MEMBRO', 'PASTOR', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD'],
+  '/sunday-school': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD'],
+  '/growth-groups': ['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD'],
   // Módulos de secretaria/administrativa: PROFESSOR_EBD fica de fora.
   '/cultos': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
   '/atas': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
-  '/folders': ['PASTOR', 'SECRETARIA', 'TESOUREIRO'],
-  '/admin/events/[eventId]/check-in': ['PASTOR', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'],
+  '/folders': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'],
+  '/admin/events/[eventId]/check-in': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'],
 };
 
 const PUBLIC_ROOT_ID = 'public-root';

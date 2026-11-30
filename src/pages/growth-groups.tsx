@@ -98,8 +98,8 @@ export default function GrowthGroupsPage() {
   const { t } = useLanguage();
   const fb = useFeedback();
 
-  const canEdit = hasRole('PASTOR', 'SECRETARIA', 'TESOUREIRO');
-  const canDelete = hasRole('PASTOR', 'SECRETARIA');
+  const canEdit = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO');
+  const canDelete = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA');
 
   const [groups, setGroups] = useState<GrowthGroup[]>([]);
   const [members, setMembers] = useState<Member[]>([]);

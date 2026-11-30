@@ -133,7 +133,7 @@ export default function RostersPage() {
   };
 
   return (
-    <AuthGuard roles={['PASTOR', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LOUVOR', 'MUSICO']}>
       <Layout>
         <PageHeader title={t.music.rostersTitle} description={t.music.rostersSubtitle}>
           <Group gap="sm">
