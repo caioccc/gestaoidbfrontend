@@ -35,11 +35,6 @@ export function formatCardDate(date: Date): string {
   return `${d}/${m}/${date.getFullYear()}`;
 }
 
-export function memberPublicProfileUrl(publicHash: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/perfil/${encodeURIComponent(publicHash)}`;
-}
-
 export function memberQrValidationUrl(code: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return `${origin}/validar/${encodeURIComponent(code)}`;

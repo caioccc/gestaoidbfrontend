@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import {
   Alert,
   Badge,
+  Box,
   Button,
   Container,
   Group,
@@ -20,10 +21,8 @@ import { useLanguage } from '../../i18n';
 import type { PublicQrValidation } from '../../types';
 import { parseQrCode } from '../../utils/memberCard';
 
-function formatCpf(value: string): string {
-  const digits = (value || '').replace(/\D/g, '');
-  if (digits.length !== 11) return value || '---';
-  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+function displayValue(value: string | null | undefined, fallback: string): string {
+  return value && value.trim() ? value : fallback;
 }
 
 export default function QrValidationResultPage() {
@@ -70,18 +69,13 @@ export default function QrValidationResultPage() {
     [router, code]
   );
 
-  const subject = data?.subject;
-  const address = subject
-    ? [subject.street, subject.number, subject.complement, subject.neighborhood, subject.city, subject.state]
-        .filter(Boolean)
-        .join(', ')
-    : '';
+  const subject = data?.valid ? data.subject : null;
 
   return (
     <>
       <Head>
         <title>{t.qrValidation.title}</title>
-        <meta name="robots" content="noindex,nofollow" />
+        <meta name="robots" content="noindex,nofollow,noarchive,nosnippet" />
       </Head>
       <Container size="md" py="xl">
         <Stack gap="lg">
@@ -110,119 +104,68 @@ export default function QrValidationResultPage() {
             </Paper>
           )}
 
-          {!loading && error && <Alert color="red" title={t.qrValidation.title}>{error}</Alert>}
+          {!loading && error && (
+            <Alert color="red" title={t.qrValidation.title}>
+              {error}
+            </Alert>
+          )}
 
           {!loading && data && subject && (
             <Stack gap="md">
               <Badge color="green" size="lg">
                 {t.qrValidation.validTitle}
               </Badge>
+
               <Paper withBorder radius="md" p="lg">
-                <Group align="center" gap="lg" wrap="wrap">
-                  {subject.photo ? (
-                    <img
-                      src={subject.photo}
-                      alt={subject.name}
-                      style={{ width: 112, height: 112, borderRadius: 14, objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <Paper
-                      withBorder
-                      radius="md"
-                      style={{ width: 112, height: 112, display: 'grid', placeItems: 'center' }}
-                    >
-                      <Text size="xs" c="dimmed">
-                        {t.qrValidation.noPhoto}
-                      </Text>
-                    </Paper>
-                  )}
-                  <Stack gap={2}>
-                    <Title order={3}>{subject.name}</Title>
-                    <Text size="sm" c="dimmed">
-                      {subject.church_name}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      {t.qrValidation.checkedAt}: {new Date(data.checked_at).toLocaleString()}
-                    </Text>
-                  </Stack>
-                </Group>
+                <Stack gap={4}>
+                  <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
+                    {t.qrValidation.name}
+                  </Text>
+                  <Title order={3}>
+                    {displayValue(subject.display_name, t.qrValidation.notInformed)}
+                  </Title>
+                </Stack>
               </Paper>
 
               <Paper withBorder radius="md" p="lg">
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.qrLabel}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {data.code}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.registration}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {subject.card_number || '---'}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.status}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {subject.status_display}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.role}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {subject.role_title || '---'}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.validUntil}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {subject.valid_until || '---'}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.church}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {[subject.church_city, subject.church_state].filter(Boolean).join('/') || '---'}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.cpf}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {formatCpf(subject.cpf)}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.phone}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {subject.phone || '---'}
-                    </Text>
-                  </Stack>
-                  <Stack gap={0} style={{ gridColumn: '1 / -1' }}>
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                      {t.qrValidation.address}
-                    </Text>
-                    <Text size="sm" fw={600}>
-                      {address || t.qrValidation.noAddress}
-                    </Text>
-                  </Stack>
-                </SimpleGrid>
+                <Box component="dl" m={0}>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                    <Box component="div">
+                      <Text component="dt" size="xs" c="dimmed" tt="uppercase" fw={700}>
+                        {t.qrValidation.status}
+                      </Text>
+                      <Text component="dd" size="sm" fw={600} m={0}>
+                        {subject.status === 'ACTIVE'
+                          ? t.qrValidation.statusActive
+                          : t.qrValidation.notInformed}
+                      </Text>
+                    </Box>
+                    <Box component="div">
+                      <Text component="dt" size="xs" c="dimmed" tt="uppercase" fw={700}>
+                        {t.qrValidation.registration}
+                      </Text>
+                      <Text component="dd" size="sm" fw={600} m={0}>
+                        {displayValue(subject.card_number, t.qrValidation.notInformed)}
+                      </Text>
+                    </Box>
+                    <Box component="div">
+                      <Text component="dt" size="xs" c="dimmed" tt="uppercase" fw={700}>
+                        {t.qrValidation.validUntil}
+                      </Text>
+                      <Text component="dd" size="sm" fw={600} m={0}>
+                        {displayValue(subject.valid_until, t.qrValidation.notInformed)}
+                      </Text>
+                    </Box>
+                    <Box component="div">
+                      <Text component="dt" size="xs" c="dimmed" tt="uppercase" fw={700}>
+                        {t.qrValidation.church}
+                      </Text>
+                      <Text component="dd" size="sm" fw={600} m={0}>
+                        {displayValue(subject.church_name, t.qrValidation.notInformed)}
+                      </Text>
+                    </Box>
+                  </SimpleGrid>
+                </Box>
               </Paper>
 
               <Text size="xs" c="dimmed" ta="center">

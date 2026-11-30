@@ -4,10 +4,6 @@ export function absoluteUrl(path: string): string {
   return `${window.location.origin}${p}`;
 }
 
-export function buildCardUrl(hash: string): string {
-  return absoluteUrl(`/cartao/${hash}`);
-}
-
 export function buildFormUrl(hash: string): string {
   return absoluteUrl(`/formulario/${hash}`);
 }

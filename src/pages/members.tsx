@@ -42,7 +42,6 @@ import {
   IconDownload,
   IconFileDescription,
   IconFileTypePdf,
-  IconShare2,
   IconDotsVertical,
   IconBrandWhatsapp,
   IconLink,
@@ -74,7 +73,6 @@ import CardConfigTab from '../components/CardConfigTab';
 import RegistrationAnalysisBadges from '../components/RegistrationAnalysisBadges';
 import TransfersTab from '../components/TransfersTab';
 import SubmissionsTab from '../components/SubmissionsTab';
-import ShareLinkModal from '../components/ShareLinkModal';
 import SendWhatsAppModal from '../components/SendWhatsAppModal';
 import { useLanguage } from '../i18n';
 import { useCurrentChurch } from '../hooks/useCurrentChurch';
@@ -112,7 +110,6 @@ function MembersTab({
   const [editing, setEditing] = useState<Member | null>(null);
   const [viewing, setViewing] = useState<Member | null>(null);
   const [cardMember, setCardMember] = useState<Member | null>(null);
-  const [shareMember, setShareMember] = useState<Member | null>(null);
   const [waMember, setWaMember] = useState<Member | null>(null);
   const [waMessage, setWaMessage] = useState<string | undefined>(undefined);
   const [linkLoadingId, setLinkLoadingId] = useState<number | null>(null);
@@ -504,14 +501,6 @@ function MembersTab({
         data-testid={`member-card-${m.id}`}
       >
         {t.membersPage.viewCard}
-      </Menu.Item>
-      <Menu.Item
-        leftSection={<IconShare2 size={14} />}
-        disabled={m.status !== 'ACTIVE'}
-        onClick={() => setShareMember(m)}
-        data-testid={`member-share-${m.id}`}
-      >
-        {t.membersPage.shareCard}
       </Menu.Item>
       <Menu.Item
         leftSection={<IconFileDescription size={14} />}
@@ -1267,23 +1256,6 @@ function MembersTab({
         config={cardConfig}
         churchContact={churchContact}
         onClose={() => setCardMember(null)}
-      />
-
-      <ShareLinkModal
-        opened={!!shareMember}
-        onClose={() => setShareMember(null)}
-        title={t.qrShare.cardTitle}
-        subtitle={t.qrShare.subtitle}
-        getUrl={() =>
-          shareMember
-            ? accountsApi.memberPublicLink(shareMember.id).then((r) => r.public_url)
-            : Promise.reject(new Error('no member'))
-        }
-        regenerate={() =>
-          accountsApi
-            .memberPublicLinkRegenerate(shareMember!.id)
-            .then((r) => r.public_url)
-        }
       />
 
       <MemberCardBatchModal

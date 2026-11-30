@@ -5,14 +5,11 @@ import {
   IconFileExport,
   IconPrinter,
   IconQrcode,
-  IconShare2,
   IconX,
 } from '@tabler/icons-react';
 import MemberCard, { MemberCardPair } from './MemberCard';
 import MemberQrBadge from './MemberQrBadge';
-import ShareLinkModal from './ShareLinkModal';
 import { useLanguage } from '../i18n';
-import { accountsApi } from '../api/accounts';
 import type { CardConfig, Member } from '../types';
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
 import {
@@ -44,7 +41,6 @@ export default function MemberCardModal({
   const ref = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
 
   const node = () => ref.current;
 
@@ -149,15 +145,6 @@ export default function MemberCardModal({
             <Button
               size="xs"
               variant="default"
-              leftSection={<IconShare2 size={14} />}
-              onClick={() => setShareOpen(true)}
-              data-testid="membercard-share"
-            >
-              {t.memberCard.share}
-            </Button>
-            <Button
-              size="xs"
-              variant="default"
               leftSection={<IconFileExport size={14} />}
               loading={busy}
               onClick={() => run((el) => downloadMemberCardPairPdf(el, member.name))}
@@ -175,20 +162,6 @@ export default function MemberCardModal({
             </Button>
           </Group>
         </Stack>
-      )}
-      {member && (
-        <ShareLinkModal
-          opened={shareOpen}
-          onClose={() => setShareOpen(false)}
-          title={t.qrShare.cardTitle}
-          subtitle={t.qrShare.subtitle}
-          getUrl={() => accountsApi.memberPublicLink(member.id).then((r) => r.public_url)}
-          regenerate={() =>
-            accountsApi
-              .memberPublicLinkRegenerate(member.id)
-              .then((r) => r.public_url)
-          }
-        />
       )}
     </Modal>
   );
