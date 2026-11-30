@@ -47,7 +47,7 @@ import {
   IconLink,
   IconHierarchy2,
   IconSettings,
-  IconArrowsExchange,
+  IconAlertTriangle,
   IconClockCheck,
   IconFileSpreadsheet,
   IconAdjustmentsHorizontal,
@@ -71,7 +71,7 @@ import MemberImportTab from '../components/MemberImportTab';
 import MemberLocationsTab from '../components/MemberLocationsTab';
 import CardConfigTab from '../components/CardConfigTab';
 import RegistrationAnalysisBadges from '../components/RegistrationAnalysisBadges';
-import TransfersTab from '../components/TransfersTab';
+import MemberAlertsTab from '../components/MemberAlertsTab';
 import SubmissionsTab from '../components/SubmissionsTab';
 import SendWhatsAppModal from '../components/SendWhatsAppModal';
 import { useLanguage } from '../i18n';
@@ -1572,7 +1572,7 @@ const VALID_MEMBERS_TABS = [
   'members',
   'areas',
   'config',
-  'transfers',
+  'alerts',
   'submissions',
   'locations',
   'import',
@@ -1588,8 +1588,11 @@ export default function MembersPage() {
 
   useEffect(() => {
     const q = router.query.tab;
-    if (typeof q === 'string' && VALID_MEMBERS_TABS.includes(q)) {
-      setTab(q);
+    if (typeof q === 'string') {
+      const normalized = q === 'transfers' ? 'alerts' : q;
+      if (VALID_MEMBERS_TABS.includes(normalized)) {
+        setTab(normalized);
+      }
     }
   }, [router.query.tab]);
 
@@ -1655,11 +1658,11 @@ export default function MembersPage() {
                 {t.membersPage.tabsCardConfig}
               </Tabs.Tab>
               <Tabs.Tab
-                value="transfers"
-                data-testid="tab-transfers"
-                leftSection={<IconArrowsExchange size={16} />}
+                value="alerts"
+                data-testid="tab-alerts"
+                leftSection={<IconAlertTriangle size={16} />}
               >
-                {t.transfers.title}
+                {t.memberAlerts.title}
               </Tabs.Tab>
               <Tabs.Tab
                 value="submissions"
@@ -1700,8 +1703,12 @@ export default function MembersPage() {
           <AreasTab />
         ) : tab === 'config' ? (
           <CardConfigTab churchName={church?.name || ''} data={cardData} />
-        ) : tab === 'transfers' ? (
-          <TransfersTab />
+        ) : tab === 'alerts' ? (
+          <MemberAlertsTab
+            churchName={church?.name || ''}
+            cardConfig={cardData.config}
+            churchContact={cardData.contact}
+          />
         ) : tab === 'submissions' ? (
           <SubmissionsTab />
         ) : tab === 'locations' ? (

@@ -7,6 +7,7 @@ import type { RegistrationAnalysis, RegistrationIssue } from '../types';
 interface RegistrationAnalysisBadgesProps {
   analysis?: RegistrationAnalysis | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  showAll?: boolean;
 }
 
 const HIDDEN_ANALYSIS_CODES = new Set([
@@ -62,10 +63,11 @@ const issueDetail = (
 export default function RegistrationAnalysisBadges({
   analysis,
   size = 'xs',
+  showAll = false,
 }: RegistrationAnalysisBadgesProps) {
   const { t } = useLanguage();
   const visibleIssues = (analysis?.issues ?? []).filter(
-    (issue) => !HIDDEN_ANALYSIS_CODES.has(issue.code),
+    (issue) => showAll || !HIDDEN_ANALYSIS_CODES.has(issue.code),
   );
   if (!visibleIssues.length) return null;
 

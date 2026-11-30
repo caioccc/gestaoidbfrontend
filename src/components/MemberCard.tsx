@@ -21,19 +21,13 @@ function resolveCardTheme(cardTheme?: CardTheme, config?: CardConfig): CardTheme
   return cardTheme ?? config?.card_theme ?? 'CLASSIC';
 }
 
-const CARD_EMPTY_VALUE = '---';
-
 function cleanCardValue(value?: string | null): string {
   return String(value ?? '').trim();
 }
 
-function displayCardValue(value?: string | null, fallback = CARD_EMPTY_VALUE): string {
-  return cleanCardValue(value) || fallback;
-}
-
 function formatCardDateValue(value?: string | null): string {
   const text = cleanCardValue(value);
-  if (!text) return CARD_EMPTY_VALUE;
+  if (!text) return '';
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
   return text;
@@ -41,10 +35,30 @@ function formatCardDateValue(value?: string | null): string {
 
 function formatCardCpf(value?: string | null): string {
   const text = cleanCardValue(value);
-  if (!text) return CARD_EMPTY_VALUE;
+  if (!text) return '';
   const digits = text.replace(/\D/g, '');
   if (digits.length !== 11) return text;
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+interface CardFieldProps {
+  label: string;
+  value?: string | null;
+  labelStyle: React.CSSProperties;
+  valueStyle: React.CSSProperties;
+  containerStyle?: React.CSSProperties;
+}
+
+function CardField({ label, value, labelStyle, valueStyle, containerStyle }: CardFieldProps) {
+  const displayValue = cleanCardValue(value);
+  if (!displayValue) return null;
+
+  return (
+    <div style={containerStyle}>
+      <div style={labelStyle}>{label}</div>
+      <div style={valueStyle}>{displayValue}</div>
+    </div>
+  );
 }
 
 interface CardAddressSource {
@@ -87,11 +101,15 @@ interface MemberCardFacesProps {
   cardTheme?: CardTheme;
   publicHash?: string | null;
   qrHash?: string | null;
+  qrPreview?: boolean;
 }
 
-function resolveCardQrCode(member: Member, qrHash?: string | null): string {
+function resolveCardQrCode(member: Member, qrHash?: string | null, qrPreview = false): string {
+  if (qrPreview) return 'PREVIEW';
   return cleanCardValue(qrHash || member.qr_hash);
 }
+
+const PREVIEW_QR_URL = 'https://example.invalid/member-card-preview';
 
 export function MemberCardFront({ member, churchName, config, cardTheme }: MemberCardFacesProps) {
   const theme = resolveCardTheme(cardTheme, config);
@@ -223,27 +241,31 @@ function ClassicCardFront({ member, churchName, config }: MemberCardFacesProps) 
               gap: 4,
             }}
           >
-            <div style={{ display: 'flex', gap: 20 }}>
-              <div>
-                <div style={labelStyle}>{t.memberCard.registration}</div>
-                <div style={valueStyle}>
-                  {member.card_number || t.memberCard.notGenerated}
-                </div>
-              </div>
-              <div>
-                <div style={labelStyle}>{t.memberCard.birthDate}</div>
-                <div style={valueStyle}>{formatCardDateValue(member.birth_date)}</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 20 }}>
-              <div>
-                <div style={labelStyle}>{t.memberCard.maritalStatus}</div>
-                <div style={valueStyle}>{displayCardValue(member.marital_status_display || member.marital_status)}</div>
-              </div>
-              <div>
-                <div style={labelStyle}>{t.memberCard.cpf}</div>
-                <div style={valueStyle}>{formatCardCpf(member.cpf)}</div>
-              </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
+              <CardField
+                label={t.memberCard.registration}
+                value={member.card_number}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.birthDate}
+                value={formatCardDateValue(member.birth_date)}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.maritalStatus}
+                value={member.marital_status_display || member.marital_status}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.cpf}
+                value={formatCardCpf(member.cpf)}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
             </div>
             <div>
               <div style={labelStyle}>{t.memberCard.validity}</div>
@@ -390,27 +412,31 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
               gap: 4,
             }}
           >
-            <div style={{ display: 'flex', gap: 20 }}>
-              <div>
-                <div style={labelStyle}>{t.memberCard.registration}</div>
-                <div style={goldValueStyle}>
-                  {member.card_number || t.memberCard.notGenerated}
-                </div>
-              </div>
-              <div>
-                <div style={labelStyle}>{t.memberCard.birthDate}</div>
-                <div style={valueStyle}>{formatCardDateValue(member.birth_date)}</div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 20 }}>
-              <div>
-                <div style={labelStyle}>{t.memberCard.maritalStatus}</div>
-                <div style={valueStyle}>{displayCardValue(member.marital_status_display || member.marital_status)}</div>
-              </div>
-              <div>
-                <div style={labelStyle}>{t.memberCard.cpf}</div>
-                <div style={valueStyle}>{formatCardCpf(member.cpf)}</div>
-              </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
+              <CardField
+                label={t.memberCard.registration}
+                value={member.card_number}
+                labelStyle={labelStyle}
+                valueStyle={goldValueStyle}
+              />
+              <CardField
+                label={t.memberCard.birthDate}
+                value={formatCardDateValue(member.birth_date)}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.maritalStatus}
+                value={member.marital_status_display || member.marital_status}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.cpf}
+                value={formatCardCpf(member.cpf)}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
             </div>
             <div>
               <div style={labelStyle}>{t.memberCard.validity}</div>
@@ -450,7 +476,7 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
   );
 }
 
-export function MemberCardBack({ member, churchName, config, churchContact, cardTheme, qrHash }: MemberCardFacesProps) {
+export function MemberCardBack({ member, churchName, config, churchContact, cardTheme, qrHash, qrPreview }: MemberCardFacesProps) {
   const theme = resolveCardTheme(cardTheme, config);
   if (theme === 'BLACK_PREMIUM') {
     return (
@@ -460,6 +486,7 @@ export function MemberCardBack({ member, churchName, config, churchContact, card
         config={config}
         churchContact={churchContact}
         qrHash={qrHash}
+        qrPreview={qrPreview}
       />
     );
   }
@@ -470,20 +497,39 @@ export function MemberCardBack({ member, churchName, config, churchContact, card
       config={config}
       churchContact={churchContact}
       qrHash={qrHash}
+      qrPreview={qrPreview}
     />
   );
 }
 
-function ClassicCardBack({ member, churchName, config, churchContact, qrHash }: Omit<MemberCardFacesProps, 'cardTheme' | 'publicHash'>) {
+function ClassicCardBack({ member, churchName, config, churchContact, qrHash, qrPreview }: Omit<MemberCardFacesProps, 'cardTheme' | 'publicHash'>) {
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const primary = cfg.card_primary_color || DEFAULT_CARD_CONFIG.card_primary_color;
   const secondary = cfg.card_secondary_color || DEFAULT_CARD_CONFIG.card_secondary_color;
   const address = resolveCardAddress(member, churchContact);
-  const phone = displayCardValue(member.phone || churchContact?.phone, '');
+  const phone = cleanCardValue(member.phone || churchContact?.phone);
   const baptism = formatCardDateValue(member.baptism_date);
-  const qrCode = resolveCardQrCode(member, qrHash);
-  const validationUrl = qrCode ? memberQrValidationUrl(qrCode) : '';
+  const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
+  const validationUrl = qrPreview
+    ? PREVIEW_QR_URL
+    : qrCode
+      ? memberQrValidationUrl(qrCode)
+      : '';
+  const labelStyle: React.CSSProperties = {
+    fontSize: 9,
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  };
+  const valueStyle: React.CSSProperties = {
+    marginTop: 3,
+    fontSize: 10,
+    color: '#0f172a',
+    fontWeight: 600,
+    lineHeight: 1.4,
+    wordBreak: 'break-word',
+  };
 
   return (
     <div
@@ -551,49 +597,26 @@ function ClassicCardBack({ member, churchName, config, churchContact, qrHash }: 
           />
 
           <div style={{ display: 'flex', gap: 12 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 9, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>
-                {t.memberCard.backAddress}
-              </div>
-              <div
-                style={{
-                  marginTop: 3,
-                  fontSize: 10,
-                  color: '#0f172a',
-                  fontWeight: 600,
-                  lineHeight: 1.4,
-                  wordBreak: 'break-word',
-                }}
-              >
-                {address || t.memberCard.backNoAddress}
-              </div>
-            </div>
+            <CardField
+              label={t.memberCard.backAddress}
+              value={address}
+              labelStyle={labelStyle}
+              valueStyle={valueStyle}
+              containerStyle={{ flex: 1, minWidth: 0 }}
+            />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div>
-                <div style={{ fontSize: 9, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>
-                  {t.memberCard.backContact}
-                </div>
-                <div
-                  style={{
-                    marginTop: 3,
-                    fontSize: 10,
-                    color: '#0f172a',
-                    fontWeight: 600,
-                    lineHeight: 1.4,
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {phone || t.memberCard.backNoContact}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 9, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.4 }}>
-                  {t.memberCard.baptismDate}
-                </div>
-                <div style={{ marginTop: 3, fontSize: 10, color: '#0f172a', fontWeight: 600 }}>
-                  {baptism}
-                </div>
-              </div>
+              <CardField
+                label={t.memberCard.backContact}
+                value={phone}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
+              <CardField
+                label={t.memberCard.baptismDate}
+                value={baptism}
+                labelStyle={labelStyle}
+                valueStyle={valueStyle}
+              />
             </div>
           </div>
         </div>
@@ -619,11 +642,11 @@ function ClassicCardBack({ member, churchName, config, churchContact, qrHash }: 
             >
               <QRCodeSVG value={validationUrl} size={62} fgColor="#0f172a" bgColor="#ffffff" />
             </div>
-            <div style={{ marginTop: 4, fontSize: 8, fontWeight: 700, color: '#475569', letterSpacing: 0.5 }}>
-              {qrCode}
+            <div style={{ marginTop: 4, fontSize: 8, fontWeight: 700, color: '#475569', letterSpacing: 0.5, textAlign: 'center' }}>
+              {qrPreview ? t.memberCard.qrPreviewLabel : qrCode}
             </div>
             <div style={{ marginTop: 2, fontSize: 7, color: '#64748b', textAlign: 'center', lineHeight: 1.2 }}>
-              {t.memberCard.scanHint}
+              {qrPreview ? t.memberCard.qrPreviewHint : t.memberCard.scanHint}
             </div>
           </div>
         )}
@@ -657,15 +680,20 @@ interface BlackPremiumCardBackProps {
   config?: CardConfig;
   churchContact?: ChurchContact;
   qrHash?: string | null;
+  qrPreview?: boolean;
 }
 
-function BlackPremiumCardBack({ member, churchName, config, churchContact, qrHash }: BlackPremiumCardBackProps) {
+function BlackPremiumCardBack({ member, churchName, config, churchContact, qrHash, qrPreview }: BlackPremiumCardBackProps) {
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
-  const qrCode = resolveCardQrCode(member, qrHash);
-  const validationUrl = qrCode ? memberQrValidationUrl(qrCode) : '';
+  const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
+  const validationUrl = qrPreview
+    ? PREVIEW_QR_URL
+    : qrCode
+      ? memberQrValidationUrl(qrCode)
+      : '';
   const address = resolveCardAddress(member, churchContact);
-  const phone = displayCardValue(member.phone || churchContact?.phone, '');
+  const phone = cleanCardValue(member.phone || churchContact?.phone);
   const baptism = formatCardDateValue(member.baptism_date);
 
   const labelStyle: React.CSSProperties = {
@@ -752,7 +780,7 @@ function BlackPremiumCardBack({ member, churchName, config, churchContact, qrHas
                   letterSpacing: 0.5,
                 }}
               >
-                {qrCode}
+                {qrPreview ? t.memberCard.qrPreviewLabel : qrCode}
               </div>
               <div
                 style={{
@@ -764,7 +792,7 @@ function BlackPremiumCardBack({ member, churchName, config, churchContact, qrHas
                   lineHeight: 1.3,
                 }}
               >
-                {t.memberCard.scanHint}
+                {qrPreview ? t.memberCard.qrPreviewHint : t.memberCard.scanHint}
               </div>
             </>
           ) : (
@@ -792,19 +820,26 @@ function BlackPremiumCardBack({ member, churchName, config, churchContact, qrHas
         </div>
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 12 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={labelStyle}>{t.memberCard.backAddress}</div>
-            <div style={valueStyle}>{address || t.memberCard.backNoAddress}</div>
-          </div>
+          <CardField
+            label={t.memberCard.backAddress}
+            value={address}
+            labelStyle={labelStyle}
+            valueStyle={valueStyle}
+            containerStyle={{ flex: 1, minWidth: 0 }}
+          />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div>
-              <div style={labelStyle}>{t.memberCard.backContact}</div>
-              <div style={valueStyle}>{phone || t.memberCard.backNoContact}</div>
-            </div>
-            <div>
-              <div style={labelStyle}>{t.memberCard.baptismDate}</div>
-              <div style={valueStyle}>{baptism}</div>
-            </div>
+            <CardField
+              label={t.memberCard.backContact}
+              value={phone}
+              labelStyle={labelStyle}
+              valueStyle={valueStyle}
+            />
+            <CardField
+              label={t.memberCard.baptismDate}
+              value={baptism}
+              labelStyle={labelStyle}
+              valueStyle={valueStyle}
+            />
           </div>
         </div>
       </div>
@@ -835,7 +870,7 @@ interface MemberCardProps extends MemberCardFacesProps {
 }
 
 const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
-  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, interactive = true }, ref) => {
+  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview, interactive = true }, ref) => {
     const { t } = useLanguage();
     const [flipped, setFlipped] = useState(false);
     const theme = resolveCardTheme(cardTheme, config);
@@ -894,6 +929,7 @@ const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
               cardTheme={cardTheme}
               publicHash={publicHash}
               qrHash={qrHash}
+              qrPreview={qrPreview}
             />
           </div>
         </div>
@@ -905,7 +941,7 @@ const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
 MemberCard.displayName = 'MemberCard';
 
 export const MemberCardPair = forwardRef<HTMLDivElement, MemberCardFacesProps>(
-  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash }, ref) => {
+  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview }, ref) => {
     return (
       <div
         ref={ref}
@@ -932,6 +968,7 @@ export const MemberCardPair = forwardRef<HTMLDivElement, MemberCardFacesProps>(
           cardTheme={cardTheme}
           publicHash={publicHash}
           qrHash={qrHash}
+          qrPreview={qrPreview}
         />
       </div>
     );

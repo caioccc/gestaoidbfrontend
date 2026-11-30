@@ -171,6 +171,7 @@ export default function MemberFormModal({
   const { t, locale } = useLanguage();
   const fb = useFeedback();
   const isMobile = useIsMobile();
+  const isEdit = Boolean(member);
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [cepLoading, setCepLoading] = useState(false);
@@ -323,7 +324,10 @@ export default function MemberFormModal({
   const areaOptions = areas.map((a) => ({ value: String(a.id), label: a.name }));
 
   const churchEntryOptions = [
-    { value: 'ACLAMACAO', label: t.membersPage.entryAclamacao },
+    {
+      value: 'ACLAMACAO',
+      label: `${t.membersPage.entryAclamacao}${t.membersPage.entryAclamacaoSuffix}`,
+    },
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
     { value: 'RECONCILIACAO', label: t.membersPage.entryReconciliacao },
     { value: 'TRANSFERENCIA', label: t.membersPage.entryTransferencia },
@@ -411,9 +415,9 @@ export default function MemberFormModal({
     });
   };
 
-  const next = () => {
+  const validateStep = (fromStep: number) => {
     let valid = true;
-    if (step === 0) {
+    if (fromStep === 0) {
       const res = form.validate();
       if (res.hasErrors) valid = false;
       if (
@@ -427,7 +431,7 @@ export default function MemberFormModal({
         );
       }
     }
-    if (valid && step === 2) {
+    if (valid && fromStep === 2) {
       form.values.relatives.forEach((r, i) => {
         const filled =
           r.name.trim() || r.kinship || r.phone.trim() || r.birth_date;
@@ -445,10 +449,38 @@ export default function MemberFormModal({
         }
       });
     }
-    if (valid) {
-      if (step === 0) maybeGeocodeAddressStep();
-      setStep((s) => Math.min(s + 1, 3));
+    return valid;
+  };
+
+  const goToStep = (target: number) => {
+    const lastStep = viewOnly ? 4 : 3;
+    const goal = Math.max(0, Math.min(target, lastStep));
+
+    if (viewOnly || isEdit) {
+      if (!viewOnly && step === 0 && goal > 0) maybeGeocodeAddressStep();
+      setStep(goal);
+      return;
     }
+
+    if (goal <= step) {
+      setStep(goal);
+      return;
+    }
+
+    for (let s = step; s < goal; s += 1) {
+      if (!validateStep(s)) {
+        setStep(s);
+        return;
+      }
+      if (s === 0) maybeGeocodeAddressStep();
+    }
+    setStep(goal);
+  };
+
+  const next = () => {
+    if (!validateStep(step)) return;
+    if (step === 0) maybeGeocodeAddressStep();
+    setStep((s) => Math.min(s + 1, 3));
   };
 
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -458,14 +490,20 @@ export default function MemberFormModal({
     phone: form.values.phone.replace(/\D/g, ''),
     email: form.values.email.trim(),
     birth_date: toISO(form.values.birth_date) ?? null,
-    baptism_date: toISO(form.values.baptism_date) ?? null,
+    baptism_date:
+      form.values.church_entry === 'BATISMO'
+        ? toISO(form.values.baptism_date) ?? null
+        : null,
     cpf: form.values.cpf.trim(),
     born_in_city: toUpperCamelWords(form.values.born_in_city.trim()),
     born_in_state: form.values.born_in_state.trim().toUpperCase(),
     profession: toUpperCamelWords(form.values.profession.trim()),
     education_level: form.values.education_level || '',
     marital_status: form.values.marital_status || '',
-    marriage_date: toISO(form.values.marriage_date) ?? null,
+    marriage_date:
+      form.values.marital_status === 'CASADO'
+        ? toISO(form.values.marriage_date) ?? null
+        : null,
     father_name: toUpperCamelWords(form.values.father_name.trim()),
     mother_name: toUpperCamelWords(form.values.mother_name.trim()),
     card_physical_received: form.values.card_physical_received,
@@ -578,6 +616,7 @@ export default function MemberFormModal({
       birth_date: toISO(form.values.birth_date) ?? null,
       baptism_date: toISO(form.values.baptism_date) ?? null,
       cpf: form.values.cpf,
+
       rg: member?.rg || '',
       born_in_city: form.values.born_in_city,
       born_in_state: form.values.born_in_state,
@@ -588,8 +627,10 @@ export default function MemberFormModal({
       marital_status_display: maritalLabel,
       marriage_date: toISO(form.values.marriage_date) ?? null,
       father_name: form.values.father_name,
+
       mother_name: form.values.mother_name,
       card_number: member?.card_number ?? null,
+      qr_hash: member?.qr_hash ?? null,
       card_physical_received: form.values.card_physical_received,
       card_digital_received: form.values.card_digital_received,
       church_entry: form.values.church_entry || '',
@@ -671,13 +712,16 @@ export default function MemberFormModal({
       ) : null}
         <Stepper
           active={step}
-          onStepClick={(s) => setStep(s)}
-          allowNextStepsSelect={viewOnly}
+          onStepClick={goToStep}
+          allowNextStepsSelect
           color="teal"
           size="sm"
           styles={isMobile ? { steps: { display: 'none' } } : undefined}
         >
-          <Stepper.Step label={t.membersPage.stepPersonal}>
+          <Stepper.Step
+            label={t.membersPage.stepPersonal}
+            data-testid="member-step-personal"
+          >
             <ScrollArea.Autosize mah={440} type="auto">
               <Stack gap="md" pt="xs">
                 <Grid>
@@ -920,7 +964,10 @@ export default function MemberFormModal({
               </ScrollArea.Autosize>
             </Stepper.Step>
 
-          <Stepper.Step label={t.membersPage.stepMinistry}>
+          <Stepper.Step
+            label={t.membersPage.stepMinistry}
+            data-testid="member-step-ministry"
+          >
             <ScrollArea.Autosize mah={440} type="auto">
               <Stack gap="md" pt="xs">
                 <Text size="xs" c={geocodeStatusColor} ta="right">
@@ -935,20 +982,31 @@ export default function MemberFormModal({
                     data={churchEntryOptions}
                     data-testid="member-church-entry"
                     {...form.getInputProps('church_entry')}
+                    onChange={(value) => {
+                      form.setFieldValue(
+                        'church_entry',
+                        (value ?? '') as ChurchEntry | ''
+                      );
+                      if (value !== 'BATISMO') {
+                        form.setFieldValue('baptism_date', null);
+                      }
+                    }}
                   />
-                  <DateInput
-                    label={t.membersPage.baptismDate}
-                    data-testid="member-baptism"
-                    locale={locale}
-                    valueFormat="DD/MM/YYYY"
-                    clearable
-                    readOnly={viewOnly}
-                    value={form.values.baptism_date}
-                    onChange={(value) =>
-                      form.setFieldValue('baptism_date', toDateValue(value))
-                    }
-                    error={form.errors.baptism_date}
-                  />
+                  {form.values.church_entry === 'BATISMO' && (
+                    <DateInput
+                      label={t.membersPage.baptismDate}
+                      data-testid="member-baptism"
+                      locale={locale}
+                      valueFormat="DD/MM/YYYY"
+                      clearable
+                      readOnly={viewOnly}
+                      value={form.values.baptism_date}
+                      onChange={(value) =>
+                        form.setFieldValue('baptism_date', toDateValue(value))
+                      }
+                      error={form.errors.baptism_date}
+                    />
+                  )}
                 </SimpleGrid>
                 {form.values.church_entry === 'OUTRO' && (
                   <TextInput
@@ -1014,7 +1072,10 @@ export default function MemberFormModal({
             </ScrollArea.Autosize>
           </Stepper.Step>
 
-          <Stepper.Step label={t.membersPage.stepFamily}>
+          <Stepper.Step
+            label={t.membersPage.stepFamily}
+            data-testid="member-step-family"
+          >
             <ScrollArea.Autosize mah={440} type="auto">
               <Stack gap="md" pt="xs">
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -1026,20 +1087,31 @@ export default function MemberFormModal({
                     data={maritalOptions}
                     data-testid="member-marital-status"
                     {...form.getInputProps('marital_status')}
+                    onChange={(value) => {
+                      form.setFieldValue(
+                        'marital_status',
+                        (value ?? '') as MaritalStatus | ''
+                      );
+                      if (value !== 'CASADO') {
+                        form.setFieldValue('marriage_date', null);
+                      }
+                    }}
                   />
-                  <DateInput
-                    label={t.membersPage.marriageDate}
-                    data-testid="member-marriage"
-                    locale={locale}
-                    valueFormat="DD/MM/YYYY"
-                    clearable
-                    readOnly={viewOnly}
-                    value={form.values.marriage_date}
-                    onChange={(value) =>
-                      form.setFieldValue('marriage_date', toDateValue(value))
-                    }
-                    error={form.errors.marriage_date}
-                  />
+                  {form.values.marital_status === 'CASADO' && (
+                    <DateInput
+                      label={t.membersPage.marriageDate}
+                      data-testid="member-marriage"
+                      locale={locale}
+                      valueFormat="DD/MM/YYYY"
+                      clearable
+                      readOnly={viewOnly}
+                      value={form.values.marriage_date}
+                      onChange={(value) =>
+                        form.setFieldValue('marriage_date', toDateValue(value))
+                      }
+                      error={form.errors.marriage_date}
+                    />
+                  )}
                 </SimpleGrid>
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
                   <TextInput
@@ -1072,7 +1144,10 @@ export default function MemberFormModal({
             </ScrollArea.Autosize>
           </Stepper.Step>
 
-          <Stepper.Step label={t.membersPage.stepCard}>
+          <Stepper.Step
+            label={t.membersPage.stepCard}
+            data-testid="member-step-card"
+          >
             <Stack align="center" gap="md" pt="xs">
               <Text size="sm" c="dimmed">
                 {t.membersPage.cardPreview}
@@ -1106,11 +1181,15 @@ export default function MemberFormModal({
                 churchName={churchName}
                 config={cardConfig}
                 churchContact={churchContact}
+                qrPreview={!member?.qr_hash}
               />
             </Stack>
           </Stepper.Step>
           {viewOnly ? (
-            <Stepper.Step label={t.analysis.title}>
+            <Stepper.Step
+              label={t.analysis.title}
+              data-testid="member-step-analysis"
+            >
               <Stack gap="md" pt="xs">
                 <Text size="sm" c="dimmed">
                   {t.analysis.informational}

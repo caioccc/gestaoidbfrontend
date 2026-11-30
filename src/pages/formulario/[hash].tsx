@@ -268,7 +268,10 @@ export default function PublicMemberFormPage() {
   ];
 
   const churchEntryOptions = [
-    { value: 'ACLAMACAO', label: t.membersPage.entryAclamacao },
+    {
+      value: 'ACLAMACAO',
+      label: `${t.membersPage.entryAclamacao}${t.membersPage.entryAclamacaoSuffix}`,
+    },
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
     { value: 'RECONCILIACAO', label: t.membersPage.entryReconciliacao },
     { value: 'TRANSFERENCIA', label: t.membersPage.entryTransferencia },
@@ -426,7 +429,10 @@ export default function PublicMemberFormPage() {
     phone: form.values.phone.replace(/\D/g, ''),
     email: form.values.email.trim(),
     birth_date: toISO(form.values.birth_date) ?? null,
-    baptism_date: toISO(form.values.baptism_date) ?? null,
+    baptism_date:
+      form.values.church_entry === 'BATISMO'
+        ? toISO(form.values.baptism_date) ?? null
+        : null,
     cpf: form.values.cpf.trim(),
     rg: meta?.mode === 'completion' ? (meta.prefill?.rg || '') : '',
     born_in_city: toUpperCamelWords(form.values.born_in_city.trim()),
@@ -434,7 +440,10 @@ export default function PublicMemberFormPage() {
     profession: toUpperCamelWords(form.values.profession.trim()),
     education_level: form.values.education_level || '',
     marital_status: form.values.marital_status || '',
-    marriage_date: toISO(form.values.marriage_date) ?? null,
+    marriage_date:
+      form.values.marital_status === 'CASADO'
+        ? toISO(form.values.marriage_date) ?? null
+        : null,
     father_name: toUpperCamelWords(form.values.father_name.trim()),
     mother_name: toUpperCamelWords(form.values.mother_name.trim()),
     church_entry: form.values.church_entry || '',
@@ -771,22 +780,30 @@ export default function PublicMemberFormPage() {
                         clearable
                         data-testid="pf-church_entry"
                         {...form.getInputProps('church_entry')}
+                        onChange={(value) => {
+                          form.setFieldValue('church_entry', value ?? null);
+                          if (value !== 'BATISMO') {
+                            form.setFieldValue('baptism_date', null);
+                          }
+                        }}
                       />
-                      <DateInput
-                        label={t.membersPage.baptismDate}
-                        data-testid="pf-baptism_date"
-                        locale={locale}
-                        valueFormat="DD/MM/YYYY"
-                        clearable
-                        value={form.values.baptism_date}
-                        onChange={(value) =>
-                          form.setFieldValue(
-                            'baptism_date',
-                            toDateValue(value),
-                          )
-                        }
-                        error={form.errors.baptism_date}
-                      />
+                      {form.values.church_entry === 'BATISMO' && (
+                        <DateInput
+                          label={t.membersPage.baptismDate}
+                          data-testid="pf-baptism_date"
+                          locale={locale}
+                          valueFormat="DD/MM/YYYY"
+                          clearable
+                          value={form.values.baptism_date}
+                          onChange={(value) =>
+                            form.setFieldValue(
+                              'baptism_date',
+                              toDateValue(value),
+                            )
+                          }
+                          error={form.errors.baptism_date}
+                        />
+                      )}
                     </SimpleGrid>
                     {form.values.church_entry === 'OUTRO' && (
                       <TextInput
@@ -894,22 +911,30 @@ export default function PublicMemberFormPage() {
                         clearable
                         data-testid="pf-marital_status"
                         {...form.getInputProps('marital_status')}
+                        onChange={(value) => {
+                          form.setFieldValue('marital_status', value ?? null);
+                          if (value !== 'CASADO') {
+                            form.setFieldValue('marriage_date', null);
+                          }
+                        }}
                       />
-                      <DateInput
-                        label={t.membersPage.marriageDate}
-                        data-testid="pf-marriage_date"
-                        locale={locale}
-                        valueFormat="DD/MM/YYYY"
-                        clearable
-                        value={form.values.marriage_date}
-                        onChange={(value) =>
-                          form.setFieldValue(
-                            'marriage_date',
-                            toDateValue(value),
-                          )
-                        }
-                        error={form.errors.marriage_date}
-                      />
+                      {form.values.marital_status === 'CASADO' && (
+                        <DateInput
+                          label={t.membersPage.marriageDate}
+                          data-testid="pf-marriage_date"
+                          locale={locale}
+                          valueFormat="DD/MM/YYYY"
+                          clearable
+                          value={form.values.marriage_date}
+                          onChange={(value) =>
+                            form.setFieldValue(
+                              'marriage_date',
+                              toDateValue(value),
+                            )
+                          }
+                          error={form.errors.marriage_date}
+                        />
+                      )}
                     </SimpleGrid>
                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
                       <TextInput

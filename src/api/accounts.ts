@@ -208,6 +208,12 @@ export interface MemberListResponse {
   results: Member[];
 }
 
+export interface MemberAlertListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+}
+
 /** Envelope padrão das listagens paginadas no servidor. */
 export interface PaginatedResponse<T> {
   count: number;
@@ -373,6 +379,9 @@ export const accountsApi = {
       apiClient
         .get('/api/accounts/members/', { params: { ...(params || {}), paginate: 1 } })
         .then((r) => r.data),
+
+  memberAlerts: (params?: MemberAlertListParams): Promise<MemberListResponse> =>
+    apiClient.get('/api/accounts/members/alerts/', { params }).then((r) => r.data),
 
     disciplers: (): Promise<DiscipleOption[]> =>
       apiClient.get('/api/accounts/members/disciplers/').then((r) => r.data),

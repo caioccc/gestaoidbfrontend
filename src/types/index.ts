@@ -898,6 +898,9 @@ export type RegistrationIssueCode =
   | 'phone_duplicate'
   | 'missing_fields'
   | 'phone_missing'
+  | 'photo_missing'
+  | 'location_missing'
+  | 'ministry_area_missing'
   | 'father_not_registered'
   | 'mother_not_registered'
   | 'relative_not_registered'
@@ -1166,8 +1169,19 @@ export interface PublicFormMeta {
   church_city: string;
   church_state: string;
   church_phone: string;
+  card_config: CardConfig;
+  church_contact: {
+    pastor_name: string;
+    phone: string;
+    street: string;
+    number: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+  };
   member_name?: string | null;
   card_number?: string | null;
+  qr_hash?: string | null;
   prefill?: PublicFormPrefill | null;
 }
 

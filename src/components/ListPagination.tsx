@@ -51,6 +51,8 @@ export function useListPagination<T>(items: readonly T[]): ListPaginationState<T
   };
 }
 
+export type PageSizeOptions = number[];
+
 interface ServerListPaginationState {
   page: number;
   setPage: (next: number) => void;
@@ -73,9 +75,13 @@ interface ServerListPaginationState {
  * que devem chamar `reset()`), normalmente dentro de um `useEffect` da própria
  * tela.
  */
-export function useServerPagination(options?: { pageSize?: number }): ServerListPaginationState {
+export function useServerPagination(options?: {
+  pageSize?: number;
+  pageSizeOptions?: PageSizeOptions;
+}): ServerListPaginationState {
+  const availableSizes = options?.pageSizeOptions ?? PAGE_SIZE_OPTIONS;
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(options?.pageSize ?? PAGE_SIZE_OPTIONS[0]);
+  const [pageSize, setPageSize] = useState(options?.pageSize ?? availableSizes[0]);
   const [total, setTotal] = useState(0);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -112,6 +118,7 @@ interface ListPaginationProps {
   totalPages: number;
   rangeStart: number;
   rangeEnd: number;
+  pageSizeOptions?: PageSizeOptions;
   testId?: string;
 }
 
@@ -124,6 +131,7 @@ export function ListPagination({
   totalPages,
   rangeStart,
   rangeEnd,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
   testId,
 }: ListPaginationProps) {
   const { t } = useLanguage();
@@ -150,7 +158,7 @@ export function ListPagination({
             size="xs"
             w={84}
             allowDeselect={false}
-            data={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}
+            data={pageSizeOptions.map((size) => ({ value: String(size), label: String(size) }))}
             value={String(pageSize)}
             onChange={(value) => value && onPageSizeChange(Number(value))}
             data-testid={testId ? `${testId}-page-size` : undefined}
