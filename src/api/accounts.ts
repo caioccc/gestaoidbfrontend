@@ -32,13 +32,11 @@ import {
   MinistryArea,
   MeetingType,
   PendingChurch,
-  PublicCardPayload,
   PublicFormCompletionLink,
   PublicFormMeta,
   PublicInviteMeta,
   PublicInviteSignupResult,
   PublicMinutesPayload,
-  PublicMemberProfile,
   PublicQrValidation,
   PublicSubmissionResult,
   ResponsibleUserPayload,
@@ -970,16 +968,6 @@ export const accountsApi = {
       .get(`/api/accounts/minutes/${id}/pdf/`, { responseType: 'blob' })
       .then((r) => r.data),
 
-  memberPublicLink: (id: number): Promise<{ id: number; public_url: string }> =>
-    apiClient
-      .get(`/api/accounts/members/${id}/public-link/`)
-      .then((r) => r.data),
-
-  memberPublicLinkRegenerate: (id: number): Promise<{ id: number; public_url: string }> =>
-    apiClient
-      .post(`/api/accounts/members/${id}/public-link/regenerate/`)
-      .then((r) => r.data),
-
   churchMemberFormLink: (): Promise<{ hash: string; url: string }> =>
     apiClient.get('/api/accounts/members/form/public-link/').then((r) => r.data),
 
@@ -1149,26 +1137,12 @@ export const publicMinutesApi = {
     `${apiClient.defaults.baseURL}/api/accounts/public/minutes/${hash}/pdf/`,
 };
 
-export const publicCardApi = {
-  get: (hash: string): Promise<PublicCardPayload> =>
-    apiClient
-      .get(`/api/accounts/public/card/${hash}/`)
-      .then((r) => r.data),
-};
-
 export const publicQrApi = {
   validate: (code: string, context?: string | null): Promise<PublicQrValidation> =>
     apiClient
       .get(`/api/accounts/public/qr/${encodeURIComponent(code)}/validate/`, {
         params: context ? { context } : undefined,
       })
-      .then((r) => r.data),
-};
-
-export const publicMemberProfileApi = {
-  get: (hash: string): Promise<PublicMemberProfile> =>
-    apiClient
-      .get(`/api/accounts/public/profile/${hash}/`)
       .then((r) => r.data),
 };
 

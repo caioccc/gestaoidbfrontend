@@ -18,6 +18,8 @@ const DISALLOWED_PATHS = [
   '/dre',
   '/statement',
   '/validation',
+  '/validar',
+  '/validar/',
   '/calendar',
   '/events',
   '/inscricao/',

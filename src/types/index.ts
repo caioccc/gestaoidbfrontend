@@ -1101,86 +1101,14 @@ export interface DiscipleOption {
   photo: string | null;
 }
 
-export interface PublicCardPayload {
-  name: string;
-  card_number: string;
-  photo: string | null;
-  birth_date: string | null;
-  baptism_date: string | null;
-  cpf: string;
-  profession: string;
-  marital_status: string;
-  marital_status_display: string;
-  phone: string;
-  street: string;
-  number: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-  status: MemberStatus;
-  public_hash?: string | null;
-  qr_hash?: string | null;
-  church_name: string;
-  church_city: string;
-  church_state: string;
-  church_phone: string;
-  church_street: string;
-  church_number: string;
-  church_neighborhood: string;
-  card_primary_color: string;
-  card_secondary_color: string;
-  card_valid_until: string | null;
-  card_front_phrase: string;
-  card_back_phrase: string;
-  card_theme?: CardTheme;
-}
-
-export interface PublicMemberProfile {
-  name: string;
-  photo: string | null;
-  birth_date: string | null;
-  status: MemberStatus;
-  status_label: string;
-  member_since: string | null;
-  ministry_areas: string[];
-  role_title: string | null;
-  whatsapp: string | null;
-  card_theme: CardTheme;
-  valid_until: string | null;
-  church: {
-    name: string;
-    city: string;
-    state: string;
-    logo: string | null;
-  };
-}
-
 export interface PublicQrValidation {
-  kind: string;
-  code: string;
   valid: boolean;
-  context?: string | null;
-  checked_at: string;
-  qr_url: string;
   subject: {
-    name: string;
-    photo: string | null;
-    church_name: string;
-    church_city: string;
-    church_state: string;
-    card_number: string;
+    display_name: string;
     status: MemberStatus;
-    status_display: string;
-    role_title: string;
+    church_name: string;
+    card_number: string;
     valid_until: string | null;
-    cpf: string;
-    street: string;
-    number: string;
-    complement: string;
-    neighborhood: string;
-    city: string;
-    state: string;
-    phone: string;
   };
 }
 

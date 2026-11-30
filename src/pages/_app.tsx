@@ -88,8 +88,6 @@ const PUBLIC_ROUTES = [
   '/p/[slug]/visitante',
   '/gc/[slug]',
   '/convite/[token]',
-  '/perfil/[hash]',
-  '/cartao/[hash]',
   '/calendario/[hash]',
   '/formulario/[hash]',
   '/ata/[hash]',

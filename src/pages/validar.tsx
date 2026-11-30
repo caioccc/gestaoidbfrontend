@@ -38,7 +38,7 @@ export default function QrValidationIndexPage() {
     <>
       <Head>
         <title>{t.qrValidation.title}</title>
-        <meta name="robots" content="noindex,nofollow" />
+        <meta name="robots" content="noindex,nofollow,noarchive,nosnippet" />
       </Head>
       <Container size="xs" py="xl">
         <Stack gap="lg">
