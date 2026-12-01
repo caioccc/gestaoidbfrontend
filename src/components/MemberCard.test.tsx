@@ -1,0 +1,111 @@
+import React from 'react';
+import { describe, expect, it } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderWithProviders } from '../test/renderWithProviders';
+import type { Member } from '../types';
+import MemberCard from './MemberCard';
+
+const member: Member = {
+  id: 1,
+  church: 1,
+  name: 'Maria da Silva',
+  phone: '',
+  email: '',
+  birth_date: null,
+  baptism_date: null,
+  cpf: '',
+  rg: '',
+  born_in_city: '',
+  born_in_state: '',
+  profession: '',
+  education_level: '',
+  education_level_display: '',
+  marital_status: '',
+  marital_status_display: '',
+  marriage_date: null,
+  father_name: '',
+  mother_name: '',
+  card_number: null,
+  card_physical_received: false,
+  church_entry: '',
+  church_entry_display: '',
+  church_entry_other: '',
+  ministry_areas: [],
+  ministry_areas_display: [],
+  photo: null,
+  status: 'ACTIVE',
+  status_display: '',
+  notes: '',
+  street: '',
+  number: '',
+  complement: '',
+  neighborhood: '',
+  city: '',
+  state: '',
+  cep: '',
+  relatives: [],
+  created_at: '',
+  updated_at: '',
+};
+
+describe('MemberCard', () => {
+  it('omits empty member details and marks a demonstration QR as non-validating', () => {
+    renderWithProviders(
+      <MemberCard
+        member={member}
+        churchName="Igreja Teste"
+        qrPreview
+      />,
+    );
+
+    expect(screen.queryByText('Matrícula')).toBeNull();
+    expect(screen.queryByText('Nascimento')).toBeNull();
+    expect(screen.queryByText('Estado Civil')).toBeNull();
+    expect(screen.queryByText('CPF')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('member-card-flip'));
+
+    expect(screen.queryByText('Endereço')).toBeNull();
+    expect(screen.queryByText('Contato')).toBeNull();
+    expect(screen.queryByText('Batismo')).toBeNull();
+    expect(screen.getByText('Demonstração')).toBeTruthy();
+    expect(
+      screen.getByText('QR demonstrativo; não valida a carteirinha.'),
+    ).toBeTruthy();
+  });
+
+  it('shows only supplied member values', () => {
+    renderWithProviders(
+      <MemberCard
+        member={{
+          ...member,
+          card_number: '0007',
+          birth_date: '1990-05-10',
+          cpf: '12345678909',
+        }}
+        churchName="Igreja Teste"
+      />,
+    );
+
+    expect(screen.getByText('Matrícula')).toBeTruthy();
+    expect(screen.getByText('0007')).toBeTruthy();
+    expect(screen.getByText('10/05/1990')).toBeTruthy();
+    expect(screen.getByText('123.456.789-09')).toBeTruthy();
+    expect(screen.queryByText('Estado Civil')).toBeNull();
+  });
+
+  it('uses the real QR code when one is available', () => {
+    renderWithProviders(
+      <MemberCard
+        member={{ ...member, qr_hash: 'ABCD1234' }}
+        churchName="Igreja Teste"
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('member-card-flip'));
+
+    expect(screen.getByText('ABCD1234')).toBeTruthy();
+    expect(screen.getByText('Aponte a câmera para validar a carteirinha.')).toBeTruthy();
+    expect(screen.queryByText('Demonstração')).toBeNull();
+  });
+});

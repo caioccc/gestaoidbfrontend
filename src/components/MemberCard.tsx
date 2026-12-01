@@ -217,7 +217,7 @@ function ClassicCardFront({ member, churchName, config }: MemberCardFacesProps) 
               flexShrink: 0,
             }}
           >
-            {member.name?.charAt(0)?.toUpperCase() || '?'}
+            {member.name?.charAt(0)?.toUpperCase() || ''}
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -231,7 +231,7 @@ function ClassicCardFront({ member, churchName, config }: MemberCardFacesProps) 
               whiteSpace: 'nowrap',
             }}
           >
-            {member.name || '—'}
+            {member.name}
           </div>
           <div
             style={{
@@ -388,7 +388,7 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
               flexShrink: 0,
             }}
           >
-            {member.name?.charAt(0)?.toUpperCase() || '?'}
+            {member.name?.charAt(0)?.toUpperCase() || ''}
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -402,7 +402,7 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
               whiteSpace: 'nowrap',
             }}
           >
-            {member.name || '—'}
+            {member.name}
           </div>
           <div
             style={{

@@ -289,6 +289,7 @@ export default function CardConfigTab({ churchName, data }: CardConfigTabProps) 
             churchName={churchName}
             config={previewConfig}
             churchContact={contact}
+            qrPreview
           />
         </Paper>
       </Grid.Col>

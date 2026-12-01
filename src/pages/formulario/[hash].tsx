@@ -30,7 +30,9 @@ import { useRouter } from 'next/router';
 import { publicFormApi } from '../../api/accounts';
 import { useLanguage } from '../../i18n';
 import { useFeedback } from '../../hooks/useFeedback';
+import { DEFAULT_CARD_CONFIG } from '../../hooks/useChurchCardConfig';
 import ImageUpload from '../../components/ImageUpload';
+import MemberCard from '../../components/MemberCard';
 import RelativesFormSection from '../../components/RelativesFormSection';
 import { SkeletonFormFields } from '../../components/LoadingSkeleton';
 import {
@@ -44,7 +46,7 @@ import {
   toSentenceCase,
   toUpperCamelWords,
 } from '../../utils/format';
-import type { Kinship, PublicFormMeta, PublicFormPrefill } from '../../types';
+import type { Kinship, Member, PublicFormMeta, PublicFormPrefill } from '../../types';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   buildMemberGeocodeQuery,
@@ -418,7 +420,7 @@ export default function PublicMemberFormPage() {
 
     if (valid) {
       if (step === 2) maybeGeocodeAddressStep();
-      setStep((s) => Math.min(s + 1, 3));
+      setStep((s) => Math.min(s + 1, 4));
     }
   };
 
@@ -504,7 +506,62 @@ export default function PublicMemberFormPage() {
     t.membersPage.stepMinistry,
     t.membersPage.addressTitle,
     t.membersPage.stepFamily,
+    t.membersPage.stepCard,
   ];
+
+  const previewMember: Member = {
+    id: 0,
+    church: 0,
+    name: form.values.name,
+    phone: form.values.phone,
+    email: form.values.email,
+    birth_date: toISO(form.values.birth_date) ?? null,
+    baptism_date:
+      form.values.church_entry === 'BATISMO'
+        ? toISO(form.values.baptism_date) ?? null
+        : null,
+    cpf: form.values.cpf,
+    rg: meta?.mode === 'completion' ? meta.prefill?.rg || '' : '',
+    born_in_city: form.values.born_in_city,
+    born_in_state: form.values.born_in_state,
+    profession: form.values.profession,
+    education_level: (form.values.education_level || '') as Member['education_level'],
+    education_level_display:
+      educationOptions.find((option) => option.value === form.values.education_level)?.label || '',
+    marital_status: (form.values.marital_status || '') as Member['marital_status'],
+    marital_status_display: maritalLabel,
+    marriage_date:
+      form.values.marital_status === 'CASADO'
+        ? toISO(form.values.marriage_date) ?? null
+        : null,
+    father_name: form.values.father_name,
+    mother_name: form.values.mother_name,
+    card_number: meta?.card_number || null,
+    card_physical_received: false,
+    church_entry: (form.values.church_entry || '') as Member['church_entry'],
+    church_entry_display: entryDisplay,
+    church_entry_other: form.values.church_entry_other,
+    ministry_areas: [],
+    ministry_areas_display: [],
+    photo: form.values.photo,
+    status: 'ACTIVE',
+    status_display: '',
+    notes: form.values.notes,
+    street: form.values.street,
+    number: form.values.number,
+    complement: form.values.complement,
+    neighborhood: form.values.neighborhood,
+    city: form.values.city,
+    state: form.values.state,
+    cep: form.values.cep,
+    latitude: form.values.latitude,
+    longitude: form.values.longitude,
+    location_source: form.values.location_source,
+    relatives: [],
+    qr_hash: meta?.qr_hash ?? null,
+    created_at: '',
+    updated_at: '',
+  };
 
   const hasGeocodeAddress = Boolean(buildMemberGeocodeQuery(form.values));
   const geocodeStatusText =
@@ -1008,6 +1065,25 @@ export default function PublicMemberFormPage() {
                   </Stack>
                 </ScrollArea.Autosize>
               </Stepper.Step>
+
+              <Stepper.Step label={t.membersPage.stepCard}>
+                <Stack align="center" gap="md" pt="xs">
+                  <Text size="sm" c="dimmed">
+                    {t.membersPage.cardPreview}
+                  </Text>
+                  <MemberCard
+                    member={previewMember}
+                    churchName={meta.church_name}
+                    config={meta.card_config || DEFAULT_CARD_CONFIG}
+                    churchContact={{
+                      ...meta.church_contact,
+                      phone: meta.church_contact?.phone || meta.church_phone,
+                    }}
+                    qrHash={meta.qr_hash}
+                    qrPreview={!meta.qr_hash}
+                  />
+                </Stack>
+              </Stepper.Step>
             </Stepper>
 
             <Group justify="space-between" mt="lg">
@@ -1019,7 +1095,7 @@ export default function PublicMemberFormPage() {
               >
                 {t.membersPage.back}
               </Button>
-              {step < 3 ? (
+              {step < 4 ? (
                 <Button onClick={next} data-testid="pf-stepper-next">
                   {t.membersPage.next}
                 </Button>

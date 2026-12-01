@@ -49,6 +49,23 @@ const meta: PublicFormMeta = {
   church_city: 'Recife',
   church_state: 'PE',
   church_phone: '81999999999',
+  card_config: {
+    card_primary_color: '#0f766e',
+    card_secondary_color: '#0ea5e9',
+    card_valid_until: null,
+    card_front_phrase: '',
+    card_back_phrase: '',
+    card_theme: 'CLASSIC',
+  },
+  church_contact: {
+    pastor_name: '',
+    phone: '81999999999',
+    street: '',
+    number: '',
+    neighborhood: '',
+    city: 'Recife',
+    state: 'PE',
+  },
 };
 
 const renderForm = () => renderWithProviders(<PublicMemberFormPage />);
@@ -137,6 +154,7 @@ describe('formulário público: campos condicionais', () => {
     expect(screen.queryByTestId('pf-baptism_date')).toBeNull();
     fireEvent.click(screen.getByTestId('pf-stepper-next'));
     fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-stepper-next'));
     fireEvent.click(await screen.findByTestId('pf-submit'));
 
     await waitFor(() => expect(submit).toHaveBeenCalled());
@@ -158,6 +176,7 @@ describe('formulário público: campos condicionais', () => {
     await selectOption('pf-marital_status', 'Solteiro');
 
     expect(screen.queryByTestId('pf-marriage_date')).toBeNull();
+    fireEvent.click(screen.getByTestId('pf-stepper-next'));
     fireEvent.click(screen.getByTestId('pf-submit'));
 
     await waitFor(() => expect(submit).toHaveBeenCalled());
@@ -165,5 +184,21 @@ describe('formulário público: campos condicionais', () => {
       marital_status: 'SOLTEIRO',
       marriage_date: null,
     });
+  });
+
+  it('exibe a prévia da carteirinha com QR demonstrativo antes do envio', async () => {
+    renderForm();
+    await goToFamily();
+
+    fireEvent.click(screen.getByTestId('pf-stepper-next'));
+
+    expect(await screen.findByTestId('member-card-flip')).toBeTruthy();
+    expect(screen.getByText('Demonstração')).toBeTruthy();
+    expect(
+      screen.getByText('QR demonstrativo; não valida a carteirinha.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('CPF')).toBeNull();
+    expect(screen.queryByText('Nascimento')).toBeNull();
+    expect(screen.queryByText('Estado Civil')).toBeNull();
   });
 });
