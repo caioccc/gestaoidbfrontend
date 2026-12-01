@@ -4,6 +4,7 @@ import {
   ActionIcon,
   Badge,
   Box,
+  Button,
   Divider,
   Group,
   Indicator,
@@ -33,7 +34,7 @@ import type { AppAlert } from '../types';
 const POLL_INTERVAL_MS = 60_000;
 
 function alertKey(alert: AppAlert, churchId: number): string {
-  return `${churchId}:${alert.type}:${alert.loan_id ?? alert.member_id ?? 'church'}:${alert.date}`;
+  return `${churchId}:${alert.type}:${alert.link_id ?? alert.loan_id ?? alert.member_id ?? 'church'}:${alert.date}`;
 }
 
 function seenStorageKey(userId: number, churchId: number): string {
@@ -152,6 +153,7 @@ export default function NotificationBell() {
   const cardAlerts = alerts.filter(
     (a) => a.type === 'card_validity_soon' || a.type === 'card_validity_expired'
   );
+  const blockedCardLinks = alerts.filter((a) => a.type === 'card_link_blocked');
   const loanAlerts = alerts.filter(
     (a) =>
       a.type === 'loan_return_today' ||
@@ -267,6 +269,46 @@ export default function NotificationBell() {
     );
   };
 
+  const renderBlockedCardRow = (a: AppAlert) => (
+    <Box key={alertKey(a, churchId)}>
+      <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+        <IconIdBadge
+          size={16}
+          style={{ color: 'var(--mantine-color-red-5)', flexShrink: 0, marginTop: 2 }}
+        />
+        <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            size="sm"
+            c="red"
+            style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+          >
+            {t.alertsBell.cardLinkBlocked
+              .replace('{name}', a.member_name || '')
+              .replace('{phone}', a.recipient_phone_masked || '***')}
+          </Text>
+          <Text size="xs" c="dimmed" style={{ whiteSpace: 'normal' }}>
+            {t.alertsBell.cardLinkResolve}
+          </Text>
+          {a.member_id ? (
+            <Button
+              size="compact-xs"
+              variant="light"
+              color="red"
+              onClick={() => {
+                setOpened(false);
+                router.push(`/members?share=${a.member_id}`);
+              }}
+              data-testid={`card-link-regenerate-${a.member_id}`}
+              style={{ alignSelf: 'flex-start' }}
+            >
+              {t.alertsBell.cardLinkRegenerate}
+            </Button>
+          ) : null}
+        </Stack>
+      </Group>
+    </Box>
+  );
+
   return (
     <Popover
       opened={opened}
@@ -351,12 +393,26 @@ export default function NotificationBell() {
                     {upcomingBirthdays.map(renderRow)}
                   </>
                 )}
-                {cardAlerts.length > 0 && (
+                {blockedCardLinks.length > 0 && (
                   <>
                     {loanAlerts.length +
                       visitorAlerts.length +
                       todayBirthdays.length +
                       upcomingBirthdays.length >
+                      0 && <Divider />}
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {t.alertsBell.cardLinkTitle} ({blockedCardLinks.length})
+                    </Text>
+                    {blockedCardLinks.map(renderBlockedCardRow)}
+                  </>
+                )}
+                {cardAlerts.length > 0 && (
+                  <>
+                    {loanAlerts.length +
+                      visitorAlerts.length +
+                      todayBirthdays.length +
+                      upcomingBirthdays.length +
+                      blockedCardLinks.length >
                       0 && <Divider />}
                     <Text size="xs" fw={700} c="dimmed" tt="uppercase">
                       {t.alertsBell.cardTitle}

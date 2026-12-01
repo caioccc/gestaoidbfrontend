@@ -94,6 +94,8 @@ const PUBLIC_ROUTES = [
   '/folder/[hash]',
   '/check-in/[token]',
   '/inscricao/[token]',
+  '/cartao',
+  '/cartao/[token]',
 ];
 
 // Registro central de papéis por rota (item "Gestão de Acessos"/PROFESSOR_EBD).

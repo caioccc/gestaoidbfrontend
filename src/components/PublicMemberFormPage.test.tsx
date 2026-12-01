@@ -49,6 +49,23 @@ const meta: PublicFormMeta = {
   church_city: 'Recife',
   church_state: 'PE',
   church_phone: '81999999999',
+  card_config: {
+    card_primary_color: '#0f766e',
+    card_secondary_color: '#0ea5e9',
+    card_valid_until: null,
+    card_front_phrase: '',
+    card_back_phrase: '',
+    card_theme: 'CLASSIC',
+  },
+  church_contact: {
+    pastor_name: '',
+    phone: '81999999999',
+    street: '',
+    number: '',
+    neighborhood: '',
+    city: 'Recife',
+    state: 'PE',
+  },
 };
 
 const renderForm = () => renderWithProviders(<PublicMemberFormPage />);

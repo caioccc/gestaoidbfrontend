@@ -882,6 +882,7 @@ export interface MemberRelative {
   kinship: Kinship;
   birth_date: string | null;
   phone: string;
+  is_guardian?: boolean;
 }
 
 export interface MinistryArea {
@@ -955,6 +956,9 @@ export interface Member {
   mother_name: string;
   card_number: string | null;
   card_physical_received: boolean;
+  card_digital_sent: boolean;
+  card_digital_received: boolean;
+  card_link_blocked?: boolean;
   church_entry: ChurchEntry | '';
   church_entry_display: string;
   church_entry_other: string;
@@ -1254,6 +1258,7 @@ export type AppAlertType =
   | 'birthday_upcoming'
   | 'card_validity_soon'
   | 'card_validity_expired'
+  | 'card_link_blocked'
   | 'loan_return_today'
   | 'loan_return_soon'
   | 'loan_return_overdue'
@@ -1265,6 +1270,8 @@ export interface AppAlert {
   member_id?: number;
   member_name?: string;
   loan_id?: number;
+  link_id?: number;
+  recipient_phone_masked?: string;
   item_id?: number;
   item_name?: string;
   borrower_name?: string;
@@ -2649,4 +2656,180 @@ export interface BandSetlist {
   can_edit?: boolean;
   can_delete?: boolean;
   can_manage?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Carteirinha digital segura (feature 003)
+// ---------------------------------------------------------------------------
+
+export type CardLinkType = 'ADULT' | 'MINOR_DIRECT' | 'GUARDIAN' | 'LEGACY';
+export type CardLinkState =
+  | 'ACTIVE'
+  | 'CONFIRMED'
+  | 'CONSUMED'
+  | 'EXPIRED'
+  | 'BLOCKED'
+  | 'REVOKED';
+export type CardLinkScopeLabel = 'TITULAR' | 'CONJUGE' | 'DEPENDENTE';
+
+export interface CardLinkScopePreview {
+  member_id: number;
+  name: string;
+  label: CardLinkScopeLabel;
+  is_minor?: boolean;
+}
+
+export interface CardLinkPhoneOption {
+  phone: string;
+  label: string;
+  member_id: number;
+}
+
+export interface CardLinkPendency {
+  code: string;
+  message: string;
+}
+
+export interface CardLinkActive {
+  id: number;
+  link_type: CardLinkType;
+  state: CardLinkState;
+  card_owner_name?: string;
+  recipient_name?: string;
+  recipient_kinship?: string | null;
+  recipient_phone: string;
+  include_family?: boolean;
+  created_at: string;
+  sent_at: string | null;
+  expires_at: string;
+}
+
+export interface StaffCardLinkMember {
+  id: number;
+  name: string;
+  is_minor: boolean;
+  birth_date: string | null;
+  phone: string;
+}
+
+export interface StaffAdultCardLinkOptions {
+  available: boolean;
+  phones: CardLinkPhoneOption[];
+  scope_preview: CardLinkScopePreview[];
+  family_scope_preview: CardLinkScopePreview[];
+  family_available: boolean;
+  family_shared_dob: boolean;
+  max_attempts: number;
+  family_max_attempts: number;
+}
+
+export interface StaffMinorDirectOptions {
+  available: boolean;
+  phone: string;
+  scope_preview: CardLinkScopePreview[];
+  max_attempts: number;
+}
+
+export interface StaffGuardianCardLinkOptions {
+  relative_ids: number[];
+  names: string[];
+  kinships: string[];
+  phone: string;
+  scope_preview: CardLinkScopePreview[];
+  max_attempts: number;
+  available: boolean;
+}
+
+export interface StaffCardLinkOptions {
+  member: StaffCardLinkMember;
+  adult_options: StaffAdultCardLinkOptions | null;
+  minor_options: {
+    minor_direct: StaffMinorDirectOptions;
+    guardians: StaffGuardianCardLinkOptions[];
+  } | null;
+  active_links: CardLinkActive[];
+  pendencies: CardLinkPendency[];
+}
+
+export interface StaffCardLinkCreatePayload {
+  link_type: CardLinkType;
+  recipient_phone?: string;
+  guardian_relative_id?: number;
+  include_family?: boolean;
+  acknowledge_missing_guardian?: boolean;
+}
+
+export interface StaffCardLinkCreated {
+  id: number;
+  link_type: CardLinkType;
+  state: CardLinkState;
+  url: string;
+  whatsapp_url: string;
+  message_text: string;
+  recipient_phone: string;
+  recipient_label: string;
+  scope_preview: CardLinkScopePreview[];
+  max_attempts: number;
+  expires_at: string;
+}
+
+export interface StaffCardLinkSent {
+  id: number;
+  sent_at: string | null;
+}
+
+export interface StaffCardLinkRevoked {
+  id: number;
+  state: CardLinkState;
+  revoked_at: string | null;
+}
+
+export interface PublicCardLinkExchange {
+  state: 'CONFIRMATION_REQUIRED';
+  expires_at: string;
+}
+
+export interface PublicCardChurch {
+  name: string;
+  city: string;
+  state: string;
+  phone: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  card_primary_color: string;
+  card_secondary_color: string;
+  card_valid_until: string | null;
+  card_front_phrase: string;
+  card_back_phrase: string;
+  card_theme: CardTheme;
+}
+
+export interface PublicCardMember {
+  name: string;
+  photo: string | null;
+  birth_date: string | null;
+  baptism_date: string | null;
+  cpf: string;
+  marital_status: string;
+  marital_status_display: string;
+  card_number: string;
+  phone: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  qr_hash: string;
+}
+
+export interface PublicCardEntry {
+  label: CardLinkScopeLabel;
+  member: PublicCardMember;
+}
+
+export interface PublicCardPayload {
+  session: { expires_at: string };
+  church: PublicCardChurch;
+  cards: PublicCardEntry[];
 }

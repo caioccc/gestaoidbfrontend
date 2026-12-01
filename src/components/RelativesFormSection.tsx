@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Grid, Group, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Grid, Group, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import EmptyState from './EmptyState';
@@ -14,6 +14,7 @@ export interface RelativeFormValue {
   kinship: Kinship | '';
   birth_date: Date | null;
   phone: string;
+  is_guardian?: boolean;
 }
 
 interface RelativesFormSectionProps {
@@ -28,6 +29,8 @@ interface RelativesFormSectionProps {
   locale: string;
   /** Aplica em `TextInput`, `Select` e no botão de remover. */
   readOnly?: boolean;
+  /** Exibe o marcador de responsável legal; usado no cadastro staff de menor. */
+  showGuardian?: boolean;
   onAdd: () => void;
   onRemove: (index: number) => void;
   onChange: <K extends keyof RelativeFormValue>(
@@ -53,6 +56,7 @@ export default function RelativesFormSection({
   kinshipOptions,
   locale,
   readOnly = false,
+  showGuardian = false,
   onAdd,
   onRemove,
   onChange,
@@ -149,6 +153,19 @@ export default function RelativesFormSection({
                   )}
                 </Grid.Col>
               </Grid>
+              {showGuardian && (
+                <Checkbox
+                  mt="sm"
+                  label={t.membersPage.relativeGuardian}
+                  description={t.membersPage.relativeGuardianHint}
+                  checked={Boolean(r.is_guardian)}
+                  disabled={readOnly}
+                  onChange={(event) =>
+                    onChange(i, 'is_guardian', event.currentTarget.checked)
+                  }
+                  data-testid={`${testIdPrefix}-relative-guardian-${i}`}
+                />
+              )}
             </Paper>
           ))}
         </Stack>
