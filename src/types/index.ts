@@ -1575,6 +1575,8 @@ export interface FolderCulto {
   theme_color: string;
   background_color: string;
   cover_font: string;
+  cover_show_time: boolean;
+  cover_time: string;
   mensagem_pastoral: string;
   article_title: string;
   reference_start: string;

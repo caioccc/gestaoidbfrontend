@@ -109,6 +109,8 @@ export interface TrifoldFolderData {
   theme_color: string;
   background_color?: string;
   cover_font?: string;
+  cover_show_time?: boolean;
+  cover_time?: string;
   mensagem_pastoral: string;
   article_title?: string;
   reference_start: string;
@@ -545,6 +547,7 @@ interface BlockContext {
   t: TranslationDict;
   locale: 'pt-br' | 'en' | 'es';
   exportMode?: boolean;
+  fillHeight?: number;
 }
 
 function BlockAgenda({ folder, qrs, t, locale }: BlockContext) {
@@ -895,9 +898,17 @@ function BlockOracao({ qrs, t, exportMode }: BlockContext) {
   );
 }
 
-function BlockAnotacoes({ t, exportMode }: BlockContext) {
+function BlockAnotacoes({ t, exportMode, fillHeight }: BlockContext) {
   const theme = useTrifoldTheme();
-  const lines = Array.from({ length: exportMode ? 8 : 6 });
+  const lineH = 26;
+  const minLines = exportMode ? 8 : 6;
+  let linesCount = minLines;
+  if (fillHeight && fillHeight > 0) {
+    // ColumnSection: title~22 + marginBottom8 + content + section gap 18. Subtitle+box overhead ~56.
+    const inner = Math.max(0, fillHeight - 18 - 22 - 8 - 56);
+    linesCount = Math.max(minLines, Math.floor(inner / lineH));
+  }
+  const lines = Array.from({ length: linesCount });
   return (
     <ColumnSection title={t.folders.blockAnotacoes}>
       <div style={{ fontSize: 11, color: theme.muted, lineHeight: 1.5, marginBottom: 8 }}>
@@ -908,7 +919,7 @@ function BlockAnotacoes({ t, exportMode }: BlockContext) {
           <div
             key={i}
             style={{
-              height: 26,
+              height: lineH,
               borderBottom: i < lines.length - 1 ? `1px dashed ${theme.line}` : 'none',
             }}
           />
@@ -1034,7 +1045,7 @@ type ColumnSlot = (typeof FLOW_SLOTS)[number];
 function computeAssignment(
   heights: Map<FolderBlockKey, number>,
   activeKeys: FolderBlockKey[]
-): { assignment: Record<ColumnSlot, FolderBlockKey[]>; overflow: boolean } {
+): { assignment: Record<ColumnSlot, FolderBlockKey[]>; fill: Partial<Record<FolderBlockKey, number>>; overflow: boolean } {
   const assignment: Record<ColumnSlot, FolderBlockKey[]> = {
     inner1: [],
     inner2: [],
@@ -1064,7 +1075,23 @@ function computeAssignment(
       overflow = true;
     }
   }
-  return { assignment, overflow };
+
+  const fill: Partial<Record<FolderBlockKey, number>> = {};
+  for (const slot of FLOW_SLOTS) {
+    const keys = assignment[slot];
+    if (keys.length === 0) continue;
+    const last = keys[keys.length - 1];
+    if (last !== 'anotacoes') continue;
+    const natural = (heights.get(last) ?? 0) + SECTION_GAP;
+    const remaining = COLUMN_CONTENT_H - used[slot];
+    if (remaining > 0) {
+      fill[last] = natural + remaining;
+      used[slot] = COLUMN_CONTENT_H;
+    }
+  }
+
+  overflow = used[FLOW_SLOTS[FLOW_SLOTS.length - 1]] > COLUMN_CONTENT_H;
+  return { assignment, fill, overflow };
 }
 
 const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
@@ -1139,6 +1166,7 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
       outer1: [],
       outer0: [],
     });
+    const [fillHeights, setFillHeights] = useState<Partial<Record<FolderBlockKey, number>>>({});
     const [overflow, setOverflow] = useState(false);
     const [measured, setMeasured] = useState(false);
     const measureRefs = useRef(new Map<FolderBlockKey, HTMLDivElement | null>());
@@ -1154,6 +1182,7 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
       }
       const next = computeAssignment(heights, activeKeys);
       setAssignment(next.assignment);
+      setFillHeights(next.fill);
       setOverflow(next.overflow);
       setMeasured(true);
     }, [measureKey, folder, church, qrs, t, locale, fontsSettled]);
@@ -1200,14 +1229,14 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
     const sheets = (
       <>
         <Sheet exportMode={exportMode} sheetClass="folha-externa">
-          <DynamicColumn keys={assignment.outer0} renderer={renderBlock} ctx={ctx} blocks={blocks} />
-          <DynamicColumn keys={assignment.outer1} renderer={renderBlock} ctx={ctx} blocks={blocks} />
+          <DynamicColumn keys={assignment.outer0} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
+          <DynamicColumn keys={assignment.outer1} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
           <ColumnCapa folder={folder} church={church} cultTag={cultTag} t={t} locale={locale} />
         </Sheet>
         <Sheet exportMode={exportMode} sheetClass="folha-interna" label={t.folders.sheetB}>
           <ColumnArtigo folder={folder} cleanMessage={cleanMessage} t={t} />
-          <DynamicColumn keys={assignment.inner1} renderer={renderBlock} ctx={ctx} blocks={blocks} />
-          <DynamicColumn keys={assignment.inner2} renderer={renderBlock} ctx={ctx} blocks={blocks} />
+          <DynamicColumn keys={assignment.inner1} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
+          <DynamicColumn keys={assignment.inner2} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
         </Sheet>
       </>
     );
@@ -1292,13 +1321,21 @@ function DynamicColumn({
   renderer,
   ctx,
   blocks,
+  fillHeights,
 }: {
   keys: FolderBlockKey[];
   renderer: (key: FolderBlockKey, ctx: BlockContext, blocks: FolderBlocks) => React.ReactElement | null;
   ctx: BlockContext;
   blocks: FolderBlocks;
+  fillHeights?: Partial<Record<FolderBlockKey, number>>;
 }) {
-  return <Column>{keys.map((key) => renderer(key, ctx, blocks))}</Column>;
+  return (
+    <Column>
+      {keys.map((key) =>
+        renderer(key, { ...ctx, fillHeight: fillHeights?.[key] }, blocks)
+      )}
+    </Column>
+  );
 }
 
 function Sheet({
@@ -1606,7 +1643,14 @@ function ColumnCapa({
   const theme = useTrifoldTheme();
   const cov = theme.cover;
   const period = periodLabel(folder, t, locale);
-  const hour = folder.rows[0]?.start_time ? fmtTime(folder.rows[0].start_time) : '';
+  const coverTime =
+    folder.tipo === 'MENSAL'
+      ? (folder.cover_show_time ?? true)
+        ? fmtTime(folder.cover_time) || (folder.rows[0]?.start_time ? fmtTime(folder.rows[0].start_time) : '')
+        : ''
+      : folder.rows[0]?.start_time
+        ? fmtTime(folder.rows[0].start_time)
+        : '';
   const title = folder.title || t.folders.defaultTitle;
 
   return (
@@ -1678,9 +1722,9 @@ function ColumnCapa({
               color: cov.titleBoxInk,
               borderRadius: 16,
               padding: '16px 18px',
-              fontSize: 22,
+              fontSize: 30,
               fontWeight: 800,
-              lineHeight: 1.25,
+              lineHeight: 1.2,
               fontFamily: theme.headingFont,
               boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
               maxWidth: '100%',
@@ -1693,9 +1737,9 @@ function ColumnCapa({
           <div
             style={{
               fontFamily: theme.headingFont,
-              fontSize: 22,
+              fontSize: 30,
               fontWeight: 700,
-              lineHeight: 1.25,
+              lineHeight: 1.2,
               color: cov.titleBoxInk,
             }}
           >
@@ -1732,7 +1776,7 @@ function ColumnCapa({
             }}
           >
             {period}
-            {hour ? ` · ${hour}h` : ''}
+            {coverTime ? ` · ${coverTime}h` : ''}
           </div>
           {folder.versiculo && (
             <div

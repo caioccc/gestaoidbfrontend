@@ -196,6 +196,8 @@ export interface FolderDraft {
   theme_color: string;
   background_color: string;
   cover_font: string;
+  cover_show_time: boolean;
+  cover_time: string;
   mensagem_pastoral: string;
   article_title: string;
   programacao: FolderCultoProgramacaoItem[];
@@ -287,6 +289,8 @@ function emptyDraft(): FolderDraft {
     theme_color: '#1d4ed8',
     background_color: '#ffffff',
     cover_font: 'sans',
+    cover_show_time: true,
+    cover_time: '',
     mensagem_pastoral: '',
     article_title: '',
     programacao: [],
@@ -365,6 +369,8 @@ function folderToDraft(folder: FolderCulto): FolderDraft {
     theme_color: folder.theme_color || '#1d4ed8',
     background_color: folder.background_color || '#ffffff',
     cover_font: folder.cover_font || 'sans',
+    cover_show_time: folder.cover_show_time ?? true,
+    cover_time: folder.cover_time ? folder.cover_time.slice(0, 5) : '',
     mensagem_pastoral: folder.mensagem_pastoral,
     article_title: folder.article_title || '',
     programacao: Array.isArray(folder.programacao) ? folder.programacao : [],
@@ -498,6 +504,8 @@ export default function FolderCreateModal({
       theme_color: draft.theme_color,
       background_color: draft.background_color,
       cover_font: draft.cover_font,
+      cover_show_time: draft.cover_show_time,
+      cover_time: draft.cover_time,
       mensagem_pastoral: draft.mensagem_pastoral,
       article_title: draft.article_title,
       reference_start: period.start,
@@ -584,6 +592,8 @@ export default function FolderCreateModal({
       theme_color: draft.theme_color,
       background_color: draft.background_color,
       cover_font: draft.cover_font,
+      cover_show_time: draft.cover_show_time,
+      cover_time: normalizeTime(draft.cover_time),
       mensagem_pastoral: draft.mensagem_pastoral,
       article_title: draft.article_title,
       reference_start: start,
@@ -844,6 +854,27 @@ function ContentStep({
           setDraft((d) => ({ ...d, versiculo: value }));
         }}
       />
+      {draft.tipo === 'MENSAL' && (
+        <Box>
+          <Switch
+            label={t.folders.coverShowTime}
+            checked={draft.cover_show_time}
+            onChange={(e) => setDraft((d) => ({ ...d, cover_show_time: e.currentTarget.checked }))}
+          />
+          {draft.cover_show_time && (
+            <TextInput
+              mt="xs"
+              label={t.folders.coverTime}
+              description={t.folders.coverTimeHint}
+              placeholder="19:00"
+              inputMode="numeric"
+              maxLength={5}
+              value={draft.cover_time}
+              onChange={(e) => setDraft((d) => ({ ...d, cover_time: sanitizeTime(e.currentTarget.value) }))}
+            />
+          )}
+        </Box>
+      )}
       <Box>
         <Text size="sm" fw={500} mb={6}>
           {t.folders.coverTemplate}

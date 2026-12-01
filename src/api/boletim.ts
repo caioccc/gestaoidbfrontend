@@ -40,6 +40,8 @@ export type FolderPayload = Partial<
     | 'theme_color'
     | 'background_color'
     | 'cover_font'
+    | 'cover_show_time'
+    | 'cover_time'
     | 'mensagem_pastoral'
     | 'article_title'
     | 'reference_start'

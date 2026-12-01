@@ -63,6 +63,8 @@ function folderToPreview(folder: FolderCulto) {
     theme_color: folder.theme_color,
     background_color: folder.background_color,
     cover_font: folder.cover_font,
+    cover_show_time: folder.cover_show_time,
+    cover_time: folder.cover_time,
     mensagem_pastoral: folder.mensagem_pastoral,
     article_title: folder.article_title,
     reference_start: folder.reference_start,
