@@ -1,14 +1,17 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import {
   IconDownload,
   IconFileExport,
   IconPrinter,
   IconQrcode,
+  IconShare,
   IconX,
 } from '@tabler/icons-react';
 import MemberCard, { MemberCardPair } from './MemberCard';
 import MemberQrBadge from './MemberQrBadge';
+import ShareMemberCardModal from './ShareMemberCardModal';
+import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n';
 import type { CardConfig, Member } from '../types';
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
@@ -38,9 +41,22 @@ export default function MemberCardModal({
   churchContact,
 }: MemberCardModalProps) {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const { hasRole } = useRoleHelpers(user);
   const ref = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const canShare = hasRole('SECRETARIA', 'PASTOR', 'ADMIN_TECNICO');
+
+  useEffect(() => {
+    if (!opened) setShareOpen(false);
+  }, [opened]);
+
+  const handleClose = () => {
+    setShareOpen(false);
+    onClose();
+  };
 
   const node = () => ref.current;
 
@@ -71,14 +87,15 @@ export default function MemberCardModal({
   };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={t.memberCard.title}
-      centered
-      size="auto"
-      withCloseButton
-    >
+    <>
+      <Modal
+        opened={opened && !shareOpen}
+        onClose={handleClose}
+        title={t.memberCard.title}
+        centered
+        size="auto"
+        withCloseButton
+      >
       {member && (
         <Stack align="center" gap="md">
           <Text size="xs" c="dimmed" ta="center">
@@ -152,17 +169,34 @@ export default function MemberCardModal({
             >
               {t.memberCard.downloadPdf}
             </Button>
+            {canShare && (
+              <Button
+                type="button"
+                size="sm"
+                leftSection={<IconShare size={16} />}
+                onClick={() => setShareOpen(true)}
+                data-testid="membercard-share"
+              >
+                {t.memberCard.sendCard}
+              </Button>
+            )}
             <Button
               size="xs"
               variant="subtle"
               leftSection={<IconX size={14} />}
-              onClick={onClose}
+              onClick={handleClose}
             >
               {t.memberCard.close}
             </Button>
           </Group>
         </Stack>
       )}
-    </Modal>
+      </Modal>
+      <ShareMemberCardModal
+        opened={opened && shareOpen && !!member}
+        onClose={() => setShareOpen(false)}
+        member={member}
+      />
+    </>
   );
 }

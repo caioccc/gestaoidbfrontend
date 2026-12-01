@@ -12,6 +12,10 @@ const validationHeaders = [
   { key: 'Cache-Control', value: 'no-store' },
 ];
 
+const backendBaseUrl = (
+  process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:8000'
+).replace(/\/$/, '');
+
 module.exports = {
   images: {
     remotePatterns: [
@@ -27,6 +31,10 @@ module.exports = {
       beforeFiles: [
         { source: '/robots.txt', destination: '/api/seo/robots' },
         { source: '/sitemap.xml', destination: '/api/seo/sitemap' },
+        {
+          source: '/api/public/card/:path*',
+          destination: `${backendBaseUrl}/api/accounts/public/card-links/:path*/`,
+        },
       ],
     };
   },
@@ -34,6 +42,8 @@ module.exports = {
     return [
       { source: '/validar', headers: validationHeaders },
       { source: '/validar/:path*', headers: validationHeaders },
+      { source: '/cartao', headers: validationHeaders },
+      { source: '/cartao/:path*', headers: validationHeaders },
     ];
   },
   typescript: {

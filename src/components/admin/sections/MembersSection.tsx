@@ -22,6 +22,7 @@ import {
   IconPencil,
   IconRefresh,
   IconId,
+  IconLink,
   IconDotsVertical,
 } from '@tabler/icons-react';
 import PageHeader from '../../../components/PageHeader';
@@ -30,6 +31,7 @@ import { SkeletonMobileCards, SkeletonTableCells } from '../../LoadingSkeleton';
 import MemberFormModal from '../../../components/MemberFormModal';
 import MemberCardDeliveryBadges from '../../../components/MemberCardDeliveryBadges';
 import MemberCardModal from '../../../components/MemberCardModal';
+import ShareMemberCardModal from '../../../components/ShareMemberCardModal';
 import { useLanguage } from '../../../i18n';
 import { useChurchCardConfig } from '../../../hooks/useChurchCardConfig';
 import { useFeedback } from '../../../hooks/useFeedback';
@@ -59,6 +61,7 @@ export default function MembersSection({
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [cardMember, setCardMember] = useState<Member | null>(null);
+  const [shareMember, setShareMember] = useState<Member | null>(null);
   const [toDelete, setToDelete] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -144,6 +147,16 @@ export default function MembersSection({
       >
         {t.membersPage.viewCard}
       </Menu.Item>
+      {m.card_link_blocked && (
+        <Menu.Item
+          leftSection={<IconLink size={14} />}
+          color="red"
+          onClick={() => setShareMember(m)}
+          data-testid={`member-regenerate-card-link-${m.id}`}
+        >
+          {t.membersPage.regenerateCardLink}
+        </Menu.Item>
+      )}
       <Menu.Item
         leftSection={<IconPencil size={14} />}
         onClick={() => openEdit(m)}
@@ -200,6 +213,9 @@ export default function MembersSection({
       <Table.Td>
         <MemberCardDeliveryBadges
           physicalReceived={m.card_physical_received}
+          digitalSent={m.card_digital_sent}
+          digitalReceived={m.card_digital_received}
+          digitalBlocked={m.card_link_blocked}
           testIdPrefix={`member-listing-delivery-${m.id}`}
         />
       </Table.Td>
@@ -329,6 +345,9 @@ export default function MembersSection({
                         </Text>
                         <MemberCardDeliveryBadges
                           physicalReceived={m.card_physical_received}
+                          digitalSent={m.card_digital_sent}
+                          digitalReceived={m.card_digital_received}
+                          digitalBlocked={m.card_link_blocked}
                           testIdPrefix={`member-listing-mobile-delivery-${m.id}`}
                         />
                         <Badge
@@ -369,6 +388,15 @@ export default function MembersSection({
         config={cardData.config}
         churchContact={cardData.contact}
         onClose={() => setCardMember(null)}
+      />
+
+      <ShareMemberCardModal
+        opened={!!shareMember}
+        member={shareMember}
+        onClose={() => {
+          setShareMember(null);
+          load();
+        }}
       />
 
       <Modal
