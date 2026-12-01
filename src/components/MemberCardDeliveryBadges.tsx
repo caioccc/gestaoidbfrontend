@@ -3,21 +3,18 @@ import { Badge, Group, Tooltip } from '@mantine/core';
 import {
   IconCheck,
   IconClock,
-  IconDeviceMobile,
   IconId,
 } from '@tabler/icons-react';
 import { useLanguage } from '../i18n';
 
 interface MemberCardDeliveryBadgesProps {
   physicalReceived: boolean;
-  digitalReceived: boolean;
   size?: 'xs' | 'sm';
   testIdPrefix?: string;
 }
 
 export default function MemberCardDeliveryBadges({
   physicalReceived,
-  digitalReceived,
   size = 'xs',
   testIdPrefix,
 }: MemberCardDeliveryBadgesProps) {
@@ -27,11 +24,6 @@ export default function MemberCardDeliveryBadges({
       key: 'physical',
       label: t.membersPage.cardPhysicalShort,
       received: physicalReceived,
-    },
-    {
-      key: 'digital',
-      label: t.membersPage.cardDigitalShort,
-      received: digitalReceived,
     },
   ];
 
@@ -53,13 +45,7 @@ export default function MemberCardDeliveryBadges({
               size={size}
               color={item.received ? 'teal' : 'gray'}
               variant={item.received ? 'light' : 'outline'}
-              leftSection={
-                item.key === 'physical' ? (
-                  <IconId size={12} />
-                ) : (
-                  <IconDeviceMobile size={12} />
-                )
-              }
+              leftSection={<IconId size={12} />}
               rightSection={
                 item.received ? <IconCheck size={12} /> : <IconClock size={12} />
               }

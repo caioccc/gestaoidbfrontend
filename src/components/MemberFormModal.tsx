@@ -82,7 +82,6 @@ export interface MemberFormValues {
   father_name: string;
   mother_name: string;
   card_physical_received: boolean;
-  card_digital_received: boolean;
   church_entry: ChurchEntry | '';
   church_entry_other: string;
   ministry_areas: (number | string)[];
@@ -119,7 +118,6 @@ const EMPTY_FORM: MemberFormValues = {
   father_name: '',
   mother_name: '',
   card_physical_received: false,
-  card_digital_received: false,
   church_entry: '',
   church_entry_other: '',
   ministry_areas: [],
@@ -209,7 +207,6 @@ export default function MemberFormModal({
     father_name: m.father_name || '',
     mother_name: m.mother_name || '',
     card_physical_received: m.card_physical_received ?? false,
-    card_digital_received: m.card_digital_received ?? false,
     church_entry: m.church_entry || '',
     church_entry_other: m.church_entry_other || '',
     ministry_areas: (m.ministry_areas || []).map(String),
@@ -507,7 +504,6 @@ export default function MemberFormModal({
     father_name: toUpperCamelWords(form.values.father_name.trim()),
     mother_name: toUpperCamelWords(form.values.mother_name.trim()),
     card_physical_received: form.values.card_physical_received,
-    card_digital_received: form.values.card_digital_received,
     church_entry: form.values.church_entry || '',
     church_entry_other:
       form.values.church_entry === 'OUTRO'
@@ -632,7 +628,6 @@ export default function MemberFormModal({
       card_number: member?.card_number ?? null,
       qr_hash: member?.qr_hash ?? null,
       card_physical_received: form.values.card_physical_received,
-      card_digital_received: form.values.card_digital_received,
       church_entry: form.values.church_entry || '',
       church_entry_display: entryDisplay,
       church_entry_other: form.values.church_entry_other,
@@ -1057,6 +1052,8 @@ export default function MemberFormModal({
                   placeholder={t.membersPage.ministryAreas}
                   data={areaOptions}
                   clearable
+                  searchable
+                  nothingFoundMessage={t.common.noData}
                   disabled={viewOnly}
                   data-testid="member-ministry-areas"
                   {...form.getInputProps('ministry_areas')}
@@ -1160,17 +1157,6 @@ export default function MemberFormModal({
                   onChange={(event) =>
                     form.setFieldValue(
                       'card_physical_received',
-                      event.currentTarget.checked
-                    )
-                  }
-                />
-                <Switch
-                  label={t.membersPage.cardDigitalReceived}
-                  checked={form.values.card_digital_received}
-                  disabled={!canEditCardDelivery}
-                  onChange={(event) =>
-                    form.setFieldValue(
-                      'card_digital_received',
                       event.currentTarget.checked
                     )
                   }

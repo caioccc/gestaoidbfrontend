@@ -18,7 +18,6 @@ import {
   Select,
   Menu,
   ActionIcon,
-  Pagination,
   Paper,
   SimpleGrid,
   Drawer,
@@ -36,6 +35,7 @@ import {
   IconBuildingChurch,
   IconRefresh,
   IconId,
+  IconCheck,
   IconX,
   IconCalendarClock,
   IconSearch,
@@ -72,6 +72,7 @@ import MemberLocationsTab from '../components/MemberLocationsTab';
 import CardConfigTab from '../components/CardConfigTab';
 import RegistrationAnalysisBadges from '../components/RegistrationAnalysisBadges';
 import MemberAlertsTab from '../components/MemberAlertsTab';
+import { ListPagination } from '../components/ListPagination';
 import SubmissionsTab from '../components/SubmissionsTab';
 import SendWhatsAppModal from '../components/SendWhatsAppModal';
 import { useLanguage } from '../i18n';
@@ -84,6 +85,8 @@ import { toUpperCamelWords } from '../utils/format';
 import { firstFieldError } from '../utils/apiError';
 import { cardValidityDate, formatCardDate } from '../utils/memberCard';
 import type { CardConfig, Member, MinistryArea } from '../types';
+
+const MEMBERS_PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
 
 function MembersTab({
@@ -127,7 +130,9 @@ function MembersTab({
   const [fEducation, setFEducation] = useState<string | null>(null);
   const [fMarital, setFMarital] = useState<string | null>(null);
   const [fEntry, setFEntry] = useState<string | null>(null);
-  const PAGE_SIZE = 25;
+  const [pageSize, setPageSize] = useState(10);
+  const [fPhoto, setFPhoto] = useState<string | null>(null);
+  const [dPhoto, setDPhoto] = useState<string | null>(null);
   const isWide = useMediaQuery('(min-width: 1300px)');
   const isMobile = useIsMobile();
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -168,6 +173,10 @@ function MembersTab({
     { value: 'DIVORCIADO', label: t.membersPage.divorced },
     { value: 'VIUVO', label: t.membersPage.widower },
   ];
+  const photoFilterOptions = [
+    { value: 'with', label: t.membersPage.photoWith },
+    { value: 'without', label: t.membersPage.photoWithout },
+  ];
   const entryFilterOptions = [
     { value: 'ACLAMACAO', label: t.membersPage.entryAclamacao },
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
@@ -184,6 +193,7 @@ function MembersTab({
     if (fEducation) params.education = fEducation;
     if (fMarital) params.marital_status = fMarital;
     if (fEntry) params.church_entry = fEntry;
+    if (fPhoto) params.photo = fPhoto;
     return params;
   };
 
@@ -193,7 +203,8 @@ function MembersTab({
     !!fArea ||
     !!fEducation ||
     !!fMarital ||
-    !!fEntry;
+    !!fEntry ||
+    !!fPhoto;
 
   const clearFilters = () => {
     setFSearch('');
@@ -202,11 +213,12 @@ function MembersTab({
     setFEducation(null);
     setFMarital(null);
     setFEntry(null);
+    setFPhoto(null);
     setPage(1);
   };
 
   // A busca continua visivel na barra, entao nao conta como filtro "escondido".
-  const activeFilterCount = [fStatus, fArea, fEducation, fMarital, fEntry].filter(
+  const activeFilterCount = [fStatus, fArea, fEducation, fMarital, fEntry, fPhoto].filter(
     Boolean
   ).length;
 
@@ -216,6 +228,7 @@ function MembersTab({
     setDEducation(fEducation);
     setDMarital(fMarital);
     setDEntry(fEntry);
+    setDPhoto(fPhoto);
     setFilterDrawerOpen(true);
   };
 
@@ -225,6 +238,7 @@ function MembersTab({
     setFEducation(dEducation);
     setFMarital(dMarital);
     setFEntry(dEntry);
+    setFPhoto(dPhoto);
     setPage(1);
     setFilterDrawerOpen(false);
   };
@@ -235,6 +249,7 @@ function MembersTab({
     setDEducation(null);
     setDMarital(null);
     setDEntry(null);
+    setDPhoto(null);
   };
 
   const openRenew = () => {
@@ -366,7 +381,7 @@ function MembersTab({
     setLoading(true);
     const params = {
       page,
-      page_size: PAGE_SIZE,
+      page_size: pageSize,
       ...filterParams(),
     };
     Promise.all([accountsApi.membersPage(params), accountsApi.ministryAreas()])
@@ -386,7 +401,7 @@ function MembersTab({
       })
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, dbSearch, fStatus, fArea, fEducation, fMarital, fEntry]);
+  }, [page, pageSize, dbSearch, fStatus, fArea, fEducation, fMarital, fEntry, fPhoto]);
 
   useEffect(() => {
     load();
@@ -486,6 +501,21 @@ function MembersTab({
     }
   };
 
+  const [confirmingCardId, setConfirmingCardId] = useState<number | null>(null);
+
+  const handleConfirmPhysicalCard = async (m: Member) => {
+    setConfirmingCardId(m.id);
+    try {
+      await accountsApi.updateMember(m.id, { card_physical_received: true });
+      fb.success(t.membersPage.physicalCardConfirmed);
+      load();
+    } catch (err) {
+      fb.fromError(err);
+    } finally {
+      setConfirmingCardId(null);
+    }
+  };
+
   const memberMenuItems = (m: Member) => (
     <>
       <Menu.Item
@@ -502,6 +532,17 @@ function MembersTab({
       >
         {t.membersPage.viewCard}
       </Menu.Item>
+      {!m.card_physical_received && (
+        <Menu.Item
+          leftSection={<IconCheck size={14} />}
+          color="teal"
+          disabled={confirmingCardId === m.id}
+          onClick={() => handleConfirmPhysicalCard(m)}
+          data-testid={`member-confirm-card-${m.id}`}
+        >
+          {t.membersPage.confirmPhysicalCard}
+        </Menu.Item>
+      )}
       <Menu.Item
         leftSection={<IconFileDescription size={14} />}
         onClick={() => downloadDeclaration(m)}
@@ -618,7 +659,6 @@ function MembersTab({
       <Table.Td>
         <MemberCardDeliveryBadges
           physicalReceived={m.card_physical_received}
-          digitalReceived={m.card_digital_received}
           testIdPrefix={`member-delivery-${m.id}`}
         />
       </Table.Td>
@@ -953,6 +993,19 @@ function MembersTab({
                 w={160}
                 data-testid="members-filter-entry"
               />
+              <Select
+                placeholder={t.membersPage.filterPhoto}
+                clearable
+                size="sm"
+                data={photoFilterOptions}
+                value={fPhoto}
+                onChange={(v) => {
+                  setFPhoto(v);
+                  setPage(1);
+                }}
+                w={150}
+                data-testid="members-filter-photo"
+              />
               <Button
                 variant="subtle"
                 size="xs"
@@ -1033,6 +1086,15 @@ function MembersTab({
               value={dEntry}
               onChange={setDEntry}
               data-testid="members-draft-entry"
+            />
+            <Select
+              label={t.membersPage.filterPhoto}
+              placeholder={t.membersPage.filterPhoto}
+              clearable
+              data={photoFilterOptions}
+              value={dPhoto}
+              onChange={setDPhoto}
+              data-testid="members-draft-photo"
             />
           </Stack>
           <Group gap="xs" wrap="nowrap">
@@ -1163,7 +1225,6 @@ function MembersTab({
                       </Group>
                       <MemberCardDeliveryBadges
                         physicalReceived={m.card_physical_received}
-                        digitalReceived={m.card_digital_received}
                         testIdPrefix={`member-mobile-delivery-${m.id}`}
                       />
                     </Box>
@@ -1202,20 +1263,27 @@ function MembersTab({
                 </Paper>
               ))}
             </Stack>
-            {total > PAGE_SIZE && (
-              <Group justify="center" py="sm">
-                <Pagination
-                  value={page}
-                  onChange={(p) => {
-                    setPage(p);
-                    setSelected(new Set());
-                  }}
-                  total={Math.max(1, Math.ceil(total / PAGE_SIZE))}
-                  size="sm"
-                  data-testid="members-pagination"
-                />
-              </Group>
-            )}
+            <Box px="md" pb="sm">
+              <ListPagination
+                page={page}
+                onPageChange={(p) => {
+                  setPage(p);
+                  setSelected(new Set());
+                }}
+                pageSize={pageSize}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                  setSelected(new Set());
+                }}
+                total={total}
+                totalPages={Math.max(1, Math.ceil(total / pageSize))}
+                rangeStart={total === 0 ? 0 : (page - 1) * pageSize + 1}
+                rangeEnd={Math.min(page * pageSize, total)}
+                pageSizeOptions={MEMBERS_PAGE_SIZE_OPTIONS}
+                testId="members-pagination"
+              />
+            </Box>
           </>
         )}
       </Card>
@@ -1651,11 +1719,11 @@ export default function MembersPage() {
                 {t.membersPage.tabsAreas}
               </Tabs.Tab>
               <Tabs.Tab
-                value="config"
-                data-testid="tab-card-config"
-                leftSection={<IconSettings size={16} />}
+                value="locations"
+                data-testid="tab-locations"
+                leftSection={<IconMapPin size={16} />}
               >
-                {t.membersPage.tabsCardConfig}
+                {t.memberMap.tabTitle}
               </Tabs.Tab>
               <Tabs.Tab
                 value="alerts"
@@ -1672,18 +1740,18 @@ export default function MembersPage() {
                 {t.memberSubmissions.tabTitle}
               </Tabs.Tab>
               <Tabs.Tab
-                value="locations"
-                data-testid="tab-locations"
-                leftSection={<IconMapPin size={16} />}
-              >
-                {t.memberMap.tabTitle}
-              </Tabs.Tab>
-              <Tabs.Tab
                 value="import"
                 data-testid="tab-import"
                 leftSection={<IconFileSpreadsheet size={16} />}
               >
                 {t.membersPage.tabsImport}
+              </Tabs.Tab>
+              <Tabs.Tab
+                value="config"
+                data-testid="tab-card-config"
+                leftSection={<IconSettings size={16} />}
+              >
+                {t.membersPage.tabsCardConfig}
               </Tabs.Tab>
               </Tabs.List>
             </Group>

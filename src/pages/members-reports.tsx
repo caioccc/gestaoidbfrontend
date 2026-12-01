@@ -137,7 +137,16 @@ function CompositionTab({ members, t }: { members: Member[]; t: any }) {
   const maritalItems = countBy((m) =>
     m.marital_status ? m.marital_status_display || m.marital_status : null
   );
-  const entryItems = countBy((m) => m.church_entry_display || null);
+  const entryLabels: Record<string, string> = {
+    ACLAMACAO: t.membersPage.entryAclamacao,
+    BATISMO: t.membersPage.entryBatismo,
+    RECONCILIACAO: t.membersPage.entryReconciliacao,
+    TRANSFERENCIA: t.membersPage.entryTransferencia,
+    OUTRO: t.membersPage.entryOther,
+  };
+  const entryItems = countBy((m) =>
+    m.church_entry ? entryLabels[m.church_entry] || t.membersPage.entryOther : null
+  );
   const ageItems = countBy((m) => {
     const key = ageGroup(m.birth_date);
     return key ? t.memberReports[key as string] : null;
@@ -595,6 +604,13 @@ function exactAge(birthDate: string | null): number | null {
   return age;
 }
 
+function birthdayAge(birthDate: string | null): number | null {
+  if (!birthDate) return null;
+  const birth = new Date(`${birthDate}T00:00:00`);
+  if (Number.isNaN(birth.getTime())) return null;
+  return new Date().getFullYear() - birth.getFullYear();
+}
+
 function formatAgeLabel(age: number | null, suffix: string): string {
   return age === null ? '—' : `${age} ${suffix}`;
 }
@@ -646,7 +662,8 @@ function BirthdaysTab({
     const headers = [
       t.birthdays.day,
       t.membersPage.name,
-      t.birthdays.age,
+      t.birthdays.ageAtBirthday,
+      t.birthdays.currentAge,
       t.membersPage.phone,
       t.membersPage.email,
       t.membersPage.status,
@@ -657,6 +674,9 @@ function BirthdaysTab({
         [
           String(new Date(`${m.birth_date}T00:00:00`).getDate()),
           m.name,
+          birthdayAge(m.birth_date) !== null
+            ? `${birthdayAge(m.birth_date)} ${t.birthdays.yearsOld}`
+            : '',
           exactAge(m.birth_date) !== null
             ? `${exactAge(m.birth_date)} ${t.birthdays.yearsOld}`
             : '',
@@ -730,7 +750,7 @@ function BirthdaysTab({
                     <Table.Tr>
                       <Table.Th>{t.birthdays.day}</Table.Th>
                       <Table.Th>{t.membersPage.name}</Table.Th>
-                      <Table.Th>{t.birthdays.age}</Table.Th>
+                      <Table.Th>{t.birthdays.ageAtBirthday}</Table.Th>
                       <Table.Th>{t.membersPage.phone}</Table.Th>
                       <Table.Th>{t.membersPage.email}</Table.Th>
                       <Table.Th>{t.membersPage.status}</Table.Th>
@@ -765,7 +785,18 @@ function BirthdaysTab({
                               )}
                             </Group>
                           </Table.Td>
-                          <Table.Td>{formatAgeLabel(age, t.birthdays.yearsOld)}</Table.Td>
+                          <Table.Td>
+                            <Text size="sm">
+                              {formatAgeLabel(
+                                birthdayAge(m.birth_date),
+                                t.birthdays.yearsOld
+                              )}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {t.birthdays.currentAge}:{' '}
+                              {formatAgeLabel(age, t.birthdays.yearsOld)}
+                            </Text>
+                          </Table.Td>
                           <Table.Td>
                             <Group gap={4} wrap="nowrap">
                               <Text size="sm">{m.phone || '—'}</Text>
@@ -858,7 +889,12 @@ function BirthdaysTab({
                       </Text>
                     )}
                     <Text size="sm" c="dimmed" truncate>
-                      {formatAgeLabel(age, t.birthdays.yearsOld)}
+                      {formatAgeLabel(
+                        birthdayAge(m.birth_date),
+                        t.birthdays.yearsOld
+                      )}{' '}
+                      ({t.birthdays.currentAge}:{' '}
+                      {formatAgeLabel(age, t.birthdays.yearsOld)})
                     </Text>
                     <Group gap={6} wrap="nowrap">
                       <Text size="sm" c="dimmed" truncate>

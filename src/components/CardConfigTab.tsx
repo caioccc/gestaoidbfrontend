@@ -153,20 +153,22 @@ export default function CardConfigTab({ churchName, data }: CardConfigTabProps) 
                   { label: t.cardConfig.themeBlackPremium, value: 'BLACK_PREMIUM' },
                 ]}
               />
-              <Group grow align="flex-start" mt="sm">
-                <ColorInput
-                  label={t.cardConfig.primaryColor}
-                  withEyeDropper
-                  data-testid="cardconfig-primary"
-                  {...form.getInputProps('card_primary_color')}
-                />
-                <ColorInput
-                  label={t.cardConfig.secondaryColor}
-                  withEyeDropper
-                  data-testid="cardconfig-secondary"
-                  {...form.getInputProps('card_secondary_color')}
-                />
-              </Group>
+              {form.values.card_theme !== 'BLACK_PREMIUM' && (
+                <Group grow align="flex-start" mt="sm">
+                  <ColorInput
+                    label={t.cardConfig.primaryColor}
+                    withEyeDropper
+                    data-testid="cardconfig-primary"
+                    {...form.getInputProps('card_primary_color')}
+                  />
+                  <ColorInput
+                    label={t.cardConfig.secondaryColor}
+                    withEyeDropper
+                    data-testid="cardconfig-secondary"
+                    {...form.getInputProps('card_secondary_color')}
+                  />
+                </Group>
+              )}
             </Paper>
 
             <Paper withBorder radius="md" p="sm" bg={subSurface}>
@@ -189,17 +191,19 @@ export default function CardConfigTab({ churchName, data }: CardConfigTabProps) 
               <Title order={6} mb="xs">
                 {t.cardConfig.phrases}
               </Title>
-              <TextInput
-                label={t.cardConfig.frontPhrase}
-                description={t.cardConfig.frontPhraseHint}
-                data-testid="cardconfig-front-phrase"
-                {...form.getInputProps('card_front_phrase')}
-              />
+              {form.values.card_theme === 'BLACK_PREMIUM' && (
+                <TextInput
+                  label={t.cardConfig.frontPhrase}
+                  description={t.cardConfig.frontPhraseHint}
+                  data-testid="cardconfig-front-phrase"
+                  {...form.getInputProps('card_front_phrase')}
+                />
+              )}
               <Textarea
                 label={t.cardConfig.backPhrase}
                 description={t.cardConfig.backPhraseHint}
                 minRows={3}
-                mt="sm"
+                mt={form.values.card_theme === 'BLACK_PREMIUM' ? 'sm' : 0}
                 data-testid="cardconfig-back-phrase"
                 {...form.getInputProps('card_back_phrase')}
               />
@@ -262,7 +266,6 @@ export default function CardConfigTab({ churchName, data }: CardConfigTabProps) 
               mother_name: '',
               card_number: '0001',
               card_physical_received: false,
-              card_digital_received: false,
               church_entry: '',
               church_entry_display: '',
               church_entry_other: '',

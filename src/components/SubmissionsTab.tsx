@@ -55,7 +55,7 @@ export default function SubmissionsTab() {
   const fb = useFeedback();
   const [items, setItems] = useState<MemberSubmission[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>('ALL');
+  const [filter, setFilter] = useState<Filter>('PENDING');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [viewing, setViewing] = useState<MemberSubmission | null>(null);

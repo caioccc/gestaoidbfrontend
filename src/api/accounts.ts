@@ -196,6 +196,7 @@ export interface MemberListParams {
   education?: string;
   marital_status?: string;
   church_entry?: string;
+  photo?: 'with' | 'without';
   lifecycle_stage?: string;
   discipler?: string;
   unassigned?: '1';

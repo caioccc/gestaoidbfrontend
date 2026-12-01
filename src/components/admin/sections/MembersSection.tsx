@@ -200,7 +200,6 @@ export default function MembersSection({
       <Table.Td>
         <MemberCardDeliveryBadges
           physicalReceived={m.card_physical_received}
-          digitalReceived={m.card_digital_received}
           testIdPrefix={`member-listing-delivery-${m.id}`}
         />
       </Table.Td>
@@ -330,7 +329,6 @@ export default function MembersSection({
                         </Text>
                         <MemberCardDeliveryBadges
                           physicalReceived={m.card_physical_received}
-                          digitalReceived={m.card_digital_received}
                           testIdPrefix={`member-listing-mobile-delivery-${m.id}`}
                         />
                         <Badge
