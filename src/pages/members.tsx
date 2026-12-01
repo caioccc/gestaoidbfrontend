@@ -61,6 +61,7 @@ import Layout from '../components/Layout';
 import MemberFormModal from '../components/MemberFormModal';
 import MemberCardDeliveryBadges from '../components/MemberCardDeliveryBadges';
 import MemberCardModal from '../components/MemberCardModal';
+import ShareMemberCardModal from '../components/ShareMemberCardModal';
 import MemberCardBatchModal from '../components/MemberCardBatchModal';
 import {
   SkeletonEntityCards,
@@ -103,6 +104,7 @@ function MembersTab({
   onGoToImport?: () => void;
 }) {
   const { t, locale } = useLanguage();
+  const router = useRouter();
   const fb = useFeedback();
   const [members, setMembers] = useState<Member[]>([]);
   const [total, setTotal] = useState(0);
@@ -113,6 +115,7 @@ function MembersTab({
   const [editing, setEditing] = useState<Member | null>(null);
   const [viewing, setViewing] = useState<Member | null>(null);
   const [cardMember, setCardMember] = useState<Member | null>(null);
+  const [shareMember, setShareMember] = useState<Member | null>(null);
   const [waMember, setWaMember] = useState<Member | null>(null);
   const [waMessage, setWaMessage] = useState<string | undefined>(undefined);
   const [linkLoadingId, setLinkLoadingId] = useState<number | null>(null);
@@ -147,6 +150,32 @@ function MembersTab({
     const handle = setTimeout(() => setDbSearch(fSearch), 300);
     return () => clearTimeout(handle);
   }, [fSearch]);
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    const raw = router.query.share;
+    const id = Number(Array.isArray(raw) ? raw[0] : raw);
+    if (!Number.isFinite(id) || id <= 0) return;
+    let active = true;
+    accountsApi
+      .member(id)
+      .then((member) => {
+        if (!active) return;
+        setShareMember(member);
+        const query = { ...router.query };
+        delete query.share;
+        router.replace({ pathname: router.pathname, query }, undefined, {
+          shallow: true,
+        });
+      })
+      .catch(() => {
+        // o alerta continua disponível; a lista abre no fluxo normal
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.share]);
 
   const statusFilterOptions = [
     { value: 'ACTIVE', label: t.membersPage.active },
@@ -571,6 +600,16 @@ function MembersTab({
           : t.membersPage.sendRegistrationLink}
       </Menu.Item>
       <Menu.Divider />
+      {m.card_link_blocked && (
+        <Menu.Item
+          leftSection={<IconLink size={14} />}
+          color="red"
+          onClick={() => setShareMember(m)}
+          data-testid={`member-regenerate-card-link-${m.id}`}
+        >
+          {t.membersPage.regenerateCardLink}
+        </Menu.Item>
+      )}
       <Menu.Item
         leftSection={<IconPencil size={14} />}
         onClick={() => openEdit(m)}
@@ -659,6 +698,9 @@ function MembersTab({
       <Table.Td>
         <MemberCardDeliveryBadges
           physicalReceived={m.card_physical_received}
+          digitalSent={m.card_digital_sent}
+          digitalReceived={m.card_digital_received}
+          digitalBlocked={m.card_link_blocked}
           testIdPrefix={`member-delivery-${m.id}`}
         />
       </Table.Td>
@@ -1225,6 +1267,9 @@ function MembersTab({
                       </Group>
                       <MemberCardDeliveryBadges
                         physicalReceived={m.card_physical_received}
+                        digitalSent={m.card_digital_sent}
+                        digitalReceived={m.card_digital_received}
+                        digitalBlocked={m.card_link_blocked}
                         testIdPrefix={`member-mobile-delivery-${m.id}`}
                       />
                     </Box>
@@ -1324,6 +1369,15 @@ function MembersTab({
         config={cardConfig}
         churchContact={churchContact}
         onClose={() => setCardMember(null)}
+      />
+
+      <ShareMemberCardModal
+        opened={!!shareMember}
+        member={shareMember}
+        onClose={() => {
+          setShareMember(null);
+          load();
+        }}
       />
 
       <MemberCardBatchModal

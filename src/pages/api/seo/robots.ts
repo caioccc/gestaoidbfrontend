@@ -29,6 +29,7 @@ const DISALLOWED_PATHS = [
   '/setlists',
   '/convite/',
   '/perfil/',
+  '/cartao',
   '/cartao/',
   '/formulario/',
   '/ata/',

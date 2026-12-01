@@ -56,12 +56,24 @@ import {
   geocodeMemberAddress,
 } from '../utils/memberGeocode';
 
+function isMinorBirthDate(value: Date | null): boolean {
+  if (!value) return false;
+  const today = new Date();
+  const cutoff = new Date(
+    today.getFullYear() - 18,
+    today.getMonth(),
+    today.getDate(),
+  );
+  return value > cutoff;
+}
+
 interface RelativeForm {
   id?: number;
   name: string;
   kinship: Kinship | '';
   birth_date: Date | null;
   phone: string;
+  is_guardian?: boolean;
 }
 
 type GeocodeUiStatus = 'idle' | 'searching' | 'found' | 'not_found' | 'manual';
@@ -230,6 +242,7 @@ export default function MemberFormModal({
       kinship: r.kinship,
       birth_date: isoToDate(r.birth_date || ''),
       phone: r.phone || '',
+      is_guardian: Boolean(r.is_guardian),
     })),
   });
 
@@ -364,7 +377,7 @@ export default function MemberFormModal({
   const addRelative = () => {
     form.setFieldValue('relatives', [
       ...form.values.relatives,
-      { name: '', kinship: '', birth_date: null, phone: '' },
+      { name: '', kinship: '', birth_date: null, phone: '', is_guardian: false },
     ]);
   };
 
@@ -529,6 +542,7 @@ export default function MemberFormModal({
         kinship: r.kinship,
         birth_date: toISO(r.birth_date) ?? null,
         phone: r.phone.replace(/\D/g, ''),
+        is_guardian: Boolean(r.is_guardian),
       };
       if (r.id) out.id = r.id;
       return out;
@@ -628,6 +642,8 @@ export default function MemberFormModal({
       card_number: member?.card_number ?? null,
       qr_hash: member?.qr_hash ?? null,
       card_physical_received: form.values.card_physical_received,
+      card_digital_sent: member?.card_digital_sent ?? false,
+      card_digital_received: member?.card_digital_received ?? false,
       church_entry: form.values.church_entry || '',
       church_entry_display: entryDisplay,
       church_entry_other: form.values.church_entry_other,
@@ -1130,6 +1146,7 @@ export default function MemberFormModal({
                   kinshipOptions={kinshipOptions}
                   locale={locale}
                   readOnly={viewOnly}
+                  showGuardian={isMinorBirthDate(form.values.birth_date)}
                   onAdd={addRelative}
                   onRemove={removeRelative}
                   onChange={(index, field, value) =>

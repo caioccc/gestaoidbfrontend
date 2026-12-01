@@ -80,6 +80,13 @@ PrayerRequestPreferredPeriod,
   SundaySchoolSessionPayload,
   SundaySchoolWhatsAppRow,
 } from '../types';
+import type {
+  StaffCardLinkCreatePayload,
+  StaffCardLinkCreated,
+  StaffCardLinkOptions,
+  StaffCardLinkRevoked,
+  StaffCardLinkSent,
+} from '../types';
 
 export interface MaterialItemPayload {
   name: string;
@@ -376,6 +383,9 @@ export const accountsApi = {
   members: (params?: MemberListParams): Promise<Member[]> =>
     apiClient.get('/api/accounts/members/', { params }).then((r) => r.data),
 
+  member: (id: number): Promise<Member> =>
+    apiClient.get(`/api/accounts/members/${id}/`).then((r) => r.data),
+
     membersPage: (params?: MemberListParams): Promise<MemberListResponse> =>
       apiClient
         .get('/api/accounts/members/', { params: { ...(params || {}), paginate: 1 } })
@@ -383,6 +393,29 @@ export const accountsApi = {
 
   memberAlerts: (params?: MemberAlertListParams): Promise<MemberListResponse> =>
     apiClient.get('/api/accounts/members/alerts/', { params }).then((r) => r.data),
+
+  cardLinkOptions: (memberId: number): Promise<StaffCardLinkOptions> =>
+    apiClient
+      .get(`/api/accounts/members/${memberId}/card-link/options/`)
+      .then((r) => r.data),
+
+  createCardLink: (
+    memberId: number,
+    payload: StaffCardLinkCreatePayload,
+  ): Promise<StaffCardLinkCreated> =>
+    apiClient
+      .post(`/api/accounts/members/${memberId}/card-link/`, payload)
+      .then((r) => r.data),
+
+  markCardLinkSent: (linkId: number): Promise<StaffCardLinkSent> =>
+    apiClient
+      .post(`/api/accounts/card-links/${linkId}/mark-sent/`)
+      .then((r) => r.data),
+
+  revokeCardLink: (linkId: number): Promise<StaffCardLinkRevoked> =>
+    apiClient
+      .post(`/api/accounts/card-links/${linkId}/revoke/`)
+      .then((r) => r.data),
 
     disciplers: (): Promise<DiscipleOption[]> =>
       apiClient.get('/api/accounts/members/disciplers/').then((r) => r.data),
