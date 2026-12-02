@@ -1490,6 +1490,56 @@ export interface PublicMinutesPayload {
 
 export type FolderCultoTipo = 'MENSAL' | 'SEMANAL';
 
+export type FolderFontKey = '' | 'sans' | 'serif' | 'mono' | 'condensed';
+
+export interface FolderTextStyle {
+  font?: FolderFontKey;
+  size?: number;
+  color?: string;
+}
+
+export interface FolderBackgroundDesign {
+  enabled?: boolean;
+  color?: string;
+  imageEnabled?: boolean;
+  transparency?: number;
+  opacity?: number;
+  grayscale?: boolean;
+}
+
+export interface FolderClassicCoverDesign {
+  showHeader?: boolean;
+  showFooter?: boolean;
+  showLogo?: boolean;
+  logoX?: number;
+  logoY?: number;
+  logoWidth?: number;
+  background?: FolderBackgroundDesign;
+  title?: FolderTextStyle;
+  subtitle?: FolderTextStyle;
+}
+
+export interface FolderPageDesign {
+  background?: FolderBackgroundDesign;
+}
+
+export type FolderStyleableBlock =
+  | 'mensagem_pastoral'
+  | 'avisos'
+  | 'aniversariantes'
+  | 'programacao'
+  | 'agenda';
+
+export type FolderBlockStyles = Partial<
+  Record<FolderStyleableBlock, FolderTextStyle>
+>;
+
+export interface FolderDesign {
+  classicCover?: FolderClassicCoverDesign;
+  page?: FolderPageDesign;
+  blockStyles?: FolderBlockStyles;
+}
+
 export type FolderCultoServiceType =
   | 'CELEBRACAO'
   | 'DOUTRINA'
@@ -1577,6 +1627,10 @@ export interface FolderCulto {
   cover_font: string;
   cover_show_time: boolean;
   cover_time: string;
+  design: FolderDesign;
+  cover_logo: string | null;
+  cover_bg_image: string | null;
+  page_bg_image: string | null;
   mensagem_pastoral: string;
   article_title: string;
   reference_start: string;

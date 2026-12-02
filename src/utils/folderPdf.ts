@@ -102,9 +102,8 @@ function waitForFolderReady(node: HTMLElement, timeoutMs = 10000): Promise<void>
   });
 }
 
-// Gera o PDF do folder trifold (sanfonado): duas páginas A4 paisagem
-// full-bleed, uma por folha (LADO A externo / LADO B interno). Cada folha
-// é um elemento `[data-folder-sheet]` renderizado sem as guias de dobra.
+// Gera o PDF do folder trifold (sanfonado): folhas A4 paisagem full-bleed,
+// incluindo páginas extras quando o conteúdo continua além do folder base.
 export async function generateTrifoldPdf(node: HTMLElement, title: string): Promise<void> {
   await waitForFolderReady(node);
   if (document.fonts?.ready) {

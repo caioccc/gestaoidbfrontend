@@ -649,7 +649,7 @@ function MembersTab({
             src={m.photo || null}
             color="blue"
             radius="xl"
-            size="sm"
+            size="xl"
             data-testid={`member-avatar-${m.id}`}
           >
             {m.name?.charAt(0)?.toUpperCase()}
@@ -1231,7 +1231,7 @@ function MembersTab({
                     <Avatar
                       src={m.photo || null}
                       radius="xl"
-                      size="md"
+                      size="xl"
                       style={{ flexShrink: 0 }}
                       data-testid={`member-mobile-avatar-${m.id}`}
                     >

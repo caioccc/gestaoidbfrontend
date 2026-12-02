@@ -12,6 +12,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { sanitizeHtml, hasHtmlTags } from '../../utils/sanitize';
 import { buildPixPayload } from '../../utils/pix';
 import type {
+  FolderBackgroundDesign,
   FolderBlockKey,
   FolderCultoAniversarianteItem,
   FolderCultoAnuncioItem,
@@ -21,10 +22,29 @@ import type {
   FolderCultoServiceType,
   FolderCultoTipo,
   FolderBlocks,
+  FolderDesign,
+  FolderTextStyle,
   TrifoldChurch,
   TrifoldLink,
 } from '../../types';
 import type { TranslationDict } from '../../i18n';
+import {
+  DEFAULT_BLOCK_STYLES,
+  DEFAULT_CLASSIC_COVER,
+  normalizeDesign,
+  resolveFonts,
+  resolveTextStyle,
+  splitPlainTextNodes,
+  type ResolvedFolderDesign,
+} from './folderDesign';
+import {
+  ARTICLE_KEY,
+  computeFolderLayout,
+  emptyAssignment,
+  type BlockMeasurement,
+  type FlowAssignment,
+  type FlowFragment,
+} from './folderLayout';
 
 export type { TrifoldChurch } from '../../types';
 
@@ -40,7 +60,7 @@ const COLUMN_CONTENT_H = SHEET_H - 2 * 6 * MM;
 const SECTION_GAP = 18;
 
 const TRIFOLD_PROSE = `
-.tfolder-prose{font-size:13px;line-height:1.65;font-family:var(--tf-body-font,Georgia,serif);color:var(--tf-ink,#1f2937);text-align:justify;}
+.tfolder-prose{font-size:13px;line-height:1.65;font-family:var(--tf-body-font,Georgia,serif);color:var(--tf-ink,#1f2937);text-align:justify;overflow-wrap:anywhere;}
 .tfolder-prose p{margin:0 0 8px 0;}
 .tfolder-prose h1,.tfolder-prose h2,.tfolder-prose h3{font-family:var(--tf-heading-font,Georgia,serif);color:var(--tf-accent,#14284b);margin:12px 0 6px 0;line-height:1.3;}
 .tfolder-prose h1{font-size:18px;} .tfolder-prose h2{font-size:16px;} .tfolder-prose h3{font-size:14px;}
@@ -66,6 +86,13 @@ const TRIFOLD_THEME_CSS = `
   .trifold-scale{transform:none !important;}
   .trifold-spacer{display:none !important;}
   .folha-externa,.folha-interna{
+    width:297mm !important;
+    height:210mm !important;
+    box-shadow:none !important;
+    page-break-after:always;
+    page-break-inside:avoid;
+  }
+  .folha-continuacao{
     width:297mm !important;
     height:210mm !important;
     box-shadow:none !important;
@@ -100,6 +127,125 @@ function useSanitizedHtml(html: string): { clean: string; resolved: boolean } {
   return state;
 }
 
+const EMPTY_STRINGS: string[] = [];
+
+function useSanitizedValues(values: string[]): { clean: string[]; resolved: boolean } {
+  const key = `${values.length}\u0000${values.join('\u0001')}`;
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  const [state, setState] = useState<{ clean: string[]; resolved: boolean; key: string }>({
+    clean: [],
+    resolved: false,
+    key: '',
+  });
+  useEffect(() => {
+    let active = true;
+    const current = valuesRef.current;
+    if (current.length === 0) {
+      setState({ clean: [], resolved: true, key });
+      return () => {
+        active = false;
+      };
+    }
+    Promise.all(
+      current.map((value) => {
+        const raw = value || '';
+        let job = sanitizeCache.get(raw);
+        if (!job) {
+          job = sanitizeHtml(raw || '<p></p>');
+          sanitizeCache.set(raw, job);
+        }
+        return job;
+      }),
+    ).then((clean) => {
+      if (active) setState({ clean, resolved: true, key });
+    });
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  if (state.key !== key) {
+    return { clean: EMPTY_STRINGS, resolved: false };
+  }
+  return { clean: state.clean, resolved: state.resolved };
+}
+
+function parseHtmlNodes(html: string): string[] {
+  const clean = (html || '').trim();
+  if (!clean) return [];
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') return [clean];
+  const source = hasHtmlTags(clean) ? clean : splitPlainTextNodes(clean).join('');
+  const doc = new DOMParser().parseFromString(source, 'text/html');
+  const nodes: string[] = [];
+  Array.from(doc.body.childNodes).forEach((node) => {
+    if (node.nodeType === 3) {
+      const text = (node.textContent || '').trim();
+      if (text) {
+        const paragraph = doc.createElement('p');
+        paragraph.textContent = text;
+        nodes.push(...splitOversizedElement(paragraph));
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    if (el.tagName === 'UL' || el.tagName === 'OL') {
+      const tag = el.tagName.toLowerCase();
+      Array.from(el.children).forEach((child) => {
+        if (child.tagName === 'LI') {
+          const list = doc.createElement(tag);
+          list.appendChild(child.cloneNode(true));
+          nodes.push(...splitOversizedElement(list));
+        }
+      });
+      return;
+    }
+    nodes.push(...splitOversizedElement(el));
+  });
+  return nodes;
+}
+
+function splitOversizedElement(element: Element, maxCharacters = 320): string[] {
+  const text = element.textContent || '';
+  if (text.length <= maxCharacters) return [element.outerHTML];
+
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+  if (textNodes.length === 0) return [element.outerHTML];
+
+  const pointAt = (offset: number): [Text, number] => {
+    let consumed = 0;
+    for (const node of textNodes) {
+      const next = consumed + node.length;
+      if (offset <= next) return [node, offset - consumed];
+      consumed = next;
+    }
+    const last = textNodes[textNodes.length - 1];
+    return [last, last.length];
+  };
+
+  const segments: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + maxCharacters, text.length);
+    if (end < text.length) {
+      const whitespace = text.lastIndexOf(' ', end);
+      if (whitespace > start + maxCharacters * 0.6) end = whitespace + 1;
+    }
+    const [startNode, startOffset] = pointAt(start);
+    const [endNode, endOffset] = pointAt(end);
+    const range = document.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+    const fragment = element.cloneNode(false) as Element;
+    fragment.appendChild(range.cloneContents());
+    segments.push(fragment.outerHTML);
+    start = end;
+  }
+  return segments;
+}
+
 export interface TrifoldFolderData {
   tipo: FolderCultoTipo;
   title: string;
@@ -111,6 +257,10 @@ export interface TrifoldFolderData {
   cover_font?: string;
   cover_show_time?: boolean;
   cover_time?: string;
+  design?: FolderDesign;
+  cover_logo?: string | null;
+  cover_bg_image?: string | null;
+  page_bg_image?: string | null;
   mensagem_pastoral: string;
   article_title?: string;
   reference_start: string;
@@ -168,29 +318,6 @@ interface TrifoldTheme {
   headingFont: string;
   bodyFont: string;
   cover: TrifoldCoverTheme;
-}
-
-const FONT_STACKS: Record<string, { heading: string; body: string }> = {
-  sans: {
-    heading: "'Inter','Roboto','Segoe UI',Arial,sans-serif",
-    body: "'Inter','Roboto','Segoe UI',Arial,sans-serif",
-  },
-  serif: {
-    heading: "Georgia,'Times New Roman',serif",
-    body: "Georgia,'Times New Roman',serif",
-  },
-  mono: {
-    heading: "'Roboto Mono','Courier New',monospace",
-    body: "'Roboto Mono','Courier New',monospace",
-  },
-  condensed: {
-    heading: "'Arial Narrow','Roboto Condensed',Arial,sans-serif",
-    body: "'Arial Narrow','Roboto Condensed',Arial,sans-serif",
-  },
-};
-
-function resolveFonts(key?: string): { heading: string; body: string } {
-  return (key && FONT_STACKS[key]) || FONT_STACKS.sans;
 }
 
 function buildCustomTheme(
@@ -548,10 +675,100 @@ interface BlockContext {
   locale: 'pt-br' | 'en' | 'es';
   exportMode?: boolean;
   fillHeight?: number;
+  design: ResolvedFolderDesign;
 }
 
-function BlockAgenda({ folder, qrs, t, locale }: BlockContext) {
+function AgendaGroup({
+  dateKey,
+  rows,
+  ctx,
+}: {
+  dateKey: string;
+  rows: FolderCultoRow[];
+  ctx: BlockContext;
+}) {
   const theme = useTrifoldTheme();
+  const { t, locale, design } = ctx;
+  const textStyle = resolveTextStyle(design.blockStyles.agenda, DEFAULT_BLOCK_STYLES.agenda);
+  const rowSize = design.blockStyles.agenda.size;
+  return (
+    <div>
+      <div
+        style={{
+          textTransform: 'uppercase',
+          letterSpacing: 1,
+          fontWeight: 700,
+          fontSize: Math.max(9, rowSize - 2),
+          color: theme.accent,
+          marginBottom: 5,
+          textAlign: 'left',
+          fontFamily: textStyle.fontFamily,
+        }}
+      >
+        {weekdayName(dateKey, locale)} · {shortDate(dateKey, locale)}
+      </div>
+      {rows.map((row) => (
+        <div
+          key={row.id}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '5px 0 5px 8px',
+            borderLeft: `3px solid ${theme.accent}`,
+            background: `${theme.accent}0d`,
+            marginBottom: 6,
+          }}
+        >
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div
+              style={{
+                fontWeight: 600,
+                fontSize: rowSize,
+                color: textStyle.color || theme.ink,
+                fontFamily: textStyle.fontFamily,
+              }}
+            >
+              {row.title ||
+                t.cultosPage.serviceTypes[row.service_type] ||
+                row.service_type_display}
+            </div>
+            {row.preacher && (
+              <div
+                style={{
+                  fontSize: Math.max(8, rowSize - 2),
+                  color: theme.muted,
+                  fontFamily: textStyle.fontFamily,
+                }}
+              >
+                {row.preacher}
+              </div>
+            )}
+          </div>
+          {row.start_time && (
+            <div
+              style={{
+                fontSize: Math.max(9, rowSize - 0.5),
+                fontWeight: 700,
+                color: theme.accent,
+                whiteSpace: 'nowrap',
+                fontFamily: textStyle.fontFamily,
+              }}
+            >
+              {fmtTime(row.start_time)}
+              {row.end_time ? `–${fmtTime(row.end_time)}` : ''}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BlockAgenda(ctx: BlockContext) {
+  const theme = useTrifoldTheme();
+  const { folder, qrs, t, design } = ctx;
+  const textStyle = resolveTextStyle(design.blockStyles.agenda, DEFAULT_BLOCK_STYLES.agenda);
   const grouped = groupRowsByDate(folder.rows);
   return (
     <>
@@ -559,61 +776,11 @@ function BlockAgenda({ folder, qrs, t, locale }: BlockContext) {
         {Object.keys(grouped).length === 0 ? (
           <div style={{ color: theme.muted, fontSize: 12 }}>—</div>
         ) : (
-          Object.entries(grouped).map(([dateKey, rows]) => (
-            <div key={dateKey} style={{ marginBottom: 12 }}>
-              <div
-                style={{
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                  fontWeight: 700,
-                  fontSize: 10.5,
-                  color: theme.accent,
-                  marginBottom: 5,
-                  textAlign: 'left',
-                }}
-              >
-                {weekdayName(dateKey, locale)} · {shortDate(dateKey, locale)}
-              </div>
-              {rows.map((row) => (
-                <div
-                  key={row.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '5px 0 5px 8px',
-                    borderLeft: `3px solid ${theme.accent}`,
-                    background: `${theme.accent}0d`,
-                    marginBottom: 6,
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 12.5, color: theme.ink }}>
-                      {row.title ||
-                        t.cultosPage.serviceTypes[row.service_type] ||
-                        row.service_type_display}
-                    </div>
-                    {row.preacher && (
-                      <div style={{ fontSize: 10.5, color: theme.muted }}>{row.preacher}</div>
-                    )}
-                  </div>
-                  {row.start_time && (
-                    <div
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 700,
-                        color: theme.accent,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {fmtTime(row.start_time)}
-                      {row.end_time ? `–${fmtTime(row.end_time)}` : ''}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))
+          <div style={{ ...textStyle }}>
+            {Object.entries(grouped).map(([dateKey, rows]) => (
+              <AgendaGroup key={dateKey} dateKey={dateKey} rows={rows} ctx={ctx} />
+            ))}
+          </div>
         )}
       </ColumnSection>
       {qrs.agenda.enabled && qrs.agenda.url && (
@@ -625,51 +792,129 @@ function BlockAgenda({ folder, qrs, t, locale }: BlockContext) {
   );
 }
 
-function BlockAvisos({ folder, t }: BlockContext) {
+function avisoItems(folder: TrifoldFolderData): FolderCultoAnuncioItem[] {
+  return folder.anuncios.filter((a) => a.title || a.text);
+}
+
+function AvisoCard({
+  item,
+  text = item.text,
+  showTitle = true,
+  designStyle,
+}: {
+  item: FolderCultoAnuncioItem;
+  text?: string;
+  showTitle?: boolean;
+  designStyle: FolderTextStyle;
+}) {
   const theme = useTrifoldTheme();
-  const anuncios = folder.anuncios.filter((a) => a.title || a.text);
+  const resolvedStyle = resolveTextStyle(
+    designStyle,
+    DEFAULT_BLOCK_STYLES.avisos,
+  );
+  return (
+    <div
+      style={{
+        padding: '8px 10px',
+        borderRadius: 4,
+        background: item.highlight ? `${theme.accent}12` : theme.surface,
+        border: item.highlight ? `1px solid ${theme.accent}44` : `1px solid ${theme.line}`,
+      }}
+    >
+      {showTitle && item.title && (
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: resolvedStyle.fontSize,
+            fontFamily: resolvedStyle.fontFamily,
+            color: resolvedStyle.color || theme.ink,
+            marginBottom: 2,
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {item.title}
+        </div>
+      )}
+      {text &&
+        (hasHtmlTags(text) ? (
+          <div
+            className="tfolder-prose"
+            style={{
+              ...resolvedStyle,
+              lineHeight: 1.5,
+              color: resolvedStyle.color || theme.muted,
+              overflowWrap: 'anywhere',
+              textAlign: 'left',
+            }}
+            dangerouslySetInnerHTML={{ __html: text }}
+          />
+        ) : (
+          <div
+            style={{
+              ...resolvedStyle,
+              lineHeight: 1.5,
+              color: resolvedStyle.color || theme.muted,
+            }}
+          >
+            {text}
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function BlockAvisos({ folder, t, design }: BlockContext) {
+  const anuncios = avisoItems(folder);
   if (anuncios.length === 0) return null;
   return (
     <ColumnSection title={t.folders.anuncios}>
       {anuncios.map((a, i) => (
-        <div
-          key={i}
-          style={{
-            marginBottom: 10,
-            padding: '8px 10px',
-            borderRadius: 4,
-            background: a.highlight ? `${theme.accent}12` : theme.surface,
-            border: a.highlight ? `1px solid ${theme.accent}44` : `1px solid ${theme.line}`,
-          }}
-        >
-          {a.title && (
-            <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 2 }}>{a.title}</div>
-          )}
-          {a.text && (
-            <div style={{ fontSize: 11.5, lineHeight: 1.5, color: theme.muted }}>{a.text}</div>
-          )}
+        <div key={i} style={{ paddingBottom: 10 }}>
+          <AvisoCard item={a} designStyle={design.blockStyles.avisos} />
         </div>
       ))}
     </ColumnSection>
   );
 }
 
-function BlockAniversariantes({ folder, t }: BlockContext) {
+function AniversarianteRow({
+  item,
+  t,
+  textStyle,
+}: {
+  item: FolderCultoAniversarianteItem;
+  t: TranslationDict;
+  textStyle?: React.CSSProperties;
+}) {
   const theme = useTrifoldTheme();
+  return (
+    <div
+      style={{
+        ...textStyle,
+        fontSize: textStyle?.fontSize ?? 12,
+        padding: '3px 0',
+        borderBottom: `1px dotted ${theme.line}`,
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {fmtAnniversary(item, t)}
+    </div>
+  );
+}
+
+function BlockAniversariantes({ folder, t, design }: BlockContext) {
+  const theme = useTrifoldTheme();
+  const textStyle = resolveTextStyle(
+    design.blockStyles.aniversariantes,
+    DEFAULT_BLOCK_STYLES.aniversariantes,
+  );
   if (folder.aniversariantes.length === 0) return null;
   return (
     <ColumnSection title={t.folders.aniversariantes}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px 16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px 16px', ...textStyle }}>
         {folder.aniversariantes.map((b, i) => (
-          <div
-            key={b.id ?? i}
-            style={{
-              fontSize: 12,
-              padding: '3px 0',
-              borderBottom: `1px dotted ${theme.line}`,
-            }}
-          >
-            {fmtAnniversary(b, t)}
+          <div key={b.id ?? i} style={{ paddingBottom: 4 }}>
+            <AniversarianteRow item={b} t={t} textStyle={textStyle} />
           </div>
         ))}
       </div>
@@ -677,44 +922,82 @@ function BlockAniversariantes({ folder, t }: BlockContext) {
   );
 }
 
-function BlockProgramacao({ folder, t }: BlockContext) {
+function programacaoItems(folder: TrifoldFolderData): FolderCultoProgramacaoItem[] {
+  return folder.programacao.filter((p) => p.label || p.time);
+}
+
+function ProgramacaoRow({
+  item,
+  isLast,
+  textStyle,
+  size,
+}: {
+  item: FolderCultoProgramacaoItem;
+  isLast: boolean;
+  textStyle: React.CSSProperties;
+  size: number;
+}) {
   const theme = useTrifoldTheme();
-  const items = folder.programacao.filter((p) => p.label || p.time);
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'baseline',
+        gap: 10,
+        padding: '6px 0',
+        borderBottom: isLast ? 'none' : `1px solid ${theme.line}`,
+      }}
+    >
+      {item.time ? (
+        <span
+          style={{
+            width: 56,
+            flexShrink: 0,
+            fontWeight: 700,
+            fontSize: Math.max(9, size - 0.5),
+            color: theme.accent,
+            fontFamily: textStyle.fontFamily,
+          }}
+        >
+          {fmtTime(item.time)}
+        </span>
+      ) : (
+        <span style={{ width: 56, flexShrink: 0 }} />
+      )}
+      <span
+        style={{
+          fontSize: size,
+          lineHeight: 1.5,
+          color: textStyle.color || theme.ink,
+          fontFamily: textStyle.fontFamily,
+        }}
+      >
+        {item.label}
+      </span>
+    </div>
+  );
+}
+
+function BlockProgramacao({ folder, t, design }: BlockContext) {
+  const theme = useTrifoldTheme();
+  const items = programacaoItems(folder);
+  const textStyle = resolveTextStyle(
+    design.blockStyles.programacao,
+    DEFAULT_BLOCK_STYLES.programacao,
+  );
   return (
     <ColumnSection title={t.folders.programacao}>
       {items.length === 0 ? (
         <div style={{ color: theme.muted, fontSize: 12 }}>—</div>
       ) : (
         items.map((item, i) => (
-          <div
+          <ProgramacaoRow
             key={i}
-            style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 10,
-              padding: '6px 0',
-              borderBottom: i < items.length - 1 ? `1px solid ${theme.line}` : 'none',
-            }}
-          >
-            {item.time ? (
-              <span
-                style={{
-                  width: 56,
-                  flexShrink: 0,
-                  fontWeight: 700,
-                  fontSize: 12.5,
-                  color: theme.accent,
-                }}
-              >
-                {fmtTime(item.time)}
-              </span>
-            ) : (
-              <span style={{ width: 56, flexShrink: 0 }} />
-            )}
-            <span style={{ fontSize: 13, lineHeight: 1.5, color: theme.ink }}>
-              {item.label}
-            </span>
-          </div>
+            item={item}
+            isLast={i === items.length - 1}
+            textStyle={textStyle}
+            size={design.blockStyles.programacao.size}
+          />
         ))
       )}
     </ColumnSection>
@@ -871,9 +1154,17 @@ function BlockSocial({ folder, church, t }: BlockContext) {
   );
 }
 
-function BlockOracao({ qrs, t, exportMode }: BlockContext) {
+function BlockOracao({ qrs, t, exportMode, fillHeight }: BlockContext) {
   const theme = useTrifoldTheme();
-  const lines = Array.from({ length: exportMode ? 8 : 6 });
+  const lineH = 26;
+  const minLines = exportMode ? 8 : 6;
+  let linesCount = minLines;
+  if (fillHeight && fillHeight > 0) {
+    const qrBlock = qrs.oracao.enabled && qrs.oracao.url ? 150 : 0;
+    const inner = Math.max(0, fillHeight - 18 - 22 - 8 - 56 - qrBlock);
+    linesCount = Math.max(minLines, Math.floor(inner / lineH));
+  }
+  const lines = Array.from({ length: linesCount });
   return (
     <>
       <ColumnSection title={t.folders.prayerRequestsBlockTitle}>
@@ -882,7 +1173,7 @@ function BlockOracao({ qrs, t, exportMode }: BlockContext) {
             <div
               key={i}
               style={{
-                height: 26,
+                height: lineH,
                 borderBottom: i < lines.length - 1 ? `1px dashed ${theme.line}` : 'none',
               }}
             />
@@ -1033,65 +1324,91 @@ function blockHasContent(
   }
 }
 
-// Sequência de preenchimento por ordem de leitura (Pág 3 → Pág 6).
-const FLOW_SLOTS = [
-  'inner1',
-  'inner2',
-  'outer1',
-  'outer0',
-] as const;
-type ColumnSlot = (typeof FLOW_SLOTS)[number];
+const ARTICLE_NODE_GAP = 8;
 
-function computeAssignment(
-  heights: Map<FolderBlockKey, number>,
-  activeKeys: FolderBlockKey[]
-): { assignment: Record<ColumnSlot, FolderBlockKey[]>; fill: Partial<Record<FolderBlockKey, number>>; overflow: boolean } {
-  const assignment: Record<ColumnSlot, FolderBlockKey[]> = {
-    inner1: [],
-    inner2: [],
-    outer1: [],
-    outer0: [],
-  };
-  const used: Record<ColumnSlot, number> = { inner1: 0, inner2: 0, outer1: 0, outer0: 0 };
-  let slotIndex = 0;
-  let overflow = false;
-  for (const key of activeKeys) {
-    const h = (heights.get(key) ?? 0) + SECTION_GAP;
-    for (let guard = 0; guard < FLOW_SLOTS.length; guard += 1) {
-      const slot = FLOW_SLOTS[slotIndex % FLOW_SLOTS.length];
-      if (used[slot] + h <= COLUMN_CONTENT_H) {
-        assignment[slot].push(key);
-        used[slot] += h;
-        break;
+function splitGap(key: FolderBlockKey): number {
+  if (key === 'avisos') return 10;
+  if (key === 'aniversariantes') return 4;
+  if (key === 'agenda') return 12;
+  return 0;
+}
+
+function splitBlockData(
+  key: FolderBlockKey,
+  ctx: BlockContext,
+): { title: string; items: React.ReactNode[]; gap: number; after?: React.ReactNode } | null {
+  const { folder, t, design, qrs } = ctx;
+  if (key === 'avisos') {
+    const items = avisoItems(folder).flatMap((item, index) => {
+      const segments = parseHtmlNodes(item.text);
+      if (segments.length === 0) {
+        return [
+          <AvisoCard
+            key={`${index}-empty`}
+            item={item}
+            text=""
+            designStyle={design.blockStyles.avisos}
+          />,
+        ];
       }
-      slotIndex += 1;
-    }
-    const finalSlot = FLOW_SLOTS[slotIndex % FLOW_SLOTS.length];
-    if (assignment[finalSlot].length === 0) {
-      assignment[finalSlot].push(key);
-      used[finalSlot] += h;
-    }
-    if (used[FLOW_SLOTS[FLOW_SLOTS.length - 1]] > COLUMN_CONTENT_H) {
-      overflow = true;
-    }
+      return segments.map((segment, segmentIndex) => (
+        <AvisoCard
+          key={`${index}-${segmentIndex}`}
+          item={item}
+          text={segment}
+          showTitle={segmentIndex === 0}
+          designStyle={design.blockStyles.avisos}
+        />
+      ));
+    });
+    return { title: t.folders.anuncios, items, gap: splitGap(key) };
   }
-
-  const fill: Partial<Record<FolderBlockKey, number>> = {};
-  for (const slot of FLOW_SLOTS) {
-    const keys = assignment[slot];
-    if (keys.length === 0) continue;
-    const last = keys[keys.length - 1];
-    if (last !== 'anotacoes') continue;
-    const natural = (heights.get(last) ?? 0) + SECTION_GAP;
-    const remaining = COLUMN_CONTENT_H - used[slot];
-    if (remaining > 0) {
-      fill[last] = natural + remaining;
-      used[slot] = COLUMN_CONTENT_H;
-    }
+  if (key === 'aniversariantes') {
+    const textStyle = resolveTextStyle(
+      design.blockStyles.aniversariantes,
+      DEFAULT_BLOCK_STYLES.aniversariantes,
+    );
+    const items = folder.aniversariantes.map((item, index) => (
+      <AniversarianteRow
+        key={item.id ?? index}
+        item={item}
+        t={t}
+        textStyle={textStyle}
+      />
+    ));
+    return { title: t.folders.aniversariantes, items, gap: splitGap(key) };
   }
-
-  overflow = used[FLOW_SLOTS[FLOW_SLOTS.length - 1]] > COLUMN_CONTENT_H;
-  return { assignment, fill, overflow };
+  if (key === 'programacao') {
+    const source = programacaoItems(folder);
+    const textStyle = resolveTextStyle(
+      design.blockStyles.programacao,
+      DEFAULT_BLOCK_STYLES.programacao,
+    );
+    const items = source.map((item, index) => (
+      <ProgramacaoRow
+        key={index}
+        item={item}
+        isLast={index === source.length - 1}
+        textStyle={textStyle}
+        size={design.blockStyles.programacao.size}
+      />
+    ));
+    return { title: t.folders.programacao, items, gap: splitGap(key) };
+  }
+  if (key === 'agenda') {
+    const grouped = Object.entries(groupRowsByDate(folder.rows));
+    const items = grouped.map(([dateKey, rows]) => (
+      <AgendaGroup key={dateKey} dateKey={dateKey} rows={rows} ctx={ctx} />
+    ));
+    const after =
+      qrs.agenda.enabled && qrs.agenda.url ? (
+        <div style={{ marginBottom: SECTION_GAP }}>
+          <TrifoldQr label={qrs.agenda.label} url={qrs.agenda.url} shortUrl={qrs.agenda.url} />
+        </div>
+      ) : undefined;
+    return { title: t.folders.agenda, items, gap: splitGap(key), after };
+  }
+  return null;
 }
 
 const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
@@ -1110,8 +1427,25 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
         ),
       [folder.cover_template, themeColor, folder.background_color, folder.cover_font]
     );
+    const design = useMemo(() => normalizeDesign(folder.design), [folder.design]);
     const { clean: cleanMessage, resolved: messageResolved } =
       useSanitizedHtml(folder.mensagem_pastoral);
+    const avisoTexts = useMemo(
+      () => folder.anuncios.map((item) => item.text || ''),
+      [folder.anuncios],
+    );
+    const { clean: cleanAvisos, resolved: avisosResolved } = useSanitizedValues(avisoTexts);
+    const displayFolder = useMemo<TrifoldFolderData>(
+      () => ({
+        ...folder,
+        mensagem_pastoral: cleanMessage,
+        anuncios: folder.anuncios.map((item, index) => ({
+          ...item,
+          text: cleanAvisos[index] ?? '',
+        })),
+      }),
+      [folder, cleanMessage, cleanAvisos],
+    );
     const [fontsSettled, setFontsSettled] = useState(false);
     useEffect(() => {
       let active = true;
@@ -1133,67 +1467,119 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
         active = false;
       };
     }, []);
-    const qrs = useMemo(() => qrEntries(folder, t), [folder, t]);
-    const blocks = useMemo(() => resolveBlocks(folder.blocks), [folder.blocks]);
-    const blockOrder = useMemo(
-      () => resolveBlockOrder(folder.block_order),
-      [folder.block_order]
+    const qrs = useMemo(() => qrEntries(displayFolder, t), [displayFolder, t]);
+    const blocks = useMemo(() => resolveBlocks(displayFolder.blocks), [displayFolder.blocks]);
+    const articleTextStyle = useMemo(
+      () =>
+        resolveTextStyle(
+          design.blockStyles.mensagem_pastoral,
+          DEFAULT_BLOCK_STYLES.mensagem_pastoral,
+        ),
+      [design],
     );
-    const cultTag = folder.service_type
-      ? t.cultosPage.serviceTypes[folder.service_type] || ''
+    const blockOrder = useMemo(
+      () => resolveBlockOrder(displayFolder.block_order),
+      [displayFolder.block_order]
+    );
+    const cultTag = displayFolder.service_type
+      ? t.cultosPage.serviceTypes[displayFolder.service_type] || ''
       : '';
 
     const ctxBase: Omit<BlockContext, 'qrs'> = {
-      folder,
+      folder: displayFolder,
       church,
       t,
       locale,
       exportMode,
+      design,
     };
     const ctx: BlockContext = { ...ctxBase, qrs };
+    const articleNodes = useMemo(() => parseHtmlNodes(cleanMessage), [cleanMessage]);
+    const articleTitle = folder.article_title?.trim() || t.folders.mensagemPastoral;
 
     const activeKeys = useMemo(
       () =>
         blockOrder.filter(
           (key) => blocks[key] && blockHasContent(key, ctx)
         ),
-      [blockOrder, blocks, folder, church, qrs, t, locale]
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [blockOrder, blocks, displayFolder, church, qrs, t, locale, design]
     );
 
-    const [assignment, setAssignment] = useState<Record<ColumnSlot, FolderBlockKey[]>>({
-      inner1: [],
-      inner2: [],
-      outer1: [],
-      outer0: [],
-    });
+    const [assignment, setAssignment] = useState<FlowAssignment>(() => emptyAssignment());
     const [fillHeights, setFillHeights] = useState<Partial<Record<FolderBlockKey, number>>>({});
     const [overflow, setOverflow] = useState(false);
     const [measured, setMeasured] = useState(false);
-    const measureRefs = useRef(new Map<FolderBlockKey, HTMLDivElement | null>());
+    const measureRefs = useRef(new Map<string, HTMLDivElement | null>());
     const measureLayerRef = useRef<HTMLDivElement | null>(null);
 
     const measureKey = activeKeys.join('|');
 
     useLayoutEffect(() => {
-      const heights = new Map<FolderBlockKey, number>();
+      const refs = measureRefs.current;
+      const headerHeight = (key: string) =>
+        (refs.get(key)?.offsetHeight ?? 0) + 8;
+      const articleMeasurement = {
+        empty: articleNodes.length === 0,
+        header: headerHeight('article:header'),
+        items: articleNodes.map(
+          (_, index) => refs.get(`article:node:${index}`)?.offsetHeight ?? 0,
+        ),
+      };
+      const measurements: Partial<Record<FolderBlockKey, BlockMeasurement>> = {};
       for (const key of activeKeys) {
-        const el = measureRefs.current.get(key);
-        heights.set(key, el ? el.offsetHeight : 0);
+        const split = splitBlockData(key, ctx);
+        if (split && split.items.length > 0) {
+          measurements[key] = {
+            splittable: true,
+            whole: 0,
+            header: headerHeight(`${key}:header`),
+            items: split.items.map(
+              (_, index) => refs.get(`${key}:item:${index}`)?.offsetHeight ?? 0,
+            ),
+          };
+        } else {
+          measurements[key] = {
+            splittable: false,
+            whole: (refs.get(key)?.offsetHeight ?? 0) + SECTION_GAP,
+            header: 0,
+            items: [],
+          };
+        }
       }
-      const next = computeAssignment(heights, activeKeys);
+      const next = computeFolderLayout(
+        measurements,
+        articleMeasurement,
+        activeKeys,
+        COLUMN_CONTENT_H,
+        SECTION_GAP,
+      );
       setAssignment(next.assignment);
       setFillHeights(next.fill);
       setOverflow(next.overflow);
       setMeasured(true);
-    }, [measureKey, folder, church, qrs, t, locale, fontsSettled]);
+    }, [
+      measureKey,
+      displayFolder,
+      church,
+      qrs,
+      t,
+      locale,
+      design,
+      articleTextStyle,
+      fontsSettled,
+      articleNodes,
+      activeKeys,
+      blocks,
+    ]);
 
-    const ready = messageResolved && fontsSettled && measured;
+    const ready = messageResolved && avisosResolved && fontsSettled && measured;
 
     useEffect(() => {
       onOverflowChange?.(overflow);
     }, [overflow, onOverflowChange]);
 
-    const setMeasureRef = (key: FolderBlockKey) => (el: HTMLDivElement | null) => {
+    const setMeasureRef = (key: string) => (el: HTMLDivElement | null) => {
       if (el) measureRefs.current.set(key, el);
       else measureRefs.current.delete(key);
     };
@@ -1228,16 +1614,89 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
 
     const sheets = (
       <>
-        <Sheet exportMode={exportMode} sheetClass="folha-externa">
-          <DynamicColumn keys={assignment.outer0} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
-          <DynamicColumn keys={assignment.outer1} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
-          <ColumnCapa folder={folder} church={church} cultTag={cultTag} t={t} locale={locale} />
+        <Sheet
+          exportMode={exportMode}
+          sheetClass="folha-externa"
+          pageBackground={design.page.background}
+          pageImage={folder.page_bg_image}
+        >
+          <FragmentColumn
+            fragments={assignment.outer0}
+            ctx={ctx}
+            blocks={blocks}
+            fillHeights={fillHeights}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
+          <FragmentColumn
+            fragments={assignment.outer1}
+            ctx={ctx}
+            blocks={blocks}
+            fillHeights={fillHeights}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
+          <ColumnCapa
+            folder={folder}
+            church={church}
+            cultTag={cultTag}
+            t={t}
+            locale={locale}
+            design={design}
+          />
         </Sheet>
-        <Sheet exportMode={exportMode} sheetClass="folha-interna" label={t.folders.sheetB}>
-          <ColumnArtigo folder={folder} cleanMessage={cleanMessage} t={t} />
-          <DynamicColumn keys={assignment.inner1} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
-          <DynamicColumn keys={assignment.inner2} renderer={renderBlock} ctx={ctx} blocks={blocks} fillHeights={fillHeights} />
+        <Sheet
+          exportMode={exportMode}
+          sheetClass="folha-interna"
+          label={t.folders.sheetB}
+          pageBackground={design.page.background}
+          pageImage={folder.page_bg_image}
+        >
+          <ArticleSlotColumn
+            fragments={assignment.article}
+            ctx={ctx}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
+          <FragmentColumn
+            fragments={assignment.inner1}
+            ctx={ctx}
+            blocks={blocks}
+            fillHeights={fillHeights}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
+          <FragmentColumn
+            fragments={assignment.inner2}
+            ctx={ctx}
+            blocks={blocks}
+            fillHeights={fillHeights}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
         </Sheet>
+        {assignment.continuation.map((page, pageIndex) => (
+          <Sheet
+            key={`continuation-${pageIndex}`}
+            exportMode={exportMode}
+            sheetClass="folha-continuacao"
+            label={`${t.folders.continued} ${pageIndex + 1}`}
+            pageBackground={design.page.background}
+            pageImage={folder.page_bg_image}
+          >
+            {page.map((fragments, columnIndex) => (
+              <FragmentColumn
+                key={`${pageIndex}-${columnIndex}`}
+                fragments={fragments}
+                ctx={ctx}
+                blocks={blocks}
+                fillHeights={fillHeights}
+                articleTitle={articleTitle}
+                articleNodes={articleNodes}
+              />
+            ))}
+          </Sheet>
+        ))}
       </>
     );
 
@@ -1302,38 +1761,209 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
               pointerEvents: 'none',
             }}
           >
-            {activeKeys.map((key) => (
-              <div key={key} ref={setMeasureRef(key)}>
-                {renderBlock(key, ctx, blocks)}
+            <div ref={setMeasureRef('article:header')}>
+              <ColumnSection title={articleTitle}>
+                <div />
+              </ColumnSection>
+            </div>
+            {articleNodes.map((html, index) => (
+              <div
+                key={`article-${index}`}
+                ref={setMeasureRef(`article:node:${index}`)}
+                style={{ paddingBottom: ARTICLE_NODE_GAP }}
+              >
+                <div
+                  className="tfolder-prose"
+                  style={articleTextStyle}
+                  dangerouslySetInnerHTML={{ __html: html }}
+                />
               </div>
             ))}
+            {activeKeys.map((key) => {
+              const split = splitBlockData(key, ctx);
+              if (split && split.items.length > 0) {
+                return (
+                  <div key={key}>
+                    <div ref={setMeasureRef(`${key}:header`)}>
+                      <ColumnSection title={split.title}>
+                        <div />
+                      </ColumnSection>
+                    </div>
+                    {split.items.map((node, index) => (
+                      <div
+                        key={index}
+                        ref={setMeasureRef(`${key}:item:${index}`)}
+                        style={{ paddingBottom: split.gap }}
+                      >
+                        {node}
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
+              return (
+                <div key={key} ref={setMeasureRef(key)}>
+                  {renderBlock(key, ctx, blocks)}
+                </div>
+              );
+            })}
           </div>
         </TrifoldThemeContext.Provider>
 
-        {!exportMode && <div className="trifold-spacer" style={{ height: 2 * SHEET_H * scale }} aria-hidden="true" />}
+        {!exportMode && (
+          <div
+            className="trifold-spacer"
+            style={{ height: (2 + assignment.continuation.length) * SHEET_H * scale }}
+            aria-hidden="true"
+          />
+        )}
       </div>
     );
   }
 );
 
-function DynamicColumn({
-  keys,
-  renderer,
+function ArticleFragmentView({
+  fragment,
+  ctx,
+  articleTitle,
+  articleNodes,
+}: {
+  fragment: FlowFragment;
+  ctx: BlockContext;
+  articleTitle: string;
+  articleNodes: string[];
+}) {
+  const textStyle = resolveTextStyle(
+    ctx.design.blockStyles.mensagem_pastoral,
+    DEFAULT_BLOCK_STYLES.mensagem_pastoral,
+  );
+  const start = fragment.itemStart ?? 0;
+  const end = fragment.itemEnd ?? articleNodes.length;
+  const nodes = articleNodes.slice(start, end);
+  const title = fragment.continued
+    ? `${articleTitle} ${ctx.t.folders.continued}`
+    : articleTitle;
+  return (
+    <ColumnSection title={title}>
+      <div className="tfolder-prose" style={{ ...textStyle }}>
+        {nodes.map((html, index) => (
+          <div
+            key={index}
+            style={{ paddingBottom: ARTICLE_NODE_GAP }}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        ))}
+      </div>
+    </ColumnSection>
+  );
+}
+
+function ArticleSlotColumn({
+  fragments,
+  ctx,
+  articleTitle,
+  articleNodes,
+}: {
+  fragments: FlowFragment[];
+  ctx: BlockContext;
+  articleTitle: string;
+  articleNodes: string[];
+}) {
+  const theme = useTrifoldTheme();
+  return (
+    <Column>
+      {fragments.length > 0 ? (
+        fragments.map((fragment, index) => (
+          <ArticleFragmentView
+            key={index}
+            fragment={fragment}
+            ctx={ctx}
+            articleTitle={articleTitle}
+            articleNodes={articleNodes}
+          />
+        ))
+      ) : (
+        <ColumnSection title={articleTitle}>
+          <div style={{ color: theme.muted, fontSize: 12 }}>—</div>
+        </ColumnSection>
+      )}
+    </Column>
+  );
+}
+
+function SplitBlockFragmentView({
+  fragment,
+  ctx,
+}: {
+  fragment: FlowFragment;
+  ctx: BlockContext;
+}) {
+  if (fragment.key === ARTICLE_KEY) return null;
+  const split = splitBlockData(fragment.key, ctx);
+  if (!split) return null;
+  const start = fragment.itemStart ?? 0;
+  const end = fragment.itemEnd ?? split.items.length;
+  const items = split.items.slice(start, end);
+  const isLast = end >= split.items.length;
+  const title = fragment.continued
+    ? `${split.title} ${ctx.t.folders.continued}`
+    : split.title;
+  return (
+    <>
+      <ColumnSection title={title}>
+        {items.map((node, index) => (
+          <div key={index} style={{ paddingBottom: split.gap }}>
+            {node}
+          </div>
+        ))}
+      </ColumnSection>
+      {isLast && split.after}
+    </>
+  );
+}
+
+function FragmentColumn({
+  fragments,
   ctx,
   blocks,
   fillHeights,
+  articleTitle,
+  articleNodes,
 }: {
-  keys: FolderBlockKey[];
-  renderer: (key: FolderBlockKey, ctx: BlockContext, blocks: FolderBlocks) => React.ReactElement | null;
+  fragments: FlowFragment[];
   ctx: BlockContext;
   blocks: FolderBlocks;
   fillHeights?: Partial<Record<FolderBlockKey, number>>;
+  articleTitle: string;
+  articleNodes: string[];
 }) {
   return (
     <Column>
-      {keys.map((key) =>
-        renderer(key, { ...ctx, fillHeight: fillHeights?.[key] }, blocks)
-      )}
+      {fragments.map((fragment, index) => {
+        if (fragment.key === ARTICLE_KEY) {
+          return (
+            <ArticleFragmentView
+              key={index}
+              fragment={fragment}
+              ctx={ctx}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+          );
+        }
+        if (fragment.whole) {
+          return (
+            <React.Fragment key={index}>
+              {renderBlock(
+                fragment.key,
+                { ...ctx, fillHeight: fillHeights?.[fragment.key] },
+                blocks,
+              )}
+            </React.Fragment>
+          );
+        }
+        return <SplitBlockFragmentView key={index} fragment={fragment} ctx={ctx} />;
+      })}
     </Column>
   );
 }
@@ -1342,11 +1972,15 @@ function Sheet({
   exportMode,
   sheetClass,
   label,
+  pageBackground,
+  pageImage,
   children,
 }: {
   exportMode?: boolean;
   sheetClass: string;
   label?: string;
+  pageBackground?: FolderBackgroundDesign;
+  pageImage?: string | null;
   children: React.ReactNode;
 }) {
   const theme = useTrifoldTheme();
@@ -1358,6 +1992,13 @@ function Sheet({
     '--tf-heading-font': theme.headingFont,
     '--tf-body-font': theme.bodyFont,
   } as React.CSSProperties;
+  const showImage = Boolean(
+    pageBackground?.enabled && pageBackground.imageEnabled && pageImage,
+  );
+  const hasColor = Boolean(pageBackground?.enabled && pageBackground.color);
+  const overlayOpacity = (100 - (pageBackground?.transparency ?? 0)) / 100;
+  const background = showImage && hasColor ? pageBackground?.color : theme.pageBg;
+  const showColor = hasColor && !showImage;
   return (
     <div
       data-folder-sheet
@@ -1366,13 +2007,42 @@ function Sheet({
         position: 'relative',
         width: SHEET_W,
         height: SHEET_H,
-        background: theme.pageBg,
+        background,
         overflow: 'hidden',
         fontFamily: theme.bodyFont,
         color: theme.ink,
         ...cssVars,
       }}
     >
+      {showImage && pageImage && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 0,
+            opacity: overlayOpacity,
+            filter: pageBackground?.grayscale ? 'grayscale(1)' : undefined,
+            backgroundImage: `url(${pageImage})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+      {showColor && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 0,
+            opacity: overlayOpacity,
+            background: pageBackground?.color,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       {label && !exportMode && (
         <div
           style={{
@@ -1390,7 +2060,9 @@ function Sheet({
           {label}
         </div>
       )}
-      <div style={{ display: 'flex', height: '100%' }}>{children}</div>
+      <div style={{ position: 'relative', zIndex: 1, display: 'flex', height: '100%' }}>
+        {children}
+      </div>
       {!exportMode && (
         <>
           <FoldGuide x={33.333} />
@@ -1633,15 +2305,19 @@ function ColumnCapa({
   cultTag,
   t,
   locale,
+  design,
 }: {
   folder: TrifoldFolderData;
   church?: TrifoldChurch;
   cultTag: string;
   t: TranslationDict;
   locale: 'pt-br' | 'en' | 'es';
+  design: ResolvedFolderDesign;
 }) {
   const theme = useTrifoldTheme();
   const cov = theme.cover;
+  const isClassic = (folder.cover_template ?? 1) === 1;
+  const classic = design.classicCover;
   const period = periodLabel(folder, t, locale);
   const coverTime =
     folder.tipo === 'MENSAL'
@@ -1652,179 +2328,243 @@ function ColumnCapa({
         ? fmtTime(folder.rows[0].start_time)
         : '';
   const title = folder.title || t.folders.defaultTitle;
+  const titleStyle = isClassic
+    ? resolveTextStyle(classic.title, DEFAULT_CLASSIC_COVER.title ?? {}, 'heading')
+    : undefined;
+  const subtitleStyle = isClassic
+    ? resolveTextStyle(classic.subtitle, DEFAULT_CLASSIC_COVER.subtitle ?? {}, 'body')
+    : undefined;
+  const titleFont = titleStyle?.fontFamily || theme.headingFont;
+  const titleSize = titleStyle?.fontSize ?? 30;
+  const titleColor = titleStyle?.color || cov.titleBoxInk;
+  const showHeader = !isClassic || classic.showHeader;
+  const showFooter = !isClassic || classic.showFooter;
+  const showLogo = isClassic && classic.showLogo && Boolean(folder.cover_logo);
+  const showCoverImage = Boolean(
+    isClassic &&
+      classic.background.enabled &&
+      classic.background.imageEnabled &&
+      folder.cover_bg_image,
+  );
+  const hasCoverColor = Boolean(
+    isClassic && classic.background.enabled && classic.background.color,
+  );
+  const showCoverColor = Boolean(
+    hasCoverColor && !showCoverImage,
+  );
+  const coverOverlayOpacity = (100 - classic.background.transparency) / 100;
+  const coverBackground =
+    showCoverImage && hasCoverColor ? classic.background.color : cov.background;
 
   return (
     <Column
       style={{
         padding: 0,
-        background: cov.background,
+        background: coverBackground,
         color: cov.ink,
         border: cov.frame,
         display: 'flex',
         flexDirection: 'column',
+        position: 'relative',
+        overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          textAlign: 'center',
-          padding: cov.band ? '24px 24px 18px' : '26px 24px 6px',
-          background: cov.band ? '#1A365D' : 'transparent',
-        }}
-      >
+      {showCoverImage && folder.cover_bg_image && (
         <div
+          aria-hidden="true"
           style={{
-            letterSpacing: 2.5,
-            textTransform: 'uppercase',
-            fontSize: 11.5,
-            fontWeight: 700,
-            color: cov.nameInk,
-            lineHeight: 1.4,
+            position: 'absolute',
+            inset: 0,
+            zIndex: 0,
+            backgroundImage: `url(${folder.cover_bg_image})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            opacity: coverOverlayOpacity,
+            filter: classic.background.grayscale ? 'grayscale(1)' : undefined,
           }}
-        >
-          {church?.name || ''}
-        </div>
-      </div>
-
+        />
+      )}
+      {showCoverColor && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 0,
+            opacity: coverOverlayOpacity,
+            background: classic.background.color,
+          }}
+        />
+      )}
       <div
         style={{
+          position: 'relative',
+          zIndex: 1,
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '8px 26px',
-          textAlign: 'center',
         }}
       >
-        {cultTag && (
-          <div
+        {showLogo && folder.cover_logo && (
+          <img
+            src={folder.cover_logo}
+            alt=""
             style={{
-              background: cov.tagBg,
-              color: cov.tagInk,
-              border: `1px solid ${cov.tagBorder}`,
-              borderRadius: 99,
-              padding: '4px 14px',
-              fontSize: 10.5,
-              fontWeight: 700,
-              letterSpacing: 1,
-              textTransform: 'uppercase',
-              marginBottom: 14,
+              position: 'absolute',
+              left: `${classic.logoX}%`,
+              top: `${classic.logoY}%`,
+              width: `${classic.logoWidth}%`,
+              transform: 'translate(-50%, -50%)',
+              objectFit: 'contain',
+              maxHeight: '34%',
+              zIndex: 2,
+              pointerEvents: 'none',
             }}
-          >
-            {cultTag}
-          </div>
+          />
         )}
-
-        {cov.titleBox ? (
+        {showHeader && (
           <div
             style={{
-              background: cov.titleBoxBg,
-              color: cov.titleBoxInk,
-              borderRadius: 16,
-              padding: '16px 18px',
-              fontSize: 30,
-              fontWeight: 800,
-              lineHeight: 1.2,
-              fontFamily: theme.headingFont,
-              boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
-              maxWidth: '100%',
-              boxSizing: 'border-box',
+              textAlign: 'center',
+              padding: cov.band ? '24px 24px 18px' : '26px 24px 6px',
+              background: cov.band ? '#1A365D' : 'transparent',
             }}
           >
-            {title}
-          </div>
-        ) : (
-          <div
-            style={{
-              fontFamily: theme.headingFont,
-              fontSize: 30,
-              fontWeight: 700,
-              lineHeight: 1.2,
-              color: cov.titleBoxInk,
-            }}
-          >
-            {title}
-          </div>
-        )}
-
-        {folder.subtitle && (
-          <div style={{ fontSize: 12.5, color: cov.subInk, lineHeight: 1.45, marginTop: 10 }}>
-            {folder.subtitle}
-          </div>
-        )}
-      </div>
-
-      <div style={{ padding: '0 26px 26px' }}>
-        <div
-          style={{
-            background: cov.cardBg,
-            border: `1px solid ${cov.cardBorder}`,
-            borderRadius: 12,
-            padding: '12px 14px',
-            textAlign: 'center',
-            color: cov.cardInk,
-            boxSizing: 'border-box',
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              fontSize: 11.5,
-              textTransform: 'uppercase',
-              letterSpacing: 1,
-              fontWeight: 700,
-            }}
-          >
-            {period}
-            {coverTime ? ` · ${coverTime}h` : ''}
-          </div>
-          {folder.versiculo && (
             <div
               style={{
-                marginTop: 8,
-                fontSize: 12,
-                fontStyle: 'italic',
-                fontFamily: theme.headingFont,
-                lineHeight: 1.5,
-                color: cov.subInk,
+                letterSpacing: 2.5,
+                textTransform: 'uppercase',
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: cov.nameInk,
+                lineHeight: 1.4,
               }}
             >
-              “{folder.versiculo}”
+              {church?.name || ''}
+            </div>
+          </div>
+        )}
+
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: '8px 26px',
+            textAlign: 'center',
+          }}
+        >
+          {cultTag && (
+            <div
+              style={{
+                background: cov.tagBg,
+                color: cov.tagInk,
+                border: `1px solid ${cov.tagBorder}`,
+                borderRadius: 99,
+                padding: '4px 14px',
+                fontSize: 10.5,
+                fontWeight: 700,
+                letterSpacing: 1,
+                textTransform: 'uppercase',
+                marginBottom: 14,
+              }}
+            >
+              {cultTag}
+            </div>
+          )}
+
+          {cov.titleBox ? (
+            <div
+              style={{
+                background: cov.titleBoxBg,
+                color: titleColor,
+                borderRadius: 16,
+                padding: '16px 18px',
+                fontSize: titleSize,
+                fontWeight: 800,
+                lineHeight: 1.2,
+                fontFamily: titleFont,
+                boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+              }}
+            >
+              {title}
+            </div>
+          ) : (
+            <div
+              style={{
+                fontFamily: titleFont,
+                fontSize: titleSize,
+                fontWeight: 700,
+                lineHeight: 1.2,
+                color: titleColor,
+              }}
+            >
+              {title}
+            </div>
+          )}
+
+          {folder.subtitle && (
+            <div
+              style={{
+                fontSize: subtitleStyle?.fontSize ?? 12.5,
+                fontFamily: subtitleStyle?.fontFamily,
+                color: subtitleStyle?.color || cov.subInk,
+                lineHeight: 1.45,
+                marginTop: 10,
+              }}
+            >
+              {folder.subtitle}
             </div>
           )}
         </div>
-      </div>
-    </Column>
-  );
-}
 
-// ---- LADO B · col 1 (Pág 2 — Mensagem / Artigo Principal) -----------------
-function ColumnArtigo({
-  folder,
-  cleanMessage,
-  t,
-}: {
-  folder: TrifoldFolderData;
-  cleanMessage: string;
-  t: TranslationDict;
-}) {
-  const theme = useTrifoldTheme();
-  const sectionTitle = folder.article_title?.trim() || t.folders.mensagemPastoral;
-  return (
-    <Column>
-      <ColumnSection title={sectionTitle}>
-        {cleanMessage ? (
-          hasHtmlTags(cleanMessage) ? (
-            <div className="tfolder-prose" dangerouslySetInnerHTML={{ __html: cleanMessage }} />
-          ) : (
-            <div style={{ whiteSpace: 'pre-line', fontSize: 13, lineHeight: 1.7, color: theme.ink }}>
-              {cleanMessage}
+        {showFooter && (
+          <div style={{ padding: '0 26px 26px' }}>
+            <div
+              style={{
+                background: cov.cardBg,
+                border: `1px solid ${cov.cardBorder}`,
+                borderRadius: 12,
+                padding: '12px 14px',
+                textAlign: 'center',
+                color: cov.cardInk,
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 11.5,
+                  textTransform: 'uppercase',
+                  letterSpacing: 1,
+                  fontWeight: 700,
+                }}
+              >
+                {period}
+                {coverTime ? ` · ${coverTime}h` : ''}
+              </div>
+              {folder.versiculo && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    fontSize: 12,
+                    fontStyle: 'italic',
+                    fontFamily: theme.headingFont,
+                    lineHeight: 1.5,
+                    color: cov.subInk,
+                  }}
+                >
+                  “{folder.versiculo}”
+                </div>
+              )}
             </div>
-          )
-        ) : (
-          <div style={{ color: theme.muted, fontSize: 12 }}>—</div>
+          </div>
         )}
-      </ColumnSection>
+      </div>
     </Column>
   );
 }

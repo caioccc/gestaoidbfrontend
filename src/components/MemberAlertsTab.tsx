@@ -59,7 +59,7 @@ function AlertMemberCard({
       style={{ cursor: 'pointer' }}
     >
       <Group gap="sm" wrap="nowrap" align="flex-start">
-        <Avatar src={member.photo || undefined} radius="xl" size="lg" color="orange">
+        <Avatar src={member.photo || undefined} radius="xl" size="xl" color="orange">
           {initials}
         </Avatar>
         <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>

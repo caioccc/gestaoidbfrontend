@@ -5,26 +5,50 @@ import Underline from '@tiptap/extension-underline';
 import Placeholder from '@tiptap/extension-placeholder';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle } from '@tiptap/extension-text-style';
+import FontFamily from '@tiptap/extension-text-style/font-family';
+import FontSize from '@tiptap/extension-text-style/font-size';
 import Color from '@tiptap/extension-color';
 import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { Link, RichTextEditor } from '@mantine/tiptap';
+import { Select } from '@mantine/core';
+import { useLanguage } from '../i18n';
 
 interface RichTextProps {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
+  showFontControls?: boolean;
+  minHeight?: number;
 }
 
 const normalize = (html: string) => (html === '<p></p>' ? '' : html);
 
-export function RichText({ value, onChange, placeholder }: RichTextProps) {
+const FONT_FAMILIES: Record<string, string> = {
+  sans: "'Inter','Roboto','Segoe UI',Arial,sans-serif",
+  serif: "Georgia,'Times New Roman',serif",
+  mono: "'Roboto Mono','Courier New',monospace",
+  condensed: "'Arial Narrow','Roboto Condensed',Arial,sans-serif",
+};
+
+const FONT_SIZES = ['10px', '12px', '14px', '16px', '18px', '20px', '24px', '28px'];
+
+export function RichText({
+  value,
+  onChange,
+  placeholder,
+  showFontControls = false,
+  minHeight = 280,
+}: RichTextProps) {
+  const { t } = useLanguage();
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit,
       TextStyle,
+      FontFamily,
+      FontSize,
       Color,
       Highlight,
       Subscript,
@@ -51,7 +75,7 @@ export function RichText({ value, onChange, placeholder }: RichTextProps) {
   if (!editor) return null;
 
   return (
-    <RichTextEditor editor={editor} spellCheck styles={{ content: { minHeight: 280 } }}>
+    <RichTextEditor editor={editor} spellCheck styles={{ content: { minHeight } }}>
       <RichTextEditor.Toolbar>
         <RichTextEditor.ControlsGroup>
           <RichTextEditor.Bold />
@@ -93,6 +117,50 @@ export function RichText({ value, onChange, placeholder }: RichTextProps) {
             ]}
           />
         </RichTextEditor.ControlsGroup>
+        {showFontControls && (
+          <RichTextEditor.ControlsGroup>
+            <Select
+              aria-label={t.folders.fontFamily}
+              placeholder={t.folders.fontFamily}
+              data={[
+                { value: 'sans', label: t.folders.fontSans },
+                { value: 'serif', label: t.folders.fontSerif },
+                { value: 'mono', label: t.folders.fontMono },
+                { value: 'condensed', label: t.folders.fontCondensed },
+              ]}
+              w={135}
+              size="xs"
+              clearable
+              allowDeselect={false}
+              onChange={(value) => {
+                if (!value) {
+                  editor.chain().focus().unsetFontFamily().run();
+                  return;
+                }
+                editor.chain().focus().setFontFamily(FONT_FAMILIES[value]).run();
+              }}
+            />
+            <Select
+              aria-label={t.folders.textSize}
+              placeholder={t.folders.textSize}
+              data={FONT_SIZES.map((value) => ({
+                value,
+                label: value.replace('px', ''),
+              }))}
+              w={86}
+              size="xs"
+              clearable
+              allowDeselect={false}
+              onChange={(value) => {
+                if (!value) {
+                  editor.chain().focus().unsetFontSize().run();
+                  return;
+                }
+                editor.chain().focus().setFontSize(value).run();
+              }}
+            />
+          </RichTextEditor.ControlsGroup>
+        )}
         <RichTextEditor.ControlsGroup>
           <RichTextEditor.Link />
           <RichTextEditor.Unlink />

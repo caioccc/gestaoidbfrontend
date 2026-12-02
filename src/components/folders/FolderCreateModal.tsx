@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   ColorInput,
+  FileInput,
   Group,
   Grid,
   Modal,
@@ -14,6 +15,7 @@ import {
   SegmentedControl,
   Select,
   SimpleGrid,
+  Slider,
   Stack,
   Stepper,
   Switch,
@@ -61,6 +63,11 @@ import FolderTrifold, {
   SOCIAL_LINK_TYPES,
   type TrifoldChurch,
 } from './FolderTrifold';
+import {
+  DEFAULT_BLOCK_STYLES,
+  FONT_OPTIONS,
+  normalizeDesign,
+} from './folderDesign';
 import type { FolderPreviewChurch } from './FolderPreview';
 import { accountsApi, churchLinksApi } from '../../api/accounts';
 import { boletimApi } from '../../api/boletim';
@@ -78,6 +85,11 @@ import type {
   FolderCultoRow,
   FolderCultoServiceType,
   FolderCultoTipo,
+  FolderClassicCoverDesign,
+  FolderFontKey,
+  FolderStyleableBlock,
+  FolderTextStyle,
+  FolderDesign,
 } from '../../types';
 
 interface DraftRow {
@@ -198,6 +210,10 @@ export interface FolderDraft {
   cover_font: string;
   cover_show_time: boolean;
   cover_time: string;
+  design: FolderDesign;
+  cover_logo: string | null;
+  cover_bg_image: string | null;
+  page_bg_image: string | null;
   mensagem_pastoral: string;
   article_title: string;
   programacao: FolderCultoProgramacaoItem[];
@@ -291,6 +307,10 @@ function emptyDraft(): FolderDraft {
     cover_font: 'sans',
     cover_show_time: true,
     cover_time: '',
+    design: normalizeDesign(undefined),
+    cover_logo: null,
+    cover_bg_image: null,
+    page_bg_image: null,
     mensagem_pastoral: '',
     article_title: '',
     programacao: [],
@@ -371,6 +391,10 @@ function folderToDraft(folder: FolderCulto): FolderDraft {
     cover_font: folder.cover_font || 'sans',
     cover_show_time: folder.cover_show_time ?? true,
     cover_time: folder.cover_time ? folder.cover_time.slice(0, 5) : '',
+    design: normalizeDesign(folder.design),
+    cover_logo: folder.cover_logo ?? null,
+    cover_bg_image: folder.cover_bg_image ?? null,
+    page_bg_image: folder.page_bg_image ?? null,
     mensagem_pastoral: folder.mensagem_pastoral,
     article_title: folder.article_title || '',
     programacao: Array.isArray(folder.programacao) ? folder.programacao : [],
@@ -506,6 +530,10 @@ export default function FolderCreateModal({
       cover_font: draft.cover_font,
       cover_show_time: draft.cover_show_time,
       cover_time: draft.cover_time,
+      design: draft.design,
+      cover_logo: draft.cover_logo,
+      cover_bg_image: draft.cover_bg_image,
+      page_bg_image: draft.page_bg_image,
       mensagem_pastoral: draft.mensagem_pastoral,
       article_title: draft.article_title,
       reference_start: period.start,
@@ -594,6 +622,10 @@ export default function FolderCreateModal({
       cover_font: draft.cover_font,
       cover_show_time: draft.cover_show_time,
       cover_time: normalizeTime(draft.cover_time),
+      design: draft.design,
+      cover_logo: draft.cover_logo,
+      cover_bg_image: draft.cover_bg_image,
+      page_bg_image: draft.page_bg_image,
       mensagem_pastoral: draft.mensagem_pastoral,
       article_title: draft.article_title,
       reference_start: start,
@@ -648,6 +680,13 @@ export default function FolderCreateModal({
       setDraft={setDraft}
       serviceTypeOptions={serviceTypeOptions}
     />,
+    <DesignStep
+      key="design"
+      t={t}
+      draft={draft}
+      setDraft={setDraft}
+      onError={(error) => fb.fromError(error)}
+    />,
     <ScheduleStep
       key="schedule"
       t={t}
@@ -692,7 +731,7 @@ export default function FolderCreateModal({
           <Stack gap="lg">
             <Stepper
               active={step}
-              onStepClick={(s) => s < step && setStep(s)}
+              onStepClick={setStep}
               size="sm"
               color="teal"
             >
@@ -702,14 +741,17 @@ export default function FolderCreateModal({
               <Stepper.Step label={t.folders.stepContent} allowStepSelect>
                 {content[1]}
               </Stepper.Step>
-              <Stepper.Step label={t.folders.stepSchedule} allowStepSelect>
+              <Stepper.Step label={t.folders.stepDesign} allowStepSelect>
                 {content[2]}
               </Stepper.Step>
-              <Stepper.Step label={t.folders.stepFinalize} allowStepSelect>
+              <Stepper.Step label={t.folders.stepSchedule} allowStepSelect>
                 {content[3]}
               </Stepper.Step>
-              <Stepper.Step label={t.folders.stepLayout} allowStepSelect>
+              <Stepper.Step label={t.folders.stepFinalize} allowStepSelect>
                 {content[4]}
+              </Stepper.Step>
+              <Stepper.Step label={t.folders.stepLayout} allowStepSelect>
+                {content[5]}
               </Stepper.Step>
             </Stepper>
 
@@ -721,7 +763,7 @@ export default function FolderCreateModal({
               >
                 {t.common.back}
               </Button>
-              {step < 4 ? (
+              {step < 5 ? (
                 <Button onClick={() => canGoNext(step) && setStep((s) => s + 1)}>
                   {t.common.next}
                 </Button>
@@ -965,6 +1007,203 @@ function ContentStep({
           value={draft.mensagem_pastoral}
           onChange={(html) => setDraft((d) => ({ ...d, mensagem_pastoral: html }))}
         />
+      </Box>
+    </Stack>
+  );
+}
+
+function DesignStep({
+  t,
+  draft,
+  setDraft,
+  onError,
+}: {
+  t: any;
+  draft: FolderDraft;
+  setDraft: React.Dispatch<React.SetStateAction<FolderDraft>>;
+  onError: (error: unknown) => void;
+}) {
+  const design = normalizeDesign(draft.design);
+  const updateCover = (
+    patch: Partial<FolderClassicCoverDesign>,
+  ) => {
+    setDraft((current) => {
+      const currentDesign = normalizeDesign(current.design);
+      return {
+        ...current,
+        design: {
+          ...current.design,
+          classicCover: { ...currentDesign.classicCover, ...patch },
+        },
+      };
+    });
+  };
+  const updatePageBackground = (
+    background: typeof design.page.background,
+  ) => {
+    setDraft((current) => {
+      const currentDesign = normalizeDesign(current.design);
+      return {
+        ...current,
+        design: {
+          ...current.design,
+          page: { ...currentDesign.page, background },
+        },
+      };
+    });
+  };
+  const updateBlockStyle = (
+    key: FolderStyleableBlock,
+    style: FolderTextStyle,
+  ) => {
+    setDraft((current) => {
+      const currentDesign = normalizeDesign(current.design);
+      return {
+        ...current,
+        design: {
+          ...current.design,
+          blockStyles: { ...currentDesign.blockStyles, [key]: style },
+        },
+      };
+    });
+  };
+  const updateCoverBackground = (
+    background: typeof design.classicCover.background,
+  ) => updateCover({ background });
+
+  const blockStyleOptions: { key: FolderStyleableBlock; label: string; min: number; max: number }[] = [
+    { key: 'mensagem_pastoral', label: t.folders.mensagemPastoral, min: 8, max: 24 },
+    { key: 'avisos', label: t.folders.anuncios, min: 8, max: 24 },
+    { key: 'aniversariantes', label: t.folders.aniversariantes, min: 8, max: 24 },
+    { key: 'programacao', label: t.folders.programacao, min: 8, max: 24 },
+    { key: 'agenda', label: t.folders.agenda, min: 8, max: 24 },
+  ];
+
+  return (
+    <Stack gap="lg">
+      {draft.cover_template === 1 && (
+        <Paper withBorder p="sm" radius="md">
+          <Text size="sm" fw={700} mb="sm">{t.folders.templateClassic}</Text>
+          <Stack gap="sm">
+            <Group grow>
+              <Switch
+                label={t.folders.showHeader}
+                checked={design.classicCover.showHeader}
+                onChange={(event) =>
+                  updateCover({ showHeader: event.currentTarget.checked })
+                }
+              />
+              <Switch
+                label={t.folders.showFooter}
+                checked={design.classicCover.showFooter}
+                onChange={(event) =>
+                  updateCover({ showFooter: event.currentTarget.checked })
+                }
+              />
+            </Group>
+            <Switch
+              label={t.folders.showLogo}
+              checked={design.classicCover.showLogo}
+              onChange={(event) =>
+                updateCover({ showLogo: event.currentTarget.checked })
+              }
+            />
+            {design.classicCover.showLogo && (
+              <Stack gap="xs">
+                <ImageUploadField
+                  label={t.folders.uploadLogo}
+                  value={draft.cover_logo}
+                  onChange={(cover_logo) => setDraft((current) => ({ ...current, cover_logo }))}
+                  onError={onError}
+                  t={t}
+                />
+                <Text size="xs" c="dimmed">
+                  {t.folders.logoPositionX}: {design.classicCover.logoX}%
+                </Text>
+                <Slider
+                  min={0}
+                  max={100}
+                  value={design.classicCover.logoX}
+                  onChange={(logoX) => updateCover({ logoX })}
+                />
+                <Text size="xs" c="dimmed">
+                  {t.folders.logoPositionY}: {design.classicCover.logoY}%
+                </Text>
+                <Slider
+                  min={0}
+                  max={100}
+                  value={design.classicCover.logoY}
+                  onChange={(logoY) => updateCover({ logoY })}
+                />
+                <Text size="xs" c="dimmed">
+                  {t.folders.logoWidth}: {design.classicCover.logoWidth}%
+                </Text>
+                <Slider
+                  min={10}
+                  max={100}
+                  value={design.classicCover.logoWidth}
+                  onChange={(logoWidth) => updateCover({ logoWidth })}
+                />
+              </Stack>
+            )}
+            <BackgroundControls
+              label={t.folders.showCoverBackground}
+              background={design.classicCover.background}
+              image={draft.cover_bg_image}
+              onBackgroundChange={updateCoverBackground}
+              onImageChange={(cover_bg_image) =>
+                setDraft((current) => ({ ...current, cover_bg_image }))
+              }
+              onError={onError}
+              t={t}
+            />
+            <TextStyleControls
+              label={t.folders.coverTitleStyle}
+              style={design.classicCover.title}
+              min={16}
+              max={48}
+              onChange={(title) => updateCover({ title })}
+              t={t}
+            />
+            <TextStyleControls
+              label={t.folders.coverSubtitleStyle}
+              style={design.classicCover.subtitle}
+              min={8}
+              max={24}
+              onChange={(subtitle) => updateCover({ subtitle })}
+              t={t}
+            />
+          </Stack>
+        </Paper>
+      )}
+
+      <BackgroundControls
+        label={t.folders.showPageBackground}
+        background={design.page.background}
+        image={draft.page_bg_image}
+        onBackgroundChange={updatePageBackground}
+        onImageChange={(page_bg_image) =>
+          setDraft((current) => ({ ...current, page_bg_image }))
+        }
+        onError={onError}
+        t={t}
+      />
+
+      <Box>
+        <Text size="sm" fw={700} mb="sm">{t.folders.blockTextStyles}</Text>
+        <Stack gap="sm">
+          {blockStyleOptions.map(({ key, label, min, max }) => (
+            <TextStyleControls
+              key={key}
+              label={label}
+              style={design.blockStyles[key] || DEFAULT_BLOCK_STYLES[key]}
+              min={min}
+              max={max}
+              onChange={(style) => updateBlockStyle(key, style)}
+              t={t}
+            />
+          ))}
+        </Stack>
       </Box>
     </Stack>
   );
@@ -1378,13 +1617,14 @@ function FinalizeStep({
                 onClick={() => updateAnuncios(draft.anuncios.filter((_, idx) => idx !== i))}
               />
             </Group>
-            <TextInput
-              label={t.folders.anuncioText}
-              mt="xs"
+            <Text size="xs" fw={500} mt="xs" mb={4}>{t.folders.anuncioText}</Text>
+            <RichText
               value={a.text}
-              onChange={(e) => {
+              showFontControls
+              minHeight={140}
+              onChange={(text) => {
                 const next = [...draft.anuncios];
-                next[i] = { ...next[i], text: e.currentTarget.value };
+                next[i] = { ...next[i], text };
                 updateAnuncios(next);
               }}
             />
@@ -1557,6 +1797,189 @@ function IconButtonRemove({ label, onClick }: { label: string; onClick: () => vo
     <ActionIcon color="red" variant="subtle" size="lg" mb={2} aria-label={label} onClick={onClick}>
       <IconTrash size={16} />
     </ActionIcon>
+  );
+}
+
+async function imageAsDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Selecione um arquivo de imagem.');
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Não foi possível ler a imagem.'));
+    };
+    reader.onerror = () => reject(reader.error || new Error('Não foi possível ler a imagem.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function ImageUploadField({
+  label,
+  value,
+  onChange,
+  onError,
+  t,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  onError: (error: unknown) => void;
+  t: any;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <Group align="flex-end" wrap="nowrap">
+      <FileInput
+        flex={1}
+        label={label}
+        placeholder={t.folders.backgroundImage}
+        accept="image/*"
+        value={file}
+        onChange={(selected) => {
+          setFile(selected);
+          if (!selected) return;
+          void imageAsDataUrl(selected)
+            .then(onChange)
+            .catch((error: unknown) => {
+              setFile(null);
+              onError(error);
+            });
+        }}
+      />
+      {value && (
+        <Button
+          variant="light"
+          color="red"
+          mb={1}
+          onClick={() => {
+            setFile(null);
+            onChange(null);
+          }}
+        >
+          {t.folders.removeImage}
+        </Button>
+      )}
+    </Group>
+  );
+}
+
+function TextStyleControls({
+  label,
+  style,
+  min,
+  max,
+  onChange,
+  t,
+}: {
+  label: string;
+  style: FolderTextStyle;
+  min: number;
+  max: number;
+  onChange: (style: FolderTextStyle) => void;
+  t: any;
+}) {
+  const fontValue = style.font || 'default';
+  return (
+    <Paper withBorder p="sm" radius="md">
+      <Text size="sm" fw={600} mb="xs">{label}</Text>
+      <Group grow align="flex-start">
+        <Select
+          label={t.folders.fontFamily}
+          value={fontValue}
+          allowDeselect={false}
+          data={FONT_OPTIONS.map(({ value, labelKey }) => ({
+            value: value || 'default',
+            label: t.folders[labelKey],
+          }))}
+          onChange={(value) =>
+            onChange({ ...style, font: (value === 'default' ? '' : value) as FolderFontKey })
+          }
+        />
+        <ColorInput
+          label={t.folders.textColor}
+          value={style.color || '#111827'}
+          onChange={(color) => onChange({ ...style, color })}
+        />
+      </Group>
+      <Text size="xs" c="dimmed" mt="sm" mb={4}>
+        {t.folders.textSize}: {style.size ?? min}px
+      </Text>
+      <Slider
+        min={min}
+        max={max}
+        step={0.5}
+        value={style.size ?? min}
+        onChange={(size) => onChange({ ...style, size })}
+        label={(size) => `${size}px`}
+      />
+    </Paper>
+  );
+}
+
+function BackgroundControls({
+  label,
+  background,
+  image,
+  onBackgroundChange,
+  onImageChange,
+  onError,
+  t,
+}: {
+  label: string;
+  background: ReturnType<typeof normalizeDesign>['page']['background'];
+  image: string | null;
+  onBackgroundChange: (background: NonNullable<ReturnType<typeof normalizeDesign>['page']['background']>) => void;
+  onImageChange: (image: string | null) => void;
+  onError: (error: unknown) => void;
+  t: any;
+}) {
+  return (
+    <Paper withBorder p="sm" radius="md">
+      <Switch
+        label={label}
+        checked={background.enabled}
+        onChange={(event) =>
+          onBackgroundChange({ ...background, enabled: event.currentTarget.checked })
+        }
+      />
+      {background.enabled && (
+        <Stack gap="sm" mt="sm">
+          <ColorInput
+            label={t.folders.backgroundColor}
+            value={background.color || '#ffffff'}
+            onChange={(color) => onBackgroundChange({ ...background, color })}
+          />
+          <ImageUploadField
+            label={t.folders.backgroundImage}
+            value={image}
+            onChange={onImageChange}
+            onError={onError}
+            t={t}
+          />
+          <Switch
+            label={t.folders.grayscale}
+            checked={background.grayscale}
+            onChange={(event) =>
+              onBackgroundChange({ ...background, grayscale: event.currentTarget.checked })
+            }
+          />
+          <Box>
+            <Text size="xs" c="dimmed" mb={4}>
+              {t.folders.transparency}: {background.transparency}%
+            </Text>
+            <Slider
+              min={0}
+              max={100}
+              value={background.transparency}
+              onChange={(transparency) => onBackgroundChange({ ...background, transparency })}
+              label={(value) => `${value}%`}
+            />
+          </Box>
+        </Stack>
+      )}
+    </Paper>
   );
 }
 
