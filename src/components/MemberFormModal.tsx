@@ -711,7 +711,7 @@ export default function MemberFormModal({
             : t.membersPage.addMember
       }
       centered
-      size="xl"
+      size="100%"
     >
       {isMobile ? (
         <Stack gap={4} mb="md">

@@ -3,6 +3,7 @@ import {
   ActionIcon,
   Avatar,
   Badge,
+  Box,
   Button,
   Card,
   Center,
@@ -15,6 +16,7 @@ import {
   ScrollArea,
   Stack,
   Text,
+  TextInput,
   ThemeIcon,
   Tooltip,
   useMantineColorScheme,
@@ -46,6 +48,7 @@ import {
   IconGripVertical,
   IconPencil,
   IconPhone,
+  IconSearch,
   IconTrash,
   IconUserCheck,
   IconUserPlus,
@@ -369,14 +372,24 @@ function FunnelColumn({
   title,
   count,
   emptyLabel,
+  headerContent,
   children,
+  onMouseEnter,
+  onMouseLeave,
+  onFocusCapture,
+  onBlurCapture,
 }: {
   id: string;
   colorScheme: string;
   title: string;
   count: number;
   emptyLabel: string;
+  headerContent?: React.ReactNode;
   children: React.ReactNode;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement>;
+  onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
+  onBlurCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
   const { setNodeRef } = useDroppable({ id });
   return (
@@ -394,8 +407,12 @@ function FunnelColumn({
             : 'var(--mantine-color-gray-1)',
         minHeight: 180,
       }}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onFocusCapture={onFocusCapture}
+      onBlurCapture={onBlurCapture}
     >
-      <Group justify="space-between" mb="sm">
+      <Group justify="space-between" mb={headerContent ? 6 : 'sm'}>
         <Text size="sm" fw={600} truncate>
           {title}
         </Text>
@@ -403,7 +420,8 @@ function FunnelColumn({
           {count}
         </Badge>
       </Group>
-      {count === 0 ? (
+      {headerContent ? <Box mb="sm">{headerContent}</Box> : null}
+      {React.Children.count(children) === 0 ? (
         <Text size="xs" c="dimmed">
           {emptyLabel}
         </Text>
@@ -414,6 +432,18 @@ function FunnelColumn({
       )}
     </Paper>
   );
+}
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function normalizePhone(value: string | null | undefined): string {
+  return (value ?? '').replace(/\D/g, '');
 }
 
 export default function MembersFunnelTab({
@@ -435,6 +465,8 @@ export default function MembersFunnelTab({
   const [error, setError] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragStart, setDragStart] = useState<DragStartInfo | null>(null);
+  const [activeSearch, setActiveSearch] = useState('');
+  const [activeExpanded, setActiveExpanded] = useState(false);
   const [waMember, setWaMember] = useState<Member | null>(null);
   const [waReminder, setWaReminder] = useState<{
     member_id: number;
@@ -471,16 +503,16 @@ export default function MembersFunnelTab({
   const load = () => {
     setLoading(true);
     setError(false);
-    // O quadro precisa de todas as etapas de uma vez, então o recorte por
-    // responsável vai ao servidor e o agrupamento por etapa continua local.
+    // O quadro precisa de todas as etapas de uma vez, entǜo o recorte por
+    // responsǭvel vai ao servidor e o agrupamento por etapa continua local.
     const params: MemberListParams =
       disciplerFilter === 'unassigned'
         ? { unassigned: '1' }
         : disciplerFilter
           ? { discipler: disciplerFilter }
           : {};
-    // Áreas de atuação são opcionais: papel MEMBRO enxerga só seus visitantes
-    // e não tem permissão nesse endpoint — o quadro não pode ficar inutilizado.
+    // �?reas de atua��ǜo sǜo opcionais: papel MEMBRO enxerga s�� seus visitantes
+    // e nǜo tem permissǜo nesse endpoint �?" o quadro nǜo pode ficar inutilizado.
     const areasRequest = isPlainMember
       ? Promise.resolve([] as MinistryArea[])
       : accountsApi.ministryAreas().catch(() => [] as MinistryArea[]);
@@ -503,6 +535,18 @@ export default function MembersFunnelTab({
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   };
+
+  const activeMembers = boards.ACTIVE ?? [];
+  const filteredActiveMembers = useMemo(() => {
+    const q = normalizeSearch(activeSearch);
+    const qDigits = normalizePhone(activeSearch);
+    if (!q) return activeMembers;
+    return activeMembers.filter((m) => {
+      const nameMatch = normalizeSearch(m.name).includes(q);
+      const phoneMatch = qDigits.length > 0 && normalizePhone(m.phone).includes(qDigits);
+      return nameMatch || phoneMatch;
+    });
+  }, [activeMembers, activeSearch]);
 
   useEffect(() => {
     load();
@@ -531,6 +575,8 @@ export default function MembersFunnelTab({
     }
     return null;
   };
+
+  const activeDragActive = draggingId ? findBoard(draggingId) === 'ACTIVE' : false;
 
   const onDragStart = (event: DragStartEvent) => {
     const id = String(event.active.id);
@@ -852,36 +898,82 @@ export default function MembersFunnelTab({
       >
         <ScrollArea scrollbars="x" pb="md" type="never">
           <Flex gap="md" align="flex-start">
-            {FUNNEL_COLUMNS.map((stage) => (
-              <SortableContext
-                key={stage}
-                items={boards[stage].map((m) => simpleDragId(m.id))}
-                strategy={verticalListSortingStrategy}
-              >
-                <FunnelColumn
-                  id={stage}
-                  colorScheme={colorScheme}
-                  title={t.funnel[stageToKey(stage)]}
-                  count={boards[stage].length}
-                  emptyLabel={isVisitorStage(stage) ? t.funnel.visitorEmpty : t.funnel.empty}
+            {FUNNEL_COLUMNS.map((stage) => {
+              const stageMembers = boards[stage];
+              const isActiveStage = stage === 'ACTIVE';
+              const visibleMembers = isActiveStage ? filteredActiveMembers : stageMembers;
+              const isStacked = isActiveStage && !activeSearch && visibleMembers.length > 1;
+              const isExpanded = isActiveStage && (activeExpanded || activeDragActive || !!activeSearch);
+              const emptyLabel = isActiveStage && activeSearch
+                ? t.funnel.searchNoResults
+                : isVisitorStage(stage)
+                  ? t.funnel.visitorEmpty
+                  : t.funnel.empty;
+              return (
+                <SortableContext
+                  key={stage}
+                  items={visibleMembers.map((m) => simpleDragId(m.id))}
+                  strategy={verticalListSortingStrategy}
                 >
-                  {boards[stage].map((member) => (
-                    <SortableFunnelCard
-                      key={member.id}
-                      member={member}
-                      stage={stage}
-                      color={STAGE_COLORS[stage]}
-                      isVisitor={isVisitorStage(stage)}
-                      onWhatsApp={(m) => setWaMember(m)}
-                      onRemindDiscipler={remindDiscipler}
-                      onEdit={isVisitorStage(stage) ? openEditVisitor : undefined}
-                      onDelete={isVisitorStage(stage) ? (m) => setToDelete(m) : undefined}
-                      onPromote={isVisitorStage(stage) ? openPromote : undefined}
-                    />
-                  ))}
-                </FunnelColumn>
-              </SortableContext>
-            ))}
+                  <FunnelColumn
+                    id={stage}
+                    colorScheme={colorScheme}
+                    title={t.funnel[stageToKey(stage)]}
+                    count={stageMembers.length}
+                    emptyLabel={emptyLabel}
+                    headerContent={isActiveStage ? (
+                      <TextInput
+                        size="xs"
+                        placeholder={t.funnel.searchActivePlaceholder}
+                        value={activeSearch}
+                        onChange={(e) => setActiveSearch(e.currentTarget.value)}
+                        leftSection={<IconSearch size={14} />}
+                        data-testid="funnel-active-search"
+                      />
+                    ) : undefined}
+                    onMouseEnter={isActiveStage ? () => setActiveExpanded(true) : undefined}
+                    onMouseLeave={isActiveStage ? () => setActiveExpanded(false) : undefined}
+                    onFocusCapture={isActiveStage ? () => setActiveExpanded(true) : undefined}
+                    onBlurCapture={isActiveStage ? (e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setActiveExpanded(false);
+                      }
+                    } : undefined}
+                  >
+                    {visibleMembers.length === 0 ? (
+                      <Text size="xs" c="dimmed">
+                        {emptyLabel}
+                      </Text>
+                    ) : visibleMembers.map((member, index) => {
+                      const stacked = isStacked && !isExpanded;
+                      return (
+                        <Box
+                          key={member.id}
+                          style={{
+                            marginTop: stacked && index > 0 ? -58 : 0,
+                            position: 'relative',
+                            zIndex: stacked ? visibleMembers.length - index : index + 1,
+                            transition: 'margin-top 160ms ease, transform 160ms ease',
+                          }}
+                        >
+                          <SortableFunnelCard
+                            member={member}
+                            stage={stage}
+                            color={STAGE_COLORS[stage]}
+                            isVisitor={isVisitorStage(stage)}
+                            onWhatsApp={(m) => setWaMember(m)}
+                            onRemindDiscipler={remindDiscipler}
+                            onEdit={isVisitorStage(stage) ? openEditVisitor : undefined}
+                            onDelete={isVisitorStage(stage) ? (m) => setToDelete(m) : undefined}
+                            onPromote={isVisitorStage(stage) ? openPromote : undefined}
+                          />
+                        </Box>
+                      );
+                    })}
+                  </FunnelColumn>
+                </SortableContext>
+              );
+            })}
           </Flex>
         </ScrollArea>
         <DragOverlay>
