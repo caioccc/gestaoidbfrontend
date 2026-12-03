@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Card,
+  Collapse,
   ColorInput,
   FileInput,
   Group,
@@ -21,6 +22,7 @@ import {
   Switch,
   Text,
   TextInput,
+  UnstyledButton,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import {
@@ -45,6 +47,7 @@ import {
   IconCalendarEvent,
   IconCalendarPlus,
   IconCash,
+  IconChevronDown,
   IconHeart,
   IconLink,
   IconList,
@@ -63,6 +66,7 @@ import FolderTrifold, {
   absoluteUrl,
   SOCIAL_LINK_TYPES,
   type TrifoldChurch,
+  type TrifoldFolderData,
 } from './FolderTrifold';
 import {
   DEFAULT_BLOCK_STYLES,
@@ -235,6 +239,224 @@ interface FolderCreateModalProps {
   church?: FolderPreviewChurch;
   publicAssets?: PublicMediaEntry[];
   onSaved: (folder: FolderCulto) => void;
+}
+
+type FolderPreviewSide = 'all' | 'a' | 'b';
+
+interface SectionCommand {
+  expanded: boolean;
+  version: number;
+}
+
+interface SectionControlContextValue {
+  command: SectionCommand | null;
+  setAll: (expanded: boolean) => void;
+}
+
+const SectionControlContext = React.createContext<SectionControlContextValue | null>(null);
+
+function StepSections({ t, children }: { t: any; children: React.ReactNode }) {
+  const [command, setCommand] = useState<SectionCommand | null>(null);
+  const setAll = (expanded: boolean) =>
+    setCommand((current) => ({
+      expanded,
+      version: (current?.version ?? 0) + 1,
+    }));
+
+  return (
+    <SectionControlContext.Provider value={{ command, setAll }}>
+      <Stack gap="sm">
+        <Group justify="flex-end" gap="xs">
+          <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
+            {t.folders.expandAllSections}
+          </Button>
+          <Button size="compact-xs" variant="subtle" onClick={() => setAll(false)}>
+            {t.folders.collapseAllSections}
+          </Button>
+        </Group>
+        {children}
+      </Stack>
+    </SectionControlContext.Provider>
+  );
+}
+
+function FolderSection({
+  title,
+  summary,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const context = useContext(SectionControlContext);
+  const [opened, setOpened] = useState(defaultOpen);
+  const contentId = useId();
+  const command = context?.command;
+
+  useEffect(() => {
+    if (command) setOpened(command.expanded);
+  }, [command]);
+
+  return (
+    <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+      <UnstyledButton
+        type="button"
+        aria-expanded={opened}
+        aria-controls={contentId}
+        onClick={() => setOpened((value) => !value)}
+        style={{ display: 'block', width: '100%', padding: '10px 12px' }}
+      >
+        <Group justify="space-between" gap="sm" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+            <Text size="sm" fw={600} ta="left">
+              {title}
+            </Text>
+            {!opened && summary && (
+              <Badge size="sm" variant="light" color="gray" style={{ maxWidth: 220 }}>
+                {summary}
+              </Badge>
+            )}
+          </Group>
+          <IconChevronDown
+            size={18}
+            style={{
+              flexShrink: 0,
+              transform: opened ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 150ms ease',
+            }}
+          />
+        </Group>
+      </UnstyledButton>
+      <Collapse expanded={opened} keepMounted>
+        <Box id={contentId} px="sm" pb="sm">
+          {children}
+        </Box>
+      </Collapse>
+    </Paper>
+  );
+}
+
+function FolderPreviewPane({
+  folder,
+  church,
+  t,
+  locale,
+  side,
+  setSide,
+  zoom,
+  setZoom,
+  onOverflowChange,
+}: {
+  folder: TrifoldFolderData;
+  church?: TrifoldChurch;
+  t: any;
+  locale: 'pt-br' | 'en' | 'es';
+  side: FolderPreviewSide;
+  setSide: (side: FolderPreviewSide) => void;
+  zoom: number;
+  setZoom: (zoom: number) => void;
+  onOverflowChange: (overflow: boolean) => void;
+}) {
+  return (
+    <Paper
+      withBorder
+      radius="md"
+      p="sm"
+      bg="var(--mantine-color-body)"
+      style={{
+        flex: '1 1 0%',
+        width: '100%',
+        height: '100%',
+        minHeight: 0,
+        minWidth: 0,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Group justify="space-between" align="center" mb="xs" wrap="wrap">
+        <Text size="xs" fw={600} c="dimmed">
+          {t.folders.preview}
+        </Text>
+        <SegmentedControl
+          size="xs"
+          value={side}
+          onChange={(value) => setSide(value as FolderPreviewSide)}
+          data={[
+            { value: 'all', label: t.folders.previewAll },
+            { value: 'a', label: t.folders.sheetA },
+            { value: 'b', label: t.folders.sheetB },
+          ]}
+        />
+      </Group>
+      <Group gap="sm" mb="xs">
+        <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+          {t.folders.previewZoom}: {zoom}%
+        </Text>
+        <Slider
+          min={25}
+          max={70}
+          step={5}
+          value={zoom}
+          onChange={setZoom}
+          label={(value) => `${value}%`}
+          style={{ flex: 1 }}
+        />
+      </Group>
+      <Box
+        style={{
+          flex: '1 1 auto',
+          minHeight: 0,
+          minWidth: 0,
+          overflow: 'auto',
+          overscrollBehavior: 'contain',
+          background: 'var(--mantine-color-body)',
+        }}
+      >
+        <FolderTrifold
+          folder={folder}
+          church={church}
+          t={t}
+          locale={locale}
+          previewScale={zoom / 100}
+          previewSide={side}
+          onOverflowChange={onOverflowChange}
+        />
+      </Box>
+    </Paper>
+  );
+}
+
+function PositionSlider({
+  label,
+  value,
+  onChange,
+  min = 0,
+  max = 100,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <Box>
+      <Text size="xs" c="dimmed" mb={4}>
+        {label}: {value}%
+      </Text>
+      <Slider
+        min={min}
+        max={max}
+        value={value}
+        onChange={onChange}
+        label={(nextValue) => `${nextValue}%`}
+      />
+    </Box>
+  );
 }
 
 const SERVICE_TYPES: FolderCultoServiceType[] = [
@@ -440,6 +662,10 @@ export default function FolderCreateModal({
   const [syncing, setSyncing] = useState(false);
   const [fetchingBirthdays, setFetchingBirthdays] = useState(false);
   const [layoutOverflow, setLayoutOverflow] = useState(false);
+  const [scheduleBaseTime, setScheduleBaseTime] = useState('18:00');
+  const [previewSide, setPreviewSide] = useState<FolderPreviewSide>('all');
+  const [previewZoom, setPreviewZoom] = useState(45);
+  const [mobilePane, setMobilePane] = useState<'editor' | 'preview'>('editor');
   const seeded = useRef(false);
   const [trifoldChurch, setTrifoldChurch] = useState<TrifoldChurch | undefined>(church);
 
@@ -468,6 +694,11 @@ export default function FolderCreateModal({
     if (!opened) return;
     setDraft(folder ? folderToDraft(folder) : emptyDraft());
     setStep(0);
+    setScheduleBaseTime(
+      folder?.programacao?.[0]?.time ||
+        folder?.rows?.[0]?.start_time?.slice(0, 5) ||
+        '18:00',
+    );
     if (!folder) {
       seeded.current = false;
       void seedQrUrls();
@@ -700,6 +931,8 @@ export default function FolderCreateModal({
       serviceTypeOptions={serviceTypeOptions}
       syncing={syncing}
       canSync={Boolean(period.start && period.end)}
+      baseTime={scheduleBaseTime}
+      setBaseTime={setScheduleBaseTime}
       onSync={handleSync}
     />,
     <FinalizeStep
@@ -721,6 +954,23 @@ export default function FolderCreateModal({
     />,
   ];
 
+  const goToStep = (nextStep: number) => {
+    setStep(nextStep);
+    setMobilePane('editor');
+  };
+
+  const previewProps = {
+    folder: previewData,
+    church: trifoldChurch,
+    t,
+    locale,
+    side: previewSide,
+    setSide: setPreviewSide,
+    zoom: previewZoom,
+    setZoom: setPreviewZoom,
+    onOverflowChange: setLayoutOverflow,
+  };
+
   return (
     <Modal
       opened={opened}
@@ -730,46 +980,107 @@ export default function FolderCreateModal({
       closeOnClickOutside={false}
       centered
       fullScreen={isCompact}
+      styles={{
+        content: {
+          height: isCompact ? '100dvh' : 'min(88vh, 900px)',
+          maxHeight: '100dvh',
+          minHeight: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+        },
+        header: { flexShrink: 0 },
+        body: {
+          flex: '1 1 auto',
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        },
+      }}
     >
-      <Grid gap="sm">
-        <Grid.Col span={{ base: 12, lg: 7 }}>
-          <Stack gap="lg">
+      <Box
+        style={{
+          display: 'grid',
+          gridTemplateColumns: isCompact ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+          gridTemplateRows: 'minmax(0, 1fr)',
+          gap: 'var(--mantine-spacing-sm)',
+          flex: '1 1 0%',
+          height: '100%',
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <Box
+          style={{
+            height: '100%',
+            minHeight: 0,
+            minWidth: 0,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <Stack gap="sm" style={{ flex: '1 1 auto', height: '100%', minHeight: 0, width: '100%' }}>
             <Stepper
               active={step}
-              onStepClick={setStep}
-              size="sm"
+              onStepClick={goToStep}
+              size="xs"
               color="teal"
+              wrap
+              style={{ flex: '0 0 auto', width: '100%' }}
             >
-              <Stepper.Step label={t.folders.stepPeriod} allowStepSelect>
-                {content[0]}
-              </Stepper.Step>
-              <Stepper.Step label={t.folders.stepContent} allowStepSelect>
-                {content[1]}
-              </Stepper.Step>
-              <Stepper.Step label={t.folders.stepDesign} allowStepSelect>
-                {content[2]}
-              </Stepper.Step>
-              <Stepper.Step label={t.folders.stepSchedule} allowStepSelect>
-                {content[3]}
-              </Stepper.Step>
-              <Stepper.Step label={t.folders.stepFinalize} allowStepSelect>
-                {content[4]}
-              </Stepper.Step>
-              <Stepper.Step label={t.folders.stepLayout} allowStepSelect>
-                {content[5]}
-              </Stepper.Step>
+              <Stepper.Step label={t.folders.stepPeriod} allowStepSelect />
+              <Stepper.Step label={t.folders.stepContent} allowStepSelect />
+              <Stepper.Step label={t.folders.stepDesign} allowStepSelect />
+              <Stepper.Step label={t.folders.stepSchedule} allowStepSelect />
+              <Stepper.Step label={t.folders.stepFinalize} allowStepSelect />
+              <Stepper.Step label={t.folders.stepLayout} allowStepSelect />
             </Stepper>
 
-            <Group justify="space-between" wrap="wrap">
+            {isCompact && (
+              <SegmentedControl
+                fullWidth
+                value={mobilePane}
+                onChange={(value) => setMobilePane(value as 'editor' | 'preview')}
+                data={[
+                  { value: 'editor', label: t.folders.previewEditor },
+                  { value: 'preview', label: t.folders.preview },
+                ]}
+              />
+            )}
+
+            <Box
+              style={{
+                flex: '1 1 0%',
+                width: '100%',
+                minHeight: 0,
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                WebkitOverflowScrolling: 'touch',
+                overscrollBehavior: 'contain',
+                display: isCompact && mobilePane === 'preview' ? 'none' : undefined,
+              }}
+            >
+              {content[step]}
+            </Box>
+
+            {isCompact && mobilePane === 'preview' && (
+              <Box style={{ flex: '1 1 auto', minHeight: 0, overflow: 'hidden' }}>
+                <FolderPreviewPane {...previewProps} />
+              </Box>
+            )}
+
+            <Group justify="space-between" wrap="wrap" style={{ flex: '0 0 auto' }}>
               <Button
                 variant="light"
                 disabled={step === 0}
-                onClick={() => setStep((s) => s - 1)}
+                onClick={() => goToStep(step - 1)}
               >
                 {t.common.back}
               </Button>
               {step < 5 ? (
-                <Button onClick={() => canGoNext(step) && setStep((s) => s + 1)}>
+                <Button onClick={() => canGoNext(step) && goToStep(step + 1)}>
                   {t.common.next}
                 </Button>
               ) : (
@@ -779,25 +1090,20 @@ export default function FolderCreateModal({
               )}
             </Group>
           </Stack>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, lg: 5 }} visibleFrom="lg">
-          <Paper withBorder radius="md" p="sm" bg="white">
-            <Text size="xs" fw={600} c="dimmed" mb={6}>
-              {t.folders.preview}
-            </Text>
-            <Box style={{ maxHeight: '64vh', overflowY: 'auto' }}>
-              <FolderTrifold
-                folder={previewData}
-                church={trifoldChurch}
-                t={t}
-                locale={locale}
-                previewScale={0.45}
-                onOverflowChange={setLayoutOverflow}
-              />
-            </Box>
-          </Paper>
-        </Grid.Col>
-      </Grid>
+        </Box>
+        <Box
+          style={{
+            display: isCompact ? 'none' : 'flex',
+            height: '100%',
+            minHeight: 0,
+            minWidth: 0,
+            overflow: 'hidden',
+            flexDirection: 'column',
+          }}
+        >
+          <FolderPreviewPane {...previewProps} />
+        </Box>
+      </Box>
     </Modal>
   );
 }
@@ -814,40 +1120,48 @@ function PeriodStep({
   period: { start: string; end: string };
 }) {
   return (
-    <Stack gap="md">
-      <Box>
-        <Text size="sm" fw={500} mb={4}>
-          {t.folders.tipoLabel}
-        </Text>
-        <SegmentedControl
-          fullWidth
-          value={draft.tipo}
-          onChange={(v) => setDraft((d) => ({ ...d, tipo: v as FolderCultoTipo }))}
-          data={[
-            { value: 'MENSAL', label: t.folders.mensal },
-            { value: 'SEMANAL', label: t.folders.semanal },
-          ]}
-        />
-      </Box>
-      <DateInput
-        label={t.folders.referenceDate}
-        description={t.folders.referenceHint}
-        valueFormat="DD/MM/YYYY"
-        value={draft.referenceDate}
-        onChange={(v) => setDraft((d) => ({ ...d, referenceDate: v }))}
-        required
-      />
-      {period.start && (
-        <Paper withBorder p="xs" radius="md" bg="gray.0">
-          <Text size="xs" c="dimmed" fw={600}>
-            {t.folders.reference}
-          </Text>
-          <Text size="sm" fw={500}>
-            {formatPeriod(period.start, period.end)}
-          </Text>
-        </Paper>
-      )}
-    </Stack>
+    <StepSections t={t}>
+      <FolderSection
+        title={t.folders.reference}
+        summary={period.start ? formatPeriod(period.start, period.end) : t.folders.referenceDate}
+        defaultOpen
+      >
+        <Stack gap="md">
+          <Box>
+            <Text size="sm" fw={500} mb={4}>
+              {t.folders.tipoLabel}
+            </Text>
+            <SegmentedControl
+              fullWidth
+              value={draft.tipo}
+              onChange={(v) => setDraft((d) => ({ ...d, tipo: v as FolderCultoTipo }))}
+              data={[
+                { value: 'MENSAL', label: t.folders.mensal },
+                { value: 'SEMANAL', label: t.folders.semanal },
+              ]}
+            />
+          </Box>
+          <DateInput
+            label={t.folders.referenceDate}
+            description={t.folders.referenceHint}
+            valueFormat="DD/MM/YYYY"
+            value={draft.referenceDate}
+            onChange={(v) => setDraft((d) => ({ ...d, referenceDate: v }))}
+            required
+          />
+          {period.start && (
+            <Paper withBorder p="xs" radius="md" bg="var(--mantine-color-body)">
+              <Text size="xs" c="dimmed" fw={600}>
+                {t.folders.reference}
+              </Text>
+              <Text size="sm" fw={500}>
+                {formatPeriod(period.start, period.end)}
+              </Text>
+            </Paper>
+          )}
+        </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 
@@ -862,145 +1176,149 @@ function ContentStep({
   setDraft: React.Dispatch<React.SetStateAction<FolderDraft>>;
   serviceTypeOptions: { value: string; label: string }[];
 }) {
+  const activeTemplate =
+    templateOptions(t).find((option) => option.value === draft.cover_template)?.label ?? '';
+
   return (
-    <Stack gap="md">
-      <Select
-        label={t.folders.serviceType}
-        description={t.folders.serviceTypeCoverHint}
-        data={[{ value: '', label: t.folders.serviceTypeNone }, ...serviceTypeOptions]}
-        value={draft.service_type}
-        onChange={(v) =>
-          setDraft((d) => ({ ...d, service_type: (v as FolderCultoServiceType) || '' }))
-        }
-        allowDeselect={false}
-      />
-      <TextInput
-        label={t.folders.titleLabel}
-        placeholder={t.folders.titlePlaceholder}
-        value={draft.title}
-        onChange={(e) => {
-          const value = e.currentTarget.value;
-          setDraft((d) => ({ ...d, title: value }));
-        }}
-      />
-      <TextInput
-        label={t.folders.subtitleLabel}
-        placeholder={t.folders.subtitlePlaceholder}
-        value={draft.subtitle}
-        onChange={(e) => {
-          const value = e.currentTarget.value;
-          setDraft((d) => ({ ...d, subtitle: value }));
-        }}
-      />
-      <TextInput
-        label={t.folders.versiculoLabel}
-        placeholder={t.folders.versiculoPlaceholder}
-        value={draft.versiculo}
-        onChange={(e) => {
-          const value = e.currentTarget.value;
-          setDraft((d) => ({ ...d, versiculo: value }));
-        }}
-      />
-      {draft.tipo === 'MENSAL' && (
-        <Box>
-          <Switch
-            label={t.folders.coverShowTime}
-            checked={draft.cover_show_time}
-            onChange={(e) => setDraft((d) => ({ ...d, cover_show_time: e.currentTarget.checked }))}
+    <StepSections t={t}>
+      <FolderSection
+        title={t.folders.coverDetails}
+        summary={draft.title || t.folders.defaultTitle}
+        defaultOpen
+      >
+        <Stack gap="md">
+          <Select
+            label={t.folders.serviceType}
+            description={t.folders.serviceTypeCoverHint}
+            data={[{ value: '', label: t.folders.serviceTypeNone }, ...serviceTypeOptions]}
+            value={draft.service_type}
+            onChange={(v) =>
+              setDraft((d) => ({ ...d, service_type: (v as FolderCultoServiceType) || '' }))
+            }
+            allowDeselect={false}
           />
-          {draft.cover_show_time && (
-            <TextInput
-              mt="xs"
-              label={t.folders.coverTime}
-              description={t.folders.coverTimeHint}
-              placeholder="19:00"
-              inputMode="numeric"
-              maxLength={5}
-              value={draft.cover_time}
-              onChange={(e) => setDraft((d) => ({ ...d, cover_time: sanitizeTime(e.currentTarget.value) }))}
-            />
+          <TextInput
+            label={t.folders.titleLabel}
+            placeholder={t.folders.titlePlaceholder}
+            value={draft.title}
+            onChange={(e) => setDraft((d) => ({ ...d, title: e.currentTarget.value }))}
+          />
+          <TextInput
+            label={t.folders.subtitleLabel}
+            placeholder={t.folders.subtitlePlaceholder}
+            value={draft.subtitle}
+            onChange={(e) => setDraft((d) => ({ ...d, subtitle: e.currentTarget.value }))}
+          />
+          <TextInput
+            label={t.folders.versiculoLabel}
+            placeholder={t.folders.versiculoPlaceholder}
+            value={draft.versiculo}
+            onChange={(e) => setDraft((d) => ({ ...d, versiculo: e.currentTarget.value }))}
+          />
+          {draft.tipo === 'MENSAL' && (
+            <Box>
+              <Switch
+                label={t.folders.coverShowTime}
+                checked={draft.cover_show_time}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, cover_show_time: e.currentTarget.checked }))
+                }
+              />
+              {draft.cover_show_time && (
+                <TextInput
+                  mt="xs"
+                  label={t.folders.coverTime}
+                  description={t.folders.coverTimeHint}
+                  placeholder="19:00"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={draft.cover_time}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, cover_time: sanitizeTime(e.currentTarget.value) }))
+                  }
+                />
+              )}
+            </Box>
+          )}
+        </Stack>
+      </FolderSection>
+
+      <FolderSection title={t.folders.coverTemplate} summary={activeTemplate}>
+        <Box>
+          <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
+            {templateOptions(t).map((opt) => {
+              const active = draft.cover_template === opt.value;
+              return (
+                <Card
+                  key={opt.value}
+                  withBorder
+                  radius="md"
+                  padding="xs"
+                  onClick={() => setDraft((d) => ({ ...d, cover_template: opt.value }))}
+                  style={{
+                    cursor: 'pointer',
+                    position: 'relative',
+                    borderColor: active ? 'var(--mantine-color-teal-5)' : undefined,
+                    borderWidth: active ? 2 : 1,
+                    background: active ? 'var(--mantine-color-teal-light)' : undefined,
+                  }}
+                >
+                  <TemplateThumb
+                    template={opt.value}
+                    themeColor={draft.theme_color}
+                    backgroundColor={draft.background_color}
+                  />
+                  <Text size="xs" fw={active ? 700 : 500} mt={6} ta="center" lineClamp={1}>
+                    {opt.label}
+                  </Text>
+                  {active && (
+                    <Badge
+                      size="xs"
+                      color="teal"
+                      variant="filled"
+                      style={{ position: 'absolute', top: 6, right: 6 }}
+                    >
+                      {t.folders.selected}
+                    </Badge>
+                  )}
+                </Card>
+              );
+            })}
+          </SimpleGrid>
+          {draft.cover_template === 5 && (
+            <Stack gap="sm" mt="sm">
+              <Group grow align="flex-start">
+                <ColorInput
+                  label={t.folders.themeColor}
+                  value={draft.theme_color}
+                  onChange={(v) => setDraft((d) => ({ ...d, theme_color: v }))}
+                  swatches={['#1d4ed8', '#0f766e', '#15803d', '#b45309', '#7c3aed', '#9d174d', '#111827']}
+                />
+                <ColorInput
+                  label={t.folders.backgroundColor}
+                  value={draft.background_color}
+                  onChange={(v) => setDraft((d) => ({ ...d, background_color: v }))}
+                  swatches={['#ffffff', '#F8F9FA', '#f1f3f5', '#fff4e6', '#e7f5ff', '#ebfbee', '#f8f0fc']}
+                />
+              </Group>
+              <Select
+                label={t.folders.fontFamily}
+                value={draft.cover_font}
+                onChange={(v) => setDraft((d) => ({ ...d, cover_font: v || 'sans' }))}
+                data={[
+                  { value: 'sans', label: t.folders.fontSans },
+                  { value: 'serif', label: t.folders.fontSerif },
+                  { value: 'mono', label: t.folders.fontMono },
+                  { value: 'condensed', label: t.folders.fontCondensed },
+                ]}
+                allowDeselect={false}
+              />
+            </Stack>
           )}
         </Box>
-      )}
-      <Box>
-        <Text size="sm" fw={500} mb={6}>
-          {t.folders.coverTemplate}
-        </Text>
-        <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
-          {templateOptions(t).map((opt) => {
-            const active = draft.cover_template === opt.value;
-            return (
-              <Card
-                key={opt.value}
-                withBorder
-                radius="md"
-                padding="xs"
-                onClick={() => setDraft((d) => ({ ...d, cover_template: opt.value }))}
-                style={{
-                  cursor: 'pointer',
-                  position: 'relative',
-                  borderColor: active ? 'var(--mantine-color-teal-5)' : undefined,
-                  borderWidth: active ? 2 : 1,
-                  background: active ? 'var(--mantine-color-teal-light)' : undefined,
-                }}
-              >
-                <TemplateThumb
-                  template={opt.value}
-                  themeColor={draft.theme_color}
-                  backgroundColor={draft.background_color}
-                />
-                <Text size="xs" fw={active ? 700 : 500} mt={6} ta="center" lineClamp={1}>
-                  {opt.label}
-                </Text>
-                {active && (
-                  <Badge
-                    size="xs"
-                    color="teal"
-                    variant="filled"
-                    style={{ position: 'absolute', top: 6, right: 6 }}
-                  >
-                    {t.folders.selected}
-                  </Badge>
-                )}
-              </Card>
-            );
-          })}
-        </SimpleGrid>
-        {draft.cover_template === 5 && (
-          <Stack gap="sm" mt="sm">
-            <Group grow align="flex-start">
-              <ColorInput
-                label={t.folders.themeColor}
-                value={draft.theme_color}
-                onChange={(v) => setDraft((d) => ({ ...d, theme_color: v }))}
-                swatches={['#1d4ed8', '#0f766e', '#15803d', '#b45309', '#7c3aed', '#9d174d', '#111827']}
-              />
-              <ColorInput
-                label={t.folders.backgroundColor}
-                value={draft.background_color}
-                onChange={(v) => setDraft((d) => ({ ...d, background_color: v }))}
-                swatches={['#ffffff', '#F8F9FA', '#f1f3f5', '#fff4e6', '#e7f5ff', '#ebfbee', '#f8f0fc']}
-              />
-            </Group>
-            <Select
-              label={t.folders.fontFamily}
-              value={draft.cover_font}
-              onChange={(v) => setDraft((d) => ({ ...d, cover_font: v || 'sans' }))}
-              data={[
-                { value: 'sans', label: t.folders.fontSans },
-                { value: 'serif', label: t.folders.fontSerif },
-                { value: 'mono', label: t.folders.fontMono },
-                { value: 'condensed', label: t.folders.fontCondensed },
-              ]}
-              allowDeselect={false}
-            />
-          </Stack>
-        )}
-      </Box>
-      <Box>
-        <Text size="sm" fw={500} mb={4}>
-          {t.folders.articleSection}
-        </Text>
+      </FolderSection>
+
+      <FolderSection title={t.folders.articleSection} summary={draft.article_title}>
         <TextInput
           label={t.folders.articleLabel}
           placeholder={t.folders.articlePlaceholder}
@@ -1012,8 +1330,8 @@ function ContentStep({
           value={draft.mensagem_pastoral}
           onChange={(html) => setDraft((d) => ({ ...d, mensagem_pastoral: html }))}
         />
-      </Box>
-    </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 
@@ -1086,208 +1404,186 @@ function DesignStep({
     { key: 'agenda', label: t.folders.agenda, min: 8, max: 24 },
   ];
 
+  const coverSummary = [
+    design.classicCover.showHeader && t.folders.showHeader,
+    design.classicCover.showFooter && t.folders.showFooter,
+    design.classicCover.showLogo && t.folders.showLogo,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const titleSummary = `${design.classicCover.title.size}px · X ${design.classicCover.titleX}% · Y ${design.classicCover.titleY}%`;
+  const subtitleSummary = `${design.classicCover.subtitle.size}px · X ${design.classicCover.subtitleX}% · Y ${design.classicCover.subtitleY}%`;
+
   return (
-    <Stack gap="lg">
+    <StepSections t={t}>
       {draft.cover_template === 1 && (
-        <Paper withBorder p="sm" radius="md">
-          <Text size="sm" fw={700} mb="sm">{t.folders.templateClassic}</Text>
-          <Stack gap="sm">
-            <Group grow>
+        <>
+          <FolderSection title={t.folders.coverHeaderLogo} summary={coverSummary} defaultOpen>
+            <Stack gap="sm">
+              <Group grow>
+                <Switch
+                  label={t.folders.showHeader}
+                  checked={design.classicCover.showHeader}
+                  onChange={(event) => updateCover({ showHeader: event.currentTarget.checked })}
+                />
+                <Switch
+                  label={t.folders.showFooter}
+                  checked={design.classicCover.showFooter}
+                  onChange={(event) => updateCover({ showFooter: event.currentTarget.checked })}
+                />
+              </Group>
               <Switch
-                label={t.folders.showHeader}
-                checked={design.classicCover.showHeader}
-                onChange={(event) =>
-                  updateCover({ showHeader: event.currentTarget.checked })
-                }
+                label={t.folders.showLogo}
+                checked={design.classicCover.showLogo}
+                onChange={(event) => updateCover({ showLogo: event.currentTarget.checked })}
               />
-              <Switch
-                label={t.folders.showFooter}
-                checked={design.classicCover.showFooter}
-                onChange={(event) =>
-                  updateCover({ showFooter: event.currentTarget.checked })
+              {design.classicCover.showLogo && (
+                <Stack gap="xs">
+                  <ImageUploadField
+                    label={t.folders.uploadLogo}
+                    value={draft.cover_logo}
+                    onChange={(cover_logo) =>
+                      setDraft((current) => ({ ...current, cover_logo }))
+                    }
+                    onError={onError}
+                    publicAssets={publicAssets}
+                    t={t}
+                  />
+                  <PositionSlider
+                    label={t.folders.logoPositionX}
+                    value={design.classicCover.logoX}
+                    onChange={(logoX) => updateCover({ logoX })}
+                  />
+                  <PositionSlider
+                    label={t.folders.logoPositionY}
+                    value={design.classicCover.logoY}
+                    onChange={(logoY) => updateCover({ logoY })}
+                  />
+                  <PositionSlider
+                    label={t.folders.logoWidth}
+                    value={design.classicCover.logoWidth}
+                    min={10}
+                    onChange={(logoWidth) => updateCover({ logoWidth })}
+                  />
+                </Stack>
+              )}
+              <BackgroundControls
+                label={t.folders.showCoverBackground}
+                background={design.classicCover.background}
+                image={draft.cover_bg_image}
+                onBackgroundChange={updateCoverBackground}
+                onImageChange={(cover_bg_image) =>
+                  setDraft((current) => ({ ...current, cover_bg_image }))
                 }
+                onError={onError}
+                publicAssets={publicAssets}
+                t={t}
               />
-            </Group>
-            <Switch
-              label={t.folders.showLogo}
-              checked={design.classicCover.showLogo}
-              onChange={(event) =>
-                updateCover({ showLogo: event.currentTarget.checked })
-              }
-            />
-            {design.classicCover.showLogo && (
-              <Stack gap="xs">
-                <ImageUploadField
-                  label={t.folders.uploadLogo}
-                  value={draft.cover_logo}
-                  onChange={(cover_logo) => setDraft((current) => ({ ...current, cover_logo }))}
-                  onError={onError}
-                  publicAssets={publicAssets}
-                  t={t}
-                />
-                <Text size="xs" c="dimmed">
-                  {t.folders.logoPositionX}: {design.classicCover.logoX}%
-                </Text>
-                <Slider
-                  min={0}
-                  max={100}
-                  value={design.classicCover.logoX}
-                  onChange={(logoX) => updateCover({ logoX })}
-                />
-                <Text size="xs" c="dimmed">
-                  {t.folders.logoPositionY}: {design.classicCover.logoY}%
-                </Text>
-                <Slider
-                  min={0}
-                  max={100}
-                  value={design.classicCover.logoY}
-                  onChange={(logoY) => updateCover({ logoY })}
-                />
-                <Text size="xs" c="dimmed">
-                  {t.folders.logoWidth}: {design.classicCover.logoWidth}%
-                </Text>
-                <Slider
-                  min={10}
-                  max={100}
-                  value={design.classicCover.logoWidth}
-                  onChange={(logoWidth) => updateCover({ logoWidth })}
-                />
-              </Stack>
-            )}
-            <BackgroundControls
-              label={t.folders.showCoverBackground}
-              background={design.classicCover.background}
-              image={draft.cover_bg_image}
-              onBackgroundChange={updateCoverBackground}
-              onImageChange={(cover_bg_image) =>
-                setDraft((current) => ({ ...current, cover_bg_image }))
-              }
-              onError={onError}
-              publicAssets={publicAssets}
-              t={t}
-            />
-            <TextStyleControls
-              label={t.folders.coverTitleStyle}
-              style={design.classicCover.title}
-              min={16}
-              max={48}
-              onChange={(title) => updateCover({ title })}
-              t={t}
-            />
-            <TextStyleControls
-              label={t.folders.coverSubtitleStyle}
-              style={design.classicCover.subtitle}
-              min={8}
-              max={24}
-              onChange={(subtitle) => updateCover({ subtitle })}
-              t={t}
-            />
-            {/* <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.titlePositionX}: {design.classicCover.titleX}%
-              </Text>
-              <Slider
-                min={0}
-                max={100}
+            </Stack>
+          </FolderSection>
+
+          <FolderSection title={t.folders.coverTitleStyle} summary={titleSummary}>
+            <Stack gap="sm">
+              <TextStyleControls
+                label={t.folders.coverTitleStyle}
+                style={design.classicCover.title}
+                min={16}
+                max={48}
+                onChange={(title) => updateCover({ title })}
+                t={t}
+              />
+              <PositionSlider
+                label={t.folders.titlePositionX}
                 value={design.classicCover.titleX}
                 onChange={(titleX) => updateCover({ titleX })}
-                label={(value) => `${value}%`}
               />
-            </Box> */}
-            <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.titlePositionY}: {design.classicCover.titleY}%
-              </Text>
-              <Slider
-                min={0}
-                max={100}
+              <PositionSlider
+                label={t.folders.titlePositionY}
                 value={design.classicCover.titleY}
                 onChange={(titleY) => updateCover({ titleY })}
-                label={(value) => `${value}%`}
               />
-            </Box>
-            <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.titleWidth}: {design.classicCover.titleWidth}%
-              </Text>
-              <Slider
-                min={10}
-                max={100}
+              <PositionSlider
+                label={t.folders.titleWidth}
                 value={design.classicCover.titleWidth}
+                min={10}
                 onChange={(titleWidth) => updateCover({ titleWidth })}
-                label={(value) => `${value}%`}
               />
-            </Box>
-            {/* <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.subtitlePositionX}: {design.classicCover.subtitleX}%
-              </Text>
-              <Slider
-                min={0}
-                max={100}
+            </Stack>
+          </FolderSection>
+
+          <FolderSection title={t.folders.coverSubtitleStyle} summary={subtitleSummary}>
+            <Stack gap="sm">
+              <TextStyleControls
+                label={t.folders.coverSubtitleStyle}
+                style={design.classicCover.subtitle}
+                min={8}
+                max={24}
+                onChange={(subtitle) => updateCover({ subtitle })}
+                t={t}
+              />
+              <PositionSlider
+                label={t.folders.subtitlePositionX}
                 value={design.classicCover.subtitleX}
                 onChange={(subtitleX) => updateCover({ subtitleX })}
-                label={(value) => `${value}%`}
               />
-            </Box> */}
-            <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.subtitlePositionY}: {design.classicCover.subtitleY}%
-              </Text>
-              <Slider
-                min={0}
-                max={100}
+              <PositionSlider
+                label={t.folders.subtitlePositionY}
                 value={design.classicCover.subtitleY}
                 onChange={(subtitleY) => updateCover({ subtitleY })}
-                label={(value) => `${value}%`}
               />
-            </Box>
-            <Box>
-              <Text size="xs" c="dimmed" mb={4}>
-                {t.folders.subtitleWidth}: {design.classicCover.subtitleWidth}%
-              </Text>
-              <Slider
-                min={10}
-                max={100}
+              <PositionSlider
+                label={t.folders.subtitleWidth}
                 value={design.classicCover.subtitleWidth}
+                min={10}
                 onChange={(subtitleWidth) => updateCover({ subtitleWidth })}
-                label={(value) => `${value}%`}
               />
-            </Box>
-          </Stack>
-        </Paper>
+            </Stack>
+          </FolderSection>
+        </>
       )}
 
-      <BackgroundControls
-        label={t.folders.showPageBackground}
-        background={design.page.background}
-        image={draft.page_bg_image}
-        onBackgroundChange={updatePageBackground}
-        onImageChange={(page_bg_image) =>
-          setDraft((current) => ({ ...current, page_bg_image }))
-        }
-        onError={onError}
-        publicAssets={publicAssets}
-        t={t}
-      />
+      <FolderSection
+        title={t.folders.pageBackground}
+        summary={design.page.background.enabled ? design.page.background.color : ''}
+      >
+        <BackgroundControls
+          label={t.folders.showPageBackground}
+          background={design.page.background}
+          image={draft.page_bg_image}
+          onBackgroundChange={updatePageBackground}
+          onImageChange={(page_bg_image) =>
+            setDraft((current) => ({ ...current, page_bg_image }))
+          }
+          onError={onError}
+          publicAssets={publicAssets}
+          t={t}
+        />
+      </FolderSection>
 
-      <Box>
-        <Text size="sm" fw={700} mb="sm">{t.folders.blockTextStyles}</Text>
+      <FolderSection title={t.folders.blockTextStyles} summary={`${blockStyleOptions.length}`}>
         <Stack gap="sm">
-          {blockStyleOptions.map(({ key, label, min, max }) => (
-            <TextStyleControls
-              key={key}
-              label={label}
-              style={design.blockStyles[key] || DEFAULT_BLOCK_STYLES[key]}
-              min={min}
-              max={max}
-              onChange={(style) => updateBlockStyle(key, style)}
-              t={t}
-            />
-          ))}
+          {blockStyleOptions.map(({ key, label, min, max }) => {
+            const style = design.blockStyles[key] || DEFAULT_BLOCK_STYLES[key];
+            return (
+              <FolderSection
+                key={key}
+                title={label}
+                summary={`${style.size}px · ${style.color || t.folders.textColor}`}
+              >
+                <TextStyleControls
+                  label={label}
+                  style={style}
+                  min={min}
+                  max={max}
+                  onChange={(nextStyle) => updateBlockStyle(key, nextStyle)}
+                  t={t}
+                />
+              </FolderSection>
+            );
+          })}
         </Stack>
-      </Box>
-    </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 
@@ -1298,6 +1594,8 @@ function ScheduleStep({
   serviceTypeOptions,
   syncing,
   canSync,
+  baseTime,
+  setBaseTime,
   onSync,
 }: {
   t: any;
@@ -1306,15 +1604,13 @@ function ScheduleStep({
   serviceTypeOptions: { value: string; label: string }[];
   syncing: boolean;
   canSync: boolean;
+  baseTime: string;
+  setBaseTime: (time: string) => void;
   onSync: () => void;
 }) {
   const updateProgramacao = (items: FolderCultoProgramacaoItem[]) =>
     setDraft((d) => ({ ...d, programacao: items }));
   const updateRows = (rows: DraftRow[]) => setDraft((d) => ({ ...d, rows }));
-
-  const [baseTime, setBaseTime] = useState(
-    () => draft.programacao[0]?.time || draft.rows[0]?.start_time || '18:00'
-  );
 
   const autoFillProgramacao = () => {
     const start = normalizeTime(baseTime) || '18:00';
@@ -1332,10 +1628,13 @@ function ScheduleStep({
   };
 
   return (
-    <Stack gap="lg">
-      <Box>
+    <StepSections t={t}>
+      <FolderSection
+        title={t.folders.programacao}
+        summary={String(draft.programacao.length)}
+        defaultOpen
+      >
         <Group justify="space-between" mb={6} wrap="nowrap">
-          <Text size="sm" fw={600}>{t.folders.programacao}</Text>
           <Button
             size="xs"
             variant="subtle"
@@ -1366,42 +1665,50 @@ function ScheduleStep({
         {draft.programacao.length === 0 && (
           <Text size="xs" c="dimmed">{t.folders.addProgramacao}</Text>
         )}
-        {draft.programacao.map((item, i) => (
-          <Group key={i} align="flex-end" gap="xs" mb="xs" wrap="nowrap">
-            <TextInput
-              label={t.folders.time}
-              w={100}
-              placeholder="19:00"
-              inputMode="numeric"
-              maxLength={5}
-              value={item.time ?? ''}
-              onChange={(e) => {
-                const next = [...draft.programacao];
-                next[i] = { ...next[i], time: sanitizeTime(e.currentTarget.value) };
-                updateProgramacao(next);
-              }}
-            />
-            <TextInput
-              label={t.folders.label}
-              flex={1}
-              value={item.label}
-              onChange={(e) => {
-                const next = [...draft.programacao];
-                next[i] = { ...next[i], label: e.currentTarget.value };
-                updateProgramacao(next);
-              }}
-            />
-            <IconButtonRemove
-              label={t.folders.remove}
-              onClick={() => updateProgramacao(draft.programacao.filter((_, idx) => idx !== i))}
-            />
-          </Group>
-        ))}
-      </Box>
+        <Stack gap="xs">
+          {draft.programacao.map((item, i) => (
+            <FolderSection
+              key={i}
+              title={item.label || `${t.folders.programacao} ${i + 1}`}
+              summary={item.time || undefined}
+              defaultOpen={i === 0}
+            >
+              <Group align="flex-end" gap="xs" wrap="nowrap">
+                <TextInput
+                  label={t.folders.time}
+                  w={100}
+                  placeholder="19:00"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={item.time ?? ''}
+                  onChange={(e) => {
+                    const next = [...draft.programacao];
+                    next[i] = { ...next[i], time: sanitizeTime(e.currentTarget.value) };
+                    updateProgramacao(next);
+                  }}
+                />
+                <TextInput
+                  label={t.folders.label}
+                  flex={1}
+                  value={item.label}
+                  onChange={(e) => {
+                    const next = [...draft.programacao];
+                    next[i] = { ...next[i], label: e.currentTarget.value };
+                    updateProgramacao(next);
+                  }}
+                />
+                <IconButtonRemove
+                  label={t.folders.remove}
+                  onClick={() => updateProgramacao(draft.programacao.filter((_, idx) => idx !== i))}
+                />
+              </Group>
+            </FolderSection>
+          ))}
+        </Stack>
+      </FolderSection>
 
-      <Box>
+      <FolderSection title={t.folders.agenda} summary={String(draft.rows.length)}>
         <Group justify="space-between" mb={6} wrap="wrap">
-          <Text size="sm" fw={600}>{t.folders.agenda}</Text>
           <Group gap={6}>
             <Button
               size="xs"
@@ -1439,8 +1746,14 @@ function ScheduleStep({
         {draft.rows.length === 0 && (
           <Text size="xs" c="dimmed">{canSync ? t.folders.syncFromCalendar : t.folders.addRow}</Text>
         )}
+        <Stack gap="xs">
         {draft.rows.map((row, i) => (
-          <Paper key={row.id ?? i} withBorder p="xs" radius="md" mb="xs">
+          <FolderSection
+            key={row.id ?? i}
+            title={row.title || `${t.folders.agenda} ${i + 1}`}
+            summary={`${row.date || '—'} · ${row.start_time || '—'}`}
+            defaultOpen={i === 0}
+          >
             <Grid gap="xs">
               <Grid.Col span={{ base: 6, sm: 4, md: 3 }}>
                 <DateInput
@@ -1525,10 +1838,11 @@ function ScheduleStep({
                 />
               </Grid.Col>
             </Grid>
-          </Paper>
+          </FolderSection>
         ))}
-      </Box>
-    </Stack>
+        </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 
@@ -1592,37 +1906,51 @@ function LayoutStep({
   const toggleBlock = (key: FolderBlockKey, value: boolean) =>
     setDraft((d) => ({ ...d, blocks: { ...d.blocks, [key]: value } }));
 
+  const enabledCount = draft.block_order.filter((key) => draft.blocks[key]).length;
+
   return (
-    <Stack gap="md">
-      <Text size="sm" fw={600}>{t.folders.stepLayout}</Text>
-      <Text size="xs" c="dimmed">{t.folders.layoutHint}</Text>
-      {overflow && (
-        <Alert color="red" variant="light" icon={<IconBell size={16} />} title={t.folders.layoutOverflowTitle}>
-          {t.folders.layoutOverflow}
-        </Alert>
-      )}
-      <Paper withBorder p="xs" radius="md" bg="gray.0">
-        <Text size="xs" fw={600}>{t.folders.anchoredInfo}</Text>
-      </Paper>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
+    <StepSections t={t}>
+      <FolderSection
+        title={t.folders.blocksSection}
+        summary={`${enabledCount}/${draft.block_order.length}`}
+        defaultOpen
       >
-        <SortableContext items={draft.block_order} strategy={verticalListSortingStrategy}>
-          {draft.block_order.map((key) => (
-            <SortableBlockRow
-              key={key}
-              id={key}
-              label={blockLabels[key]}
-              icon={blockIcons[key]}
-              checked={draft.blocks[key]}
-              onToggle={(v) => toggleBlock(key, v)}
-            />
-          ))}
-        </SortableContext>
-      </DndContext>
-    </Stack>
+        <Stack gap="md">
+          <Text size="xs" c="dimmed">{t.folders.layoutHint}</Text>
+          {overflow && (
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconBell size={16} />}
+              title={t.folders.layoutOverflowTitle}
+            >
+              {t.folders.layoutOverflow}
+            </Alert>
+          )}
+          <Paper withBorder p="xs" radius="md" bg="var(--mantine-color-body)">
+            <Text size="xs" fw={600}>{t.folders.anchoredInfo}</Text>
+          </Paper>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={onDragEnd}
+          >
+            <SortableContext items={draft.block_order} strategy={verticalListSortingStrategy}>
+              {draft.block_order.map((key) => (
+                <SortableBlockRow
+                  key={key}
+                  id={key}
+                  label={blockLabels[key]}
+                  icon={blockIcons[key]}
+                  checked={draft.blocks[key]}
+                  onToggle={(v) => toggleBlock(key, v)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 
@@ -1658,66 +1986,83 @@ function FinalizeStep({
   };
 
   return (
-    <Stack gap="lg">
-      <Box>
-        <Group justify="space-between" mb={6} wrap="nowrap">
-          <Text size="sm" fw={600}>{t.folders.anuncios}</Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => updateAnuncios([...draft.anuncios, { title: '', text: '', highlight: false }])}
-          >
-            {t.folders.addAnuncio}
-          </Button>
-        </Group>
-        {draft.anuncios.map((a, i) => (
-          <Paper key={i} withBorder p="xs" radius="md" mb="xs">
-            <Group gap="xs" align="flex-end" wrap="nowrap">
-              <TextInput
-                label={t.folders.anuncioTitle}
-                flex={1}
-                value={a.title}
-                onChange={(e) => {
-                  const next = [...draft.anuncios];
-                  next[i] = { ...next[i], title: e.currentTarget.value };
-                  updateAnuncios(next);
-                }}
-              />
-              <Switch
-                label={t.folders.highlight}
-                checked={Boolean(a.highlight)}
-                onChange={(e) => {
-                  const next = [...draft.anuncios];
-                  next[i] = { ...next[i], highlight: e.currentTarget.checked };
-                  updateAnuncios(next);
-                }}
-                mb={6}
-              />
-              <IconButtonRemove
-                label={t.folders.remove}
-                onClick={() => updateAnuncios(draft.anuncios.filter((_, idx) => idx !== i))}
-              />
-            </Group>
-            <Text size="xs" fw={500} mt="xs" mb={4}>{t.folders.anuncioText}</Text>
-            <RichText
-              value={a.text}
-              showFontControls
-              minHeight={140}
-              onChange={(text) => {
-                const next = [...draft.anuncios];
-                next[i] = { ...next[i], text };
-                updateAnuncios(next);
-              }}
-            />
-          </Paper>
-        ))}
-      </Box>
+    <StepSections t={t}>
+      <FolderSection
+        title={t.folders.anuncios}
+        summary={String(draft.anuncios.length)}
+        defaultOpen
+      >
+        <Stack gap="sm">
+          <Group justify="flex-end">
+            <Button
+              size="xs"
+              variant="subtle"
+              leftSection={<IconPlus size={14} />}
+              onClick={() =>
+                updateAnuncios([...draft.anuncios, { title: '', text: '', highlight: false }])
+              }
+            >
+              {t.folders.addAnuncio}
+            </Button>
+          </Group>
+          {draft.anuncios.map((a, i) => (
+            <FolderSection
+              key={`anuncio-${i}`}
+              title={a.title || `${t.folders.anuncios} ${i + 1}`}
+              summary={a.highlight ? t.folders.highlight : undefined}
+              defaultOpen={i === 0}
+            >
+              <Stack gap="xs">
+                <Group gap="xs" align="flex-end" wrap="wrap">
+                  <TextInput
+                    label={t.folders.anuncioTitle}
+                    flex={1}
+                    value={a.title}
+                    onChange={(e) => {
+                      const next = [...draft.anuncios];
+                      next[i] = { ...next[i], title: e.currentTarget.value };
+                      updateAnuncios(next);
+                    }}
+                  />
+                  <Switch
+                    label={t.folders.highlight}
+                    checked={Boolean(a.highlight)}
+                    onChange={(e) => {
+                      const next = [...draft.anuncios];
+                      next[i] = { ...next[i], highlight: e.currentTarget.checked };
+                      updateAnuncios(next);
+                    }}
+                  />
+                  <IconButtonRemove
+                    label={t.folders.remove}
+                    onClick={() =>
+                      updateAnuncios(draft.anuncios.filter((_, idx) => idx !== i))
+                    }
+                  />
+                </Group>
+                <Text size="xs" fw={500}>{t.folders.anuncioText}</Text>
+                <RichText
+                  value={a.text}
+                  showFontControls
+                  minHeight={140}
+                  onChange={(text) => {
+                    const next = [...draft.anuncios];
+                    next[i] = { ...next[i], text };
+                    updateAnuncios(next);
+                  }}
+                />
+              </Stack>
+            </FolderSection>
+          ))}
+        </Stack>
+      </FolderSection>
 
-      <Box>
-        <Group justify="space-between" mb={6} wrap="wrap">
-          <Text size="sm" fw={600}>{t.folders.aniversariantes}</Text>
-          <Group gap={6}>
+      <FolderSection
+        title={t.folders.aniversariantes}
+        summary={String(draft.aniversariantes.length)}
+      >
+        <Stack gap="sm">
+          <Group justify="flex-end" gap={6} wrap="wrap">
             <Button
               size="xs"
               variant="light"
@@ -1740,76 +2085,85 @@ function FinalizeStep({
               {t.folders.addAniversariante}
             </Button>
           </Group>
-        </Group>
-        {draft.aniversariantes.map((b, i) => (
-<Group key={i} align="flex-end" gap="xs" mb="xs" wrap="nowrap">
-              <TextInput
-                label={t.folders.label}
-                flex={1}
-                value={b.name}
-                onChange={(e) => {
-                  const next = [...draft.aniversariantes];
-                  next[i] = { ...next[i], name: e.currentTarget.value };
-                  updateAniver(next);
-                }}
-              />
-              <NumberField
-                label={t.folders.birthDay}
-                w={70}
-                value={String(b.day)}
-                max={31}
-                onChange={(v) => {
-                  const next = [...draft.aniversariantes];
-                  next[i] = { ...next[i], day: v };
-                  updateAniver(next);
-                }}
-              />
-              <NumberField
-                label={t.folders.month}
-                w={70}
-                value={String(b.month)}
-                max={12}
-                onChange={(v) => {
-                  const next = [...draft.aniversariantes];
-                  next[i] = { ...next[i], month: v };
-                  updateAniver(next);
-                }}
-              />
-              <NumberField
-                label={t.folders.age}
-                w={80}
-                value={b.age ? String(b.age) : ''}
-                max={150}
-                onChange={(v) => {
-                  const next = [...draft.aniversariantes];
-                  next[i] = { ...next[i], age: v || null };
-                  updateAniver(next);
-                }}
-              />
-              <IconButtonRemove
-                label={t.folders.remove}
-                onClick={() => updateAniver(draft.aniversariantes.filter((_, idx) => idx !== i))}
-              />
-            </Group>
-        ))}
-      </Box>
+          {draft.aniversariantes.map((b, i) => (
+            <FolderSection
+              key={`birthday-${i}`}
+              title={b.name || `${t.folders.aniversariantes} ${i + 1}`}
+              summary={`${b.day}/${b.month}`}
+              defaultOpen={i === 0}
+            >
+              <Group align="flex-end" gap="xs" wrap="wrap">
+                <TextInput
+                  label={t.folders.label}
+                  flex={1}
+                  value={b.name}
+                  onChange={(e) => {
+                    const next = [...draft.aniversariantes];
+                    next[i] = { ...next[i], name: e.currentTarget.value };
+                    updateAniver(next);
+                  }}
+                />
+                <NumberField
+                  label={t.folders.birthDay}
+                  w={70}
+                  value={String(b.day)}
+                  max={31}
+                  onChange={(v) => {
+                    const next = [...draft.aniversariantes];
+                    next[i] = { ...next[i], day: v };
+                    updateAniver(next);
+                  }}
+                />
+                <NumberField
+                  label={t.folders.month}
+                  w={70}
+                  value={String(b.month)}
+                  max={12}
+                  onChange={(v) => {
+                    const next = [...draft.aniversariantes];
+                    next[i] = { ...next[i], month: v };
+                    updateAniver(next);
+                  }}
+                />
+                <NumberField
+                  label={t.folders.age}
+                  w={80}
+                  value={b.age ? String(b.age) : ''}
+                  max={150}
+                  onChange={(v) => {
+                    const next = [...draft.aniversariantes];
+                    next[i] = { ...next[i], age: v || null };
+                    updateAniver(next);
+                  }}
+                />
+                <IconButtonRemove
+                  label={t.folders.remove}
+                  onClick={() =>
+                    updateAniver(draft.aniversariantes.filter((_, idx) => idx !== i))
+                  }
+                />
+              </Group>
+            </FolderSection>
+          ))}
+        </Stack>
+      </FolderSection>
 
-      <Box>
-        <Text size="sm" fw={600} mb={2}>{t.folders.qrSection}</Text>
-        <Text size="xs" c="dimmed" mb={8}>{t.folders.qrHint}</Text>
+      <FolderSection
+        title={t.folders.qrSection}
+        summary={`${Object.values(draft.qr).filter((entry) => entry.enabled).length}/${QR_KEYS.length}`}
+      >
         <Stack gap="xs">
+          <Text size="xs" c="dimmed">{t.folders.qrHint}</Text>
           {QR_KEYS.map((key) => (
-            <Group key={key} align="flex-end" gap="xs" wrap="nowrap">
+            <Group key={key} align="flex-end" gap="xs" wrap="wrap">
               <Switch
                 label={qrLabels[key]}
                 checked={draft.qr[key].enabled}
                 onChange={(e) => updateQr(key, { enabled: e.currentTarget.checked })}
-                mb={6}
-                w={150}
               />
               <TextInput
                 label={t.folders.qrUrl}
-                flex={1}
+                style={{ flex: '1 1 220px' }}
                 placeholder="https://..."
                 value={draft.qr[key].url}
                 disabled={!draft.qr[key].enabled}
@@ -1818,30 +2172,29 @@ function FinalizeStep({
             </Group>
           ))}
         </Stack>
-      </Box>
+      </FolderSection>
 
-      <Box>
-        <Group gap={6} mb={2}>
-          <IconShare size={16} />
-          <Text size="sm" fw={600}>{t.folders.socialSection}</Text>
-        </Group>
-        <Text size="xs" c="dimmed" mb={8}>{t.folders.socialHint}</Text>
-        {socialOptions.length === 0 ? (
-          <Text size="xs" c="dimmed">{t.folders.socialEmpty}</Text>
-        ) : (
-          <Stack gap="xs">
-            {socialOptions.map((opt) => (
+      <FolderSection
+        title={t.folders.socialSection}
+        summary={`${Object.values(draft.social).filter(Boolean).length}/${socialOptions.length}`}
+      >
+        <Stack gap="xs">
+          <Text size="xs" c="dimmed">{t.folders.socialHint}</Text>
+          {socialOptions.length === 0 ? (
+            <Text size="xs" c="dimmed">{t.folders.socialEmpty}</Text>
+          ) : (
+            socialOptions.map((opt) => (
               <Switch
                 key={opt.type}
                 label={opt.title || opt.type}
                 checked={draft.social[opt.type] !== false}
                 onChange={(e) => updateSocial(opt.type, e.currentTarget.checked)}
               />
-            ))}
-          </Stack>
-        )}
-      </Box>
-    </Stack>
+            ))
+          )}
+        </Stack>
+      </FolderSection>
+    </StepSections>
   );
 }
 

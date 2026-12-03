@@ -284,6 +284,7 @@ interface FolderTrifoldProps {
   interactive?: boolean;
   exportMode?: boolean;
   previewScale?: number;
+  previewSide?: 'all' | 'a' | 'b';
   onOverflowChange?: (overflow: boolean) => void;
 }
 
@@ -1413,7 +1414,17 @@ function splitBlockData(
 
 const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
   function FolderTrifold(
-    { folder, church, t, locale, interactive, exportMode, previewScale, onOverflowChange },
+    {
+      folder,
+      church,
+      t,
+      locale,
+      interactive,
+      exportMode,
+      previewScale,
+      previewSide,
+      onOverflowChange,
+    },
     ref
   ) {
     const themeColor = folder.theme_color || church?.theme_color || '#1d4ed8';
@@ -1614,68 +1625,72 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
 
     const sheets = (
       <>
-        <Sheet
-          exportMode={exportMode}
-          sheetClass="folha-externa"
-          pageBackground={design.page.background}
-          pageImage={folder.page_bg_image}
-        >
-          <FragmentColumn
-            fragments={assignment.outer0}
-            ctx={ctx}
-            blocks={blocks}
-            fillHeights={fillHeights}
-            articleTitle={articleTitle}
-            articleNodes={articleNodes}
-          />
-          <FragmentColumn
-            fragments={assignment.outer1}
-            ctx={ctx}
-            blocks={blocks}
-            fillHeights={fillHeights}
-            articleTitle={articleTitle}
-            articleNodes={articleNodes}
-          />
-          <ColumnCapa
-            folder={folder}
-            church={church}
-            cultTag={cultTag}
-            t={t}
-            locale={locale}
-            design={design}
-          />
-        </Sheet>
-        <Sheet
-          exportMode={exportMode}
-          sheetClass="folha-interna"
-          label={t.folders.sheetB}
-          pageBackground={design.page.background}
-          pageImage={folder.page_bg_image}
-        >
-          <ArticleSlotColumn
-            fragments={assignment.article}
-            ctx={ctx}
-            articleTitle={articleTitle}
-            articleNodes={articleNodes}
-          />
-          <FragmentColumn
-            fragments={assignment.inner1}
-            ctx={ctx}
-            blocks={blocks}
-            fillHeights={fillHeights}
-            articleTitle={articleTitle}
-            articleNodes={articleNodes}
-          />
-          <FragmentColumn
-            fragments={assignment.inner2}
-            ctx={ctx}
-            blocks={blocks}
-            fillHeights={fillHeights}
-            articleTitle={articleTitle}
-            articleNodes={articleNodes}
-          />
-        </Sheet>
-        {assignment.continuation.map((page, pageIndex) => (
+        {(!previewSide || previewSide === 'all' || previewSide === 'a') && (
+          <Sheet
+            exportMode={exportMode}
+            sheetClass="folha-externa"
+            pageBackground={design.page.background}
+            pageImage={folder.page_bg_image}
+          >
+            <FragmentColumn
+              fragments={assignment.outer0}
+              ctx={ctx}
+              blocks={blocks}
+              fillHeights={fillHeights}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+            <FragmentColumn
+              fragments={assignment.outer1}
+              ctx={ctx}
+              blocks={blocks}
+              fillHeights={fillHeights}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+            <ColumnCapa
+              folder={folder}
+              church={church}
+              cultTag={cultTag}
+              t={t}
+              locale={locale}
+              design={design}
+            />
+          </Sheet>
+        )}
+        {(!previewSide || previewSide === 'all' || previewSide === 'b') && (
+          <Sheet
+            exportMode={exportMode}
+            sheetClass="folha-interna"
+            label={t.folders.sheetB}
+            pageBackground={design.page.background}
+            pageImage={folder.page_bg_image}
+          >
+            <ArticleSlotColumn
+              fragments={assignment.article}
+              ctx={ctx}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+            <FragmentColumn
+              fragments={assignment.inner1}
+              ctx={ctx}
+              blocks={blocks}
+              fillHeights={fillHeights}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+            <FragmentColumn
+              fragments={assignment.inner2}
+              ctx={ctx}
+              blocks={blocks}
+              fillHeights={fillHeights}
+              articleTitle={articleTitle}
+              articleNodes={articleNodes}
+            />
+          </Sheet>
+        )}
+        {(!previewSide || previewSide === 'all') && assignment.continuation.map((page, pageIndex) => (
           <Sheet
             key={`continuation-${pageIndex}`}
             exportMode={exportMode}
@@ -1699,6 +1714,16 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
         ))}
       </>
     );
+    const previewSheetCount =
+      previewSide && previewSide !== 'all'
+        ? 1
+        : 2 + assignment.continuation.length;
+    const scaledPreviewWidth =
+      !exportMode && previewScale ? SHEET_W * scale : undefined;
+    const scaledPreviewHeight =
+      scaledPreviewWidth === undefined
+        ? undefined
+        : SHEET_H * previewSheetCount * scale;
 
     return (
       <div
@@ -1711,10 +1736,20 @@ const FolderTrifold = forwardRef<HTMLDivElement, FolderTrifoldProps>(
         }}
       >
         <TrifoldThemeContext.Provider value={theme}>
-          <div style={{ position: 'relative' }}>
+          <div
+            style={{
+              position: 'relative',
+              width: scaledPreviewWidth,
+              height: scaledPreviewHeight,
+              margin: scaledPreviewWidth === undefined ? undefined : '0 auto',
+            }}
+          >
             <div
               className="trifold-scale"
               style={{
+                position: scaledPreviewWidth === undefined ? undefined : 'absolute',
+                top: 0,
+                left: 0,
                 transform: exportMode ? undefined : `scale(${scale})`,
                 transformOrigin: 'top left',
                 width: SHEET_W,
