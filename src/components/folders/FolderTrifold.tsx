@@ -2352,11 +2352,95 @@ function ColumnCapa({
   const showCoverColor = Boolean(
     hasCoverColor && !showCoverImage,
   );
-  const coverOverlayOpacity = (100 - classic.background.transparency) / 100;
-  const coverBackground =
-    showCoverImage && hasCoverColor ? classic.background.color : cov.background;
+    const coverOverlayOpacity = (100 - classic.background.transparency) / 100;
+    const coverBackground =
+      showCoverImage && hasCoverColor ? classic.background.color : cov.background;
 
-  return (
+    const titleBlock = (
+      <>
+        {cultTag && (
+          <div
+            style={{
+              background: cov.tagBg,
+              color: cov.tagInk,
+              border: `1px solid ${cov.tagBorder}`,
+              borderRadius: 99,
+              padding: '4px 14px',
+              fontSize: 10.5,
+              fontWeight: 700,
+              letterSpacing: 1,
+              textTransform: 'uppercase',
+              marginBottom: 14,
+            }}
+          >
+            {cultTag}
+          </div>
+        )}
+
+        {cov.titleBox ? (
+          <div
+            style={{
+              background: cov.titleBoxBg,
+              color: titleColor,
+              borderRadius: 16,
+              padding: '16px 18px',
+              fontSize: titleSize,
+              fontWeight: 800,
+              lineHeight: 1.2,
+              fontFamily: titleFont,
+              boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
+              maxWidth: '100%',
+              boxSizing: 'border-box',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {title}
+          </div>
+        ) : (
+          <div
+            style={{
+              fontFamily: titleFont,
+              fontSize: titleSize,
+              fontWeight: 700,
+              lineHeight: 1.2,
+              color: titleColor,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {title}
+          </div>
+        )}
+
+      </>
+    );
+    const subtitlePositionStyle: React.CSSProperties = isClassic
+      ? {
+          position: 'absolute',
+          left: `${classic.subtitleX}%`,
+          top: `${classic.subtitleY}%`,
+          width: `${classic.subtitleWidth}%`,
+          transform: 'translate(-50%, -50%)',
+          textAlign: 'center',
+          zIndex: 2,
+          boxSizing: 'border-box',
+        }
+      : { marginTop: 10 };
+    const subtitleBlock = folder.subtitle ? (
+      <div
+        style={{
+          fontSize: subtitleStyle?.fontSize ?? 12.5,
+          fontFamily: subtitleStyle?.fontFamily,
+          color: subtitleStyle?.color || cov.subInk,
+          lineHeight: 1.45,
+          overflowWrap: 'anywhere',
+          ...subtitlePositionStyle,
+        }}
+      >
+        {folder.subtitle}
+      </div>
+    ) : null;
+
+    return (
     <Column
       style={{
         padding: 0,
@@ -2445,82 +2529,44 @@ function ColumnCapa({
           </div>
         )}
 
-        <div
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: '8px 26px',
-            textAlign: 'center',
-          }}
-        >
-          {cultTag && (
+        {isClassic ? (
+          <>
+            <div style={{ flex: 1 }} />
             <div
               style={{
-                background: cov.tagBg,
-                color: cov.tagInk,
-                border: `1px solid ${cov.tagBorder}`,
-                borderRadius: 99,
-                padding: '4px 14px',
-                fontSize: 10.5,
-                fontWeight: 700,
-                letterSpacing: 1,
-                textTransform: 'uppercase',
-                marginBottom: 14,
-              }}
-            >
-              {cultTag}
-            </div>
-          )}
-
-          {cov.titleBox ? (
-            <div
-              style={{
-                background: cov.titleBoxBg,
-                color: titleColor,
-                borderRadius: 16,
-                padding: '16px 18px',
-                fontSize: titleSize,
-                fontWeight: 800,
-                lineHeight: 1.2,
-                fontFamily: titleFont,
-                boxShadow: '0 6px 18px rgba(0,0,0,0.08)',
-                maxWidth: '100%',
+                position: 'absolute',
+                left: `${classic.titleX}%`,
+                top: `${classic.titleY}%`,
+                width: `${classic.titleWidth}%`,
+                transform: 'translate(-50%, -50%)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center',
+                zIndex: 2,
                 boxSizing: 'border-box',
               }}
             >
-              {title}
+              {titleBlock}
             </div>
-          ) : (
-            <div
-              style={{
-                fontFamily: titleFont,
-                fontSize: titleSize,
-                fontWeight: 700,
-                lineHeight: 1.2,
-                color: titleColor,
-              }}
-            >
-              {title}
-            </div>
-          )}
-
-          {folder.subtitle && (
-            <div
-              style={{
-                fontSize: subtitleStyle?.fontSize ?? 12.5,
-                fontFamily: subtitleStyle?.fontFamily,
-                color: subtitleStyle?.color || cov.subInk,
-                lineHeight: 1.45,
-                marginTop: 10,
-              }}
-            >
-              {folder.subtitle}
-            </div>
-          )}
-        </div>
+            {subtitleBlock}
+          </>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: '8px 26px',
+              textAlign: 'center',
+            }}
+          >
+            {titleBlock}
+            {subtitleBlock}
+          </div>
+        )}
 
         {showFooter && (
           <div style={{ padding: '0 26px 26px' }}>

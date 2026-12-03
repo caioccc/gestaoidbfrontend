@@ -1514,6 +1514,12 @@ export interface FolderClassicCoverDesign {
   logoX?: number;
   logoY?: number;
   logoWidth?: number;
+  titleX?: number;
+  titleY?: number;
+  titleWidth?: number;
+  subtitleX?: number;
+  subtitleY?: number;
+  subtitleWidth?: number;
   background?: FolderBackgroundDesign;
   title?: FolderTextStyle;
   subtitle?: FolderTextStyle;
@@ -2888,4 +2894,29 @@ export interface PublicCardPayload {
   session: { expires_at: string };
   church: PublicCardChurch;
   cards: PublicCardEntry[];
+}
+
+export type MediaKind = 'IMAGE' | 'FILE';
+
+export interface MediaAsset {
+  id: string;
+  name: string;
+  url: string;
+  kind: MediaKind;
+  mime_type: string;
+  size: number | null;
+  source: string;
+  source_label: string;
+  created_at: string | null;
+  can_delete: boolean;
+  is_library: boolean;
+  created_by_name: string;
+}
+
+export interface MediaListResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: MediaAsset[];
+  sources: Record<string, string>;
 }

@@ -58,6 +58,7 @@ import {
 } from '@tabler/icons-react';
 import { RichText } from '../RichText';
 import SortableBlockRow from './SortableBlockRow';
+import MediaPickerModal from '../media/MediaPickerModal';
 import FolderTrifold, {
   absoluteUrl,
   SOCIAL_LINK_TYPES,
@@ -74,6 +75,7 @@ import { boletimApi } from '../../api/boletim';
 import { useLanguage } from '../../i18n';
 import { useFeedback } from '../../hooks/useFeedback';
 import { useIsCompactList } from '../../hooks/useListBreakpoint';
+import type { PublicMediaEntry } from '../../server/publicMedia';
 import type {
   FolderBlockKey,
   FolderBlocks,
@@ -231,6 +233,7 @@ interface FolderCreateModalProps {
   onClose: () => void;
   folder?: FolderCulto | null;
   church?: FolderPreviewChurch;
+  publicAssets?: PublicMediaEntry[];
   onSaved: (folder: FolderCulto) => void;
 }
 
@@ -424,6 +427,7 @@ export default function FolderCreateModal({
   onClose,
   folder,
   church,
+  publicAssets = [],
   onSaved,
 }: FolderCreateModalProps) {
   const { t, locale } = useLanguage();
@@ -681,12 +685,13 @@ export default function FolderCreateModal({
       serviceTypeOptions={serviceTypeOptions}
     />,
     <DesignStep
-      key="design"
-      t={t}
-      draft={draft}
-      setDraft={setDraft}
-      onError={(error) => fb.fromError(error)}
-    />,
+        key="design"
+        t={t}
+        draft={draft}
+        setDraft={setDraft}
+        publicAssets={publicAssets}
+        onError={(error) => fb.fromError(error)}
+      />,
     <ScheduleStep
       key="schedule"
       t={t}
@@ -1017,11 +1022,13 @@ function DesignStep({
   draft,
   setDraft,
   onError,
+  publicAssets = [],
 }: {
   t: any;
   draft: FolderDraft;
   setDraft: React.Dispatch<React.SetStateAction<FolderDraft>>;
   onError: (error: unknown) => void;
+  publicAssets?: PublicMediaEntry[];
 }) {
   const design = normalizeDesign(draft.design);
   const updateCover = (
@@ -1115,6 +1122,7 @@ function DesignStep({
                   value={draft.cover_logo}
                   onChange={(cover_logo) => setDraft((current) => ({ ...current, cover_logo }))}
                   onError={onError}
+                  publicAssets={publicAssets}
                   t={t}
                 />
                 <Text size="xs" c="dimmed">
@@ -1155,6 +1163,7 @@ function DesignStep({
                 setDraft((current) => ({ ...current, cover_bg_image }))
               }
               onError={onError}
+              publicAssets={publicAssets}
               t={t}
             />
             <TextStyleControls
@@ -1173,6 +1182,78 @@ function DesignStep({
               onChange={(subtitle) => updateCover({ subtitle })}
               t={t}
             />
+            {/* <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.titlePositionX}: {design.classicCover.titleX}%
+              </Text>
+              <Slider
+                min={0}
+                max={100}
+                value={design.classicCover.titleX}
+                onChange={(titleX) => updateCover({ titleX })}
+                label={(value) => `${value}%`}
+              />
+            </Box> */}
+            <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.titlePositionY}: {design.classicCover.titleY}%
+              </Text>
+              <Slider
+                min={0}
+                max={100}
+                value={design.classicCover.titleY}
+                onChange={(titleY) => updateCover({ titleY })}
+                label={(value) => `${value}%`}
+              />
+            </Box>
+            <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.titleWidth}: {design.classicCover.titleWidth}%
+              </Text>
+              <Slider
+                min={10}
+                max={100}
+                value={design.classicCover.titleWidth}
+                onChange={(titleWidth) => updateCover({ titleWidth })}
+                label={(value) => `${value}%`}
+              />
+            </Box>
+            {/* <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.subtitlePositionX}: {design.classicCover.subtitleX}%
+              </Text>
+              <Slider
+                min={0}
+                max={100}
+                value={design.classicCover.subtitleX}
+                onChange={(subtitleX) => updateCover({ subtitleX })}
+                label={(value) => `${value}%`}
+              />
+            </Box> */}
+            <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.subtitlePositionY}: {design.classicCover.subtitleY}%
+              </Text>
+              <Slider
+                min={0}
+                max={100}
+                value={design.classicCover.subtitleY}
+                onChange={(subtitleY) => updateCover({ subtitleY })}
+                label={(value) => `${value}%`}
+              />
+            </Box>
+            <Box>
+              <Text size="xs" c="dimmed" mb={4}>
+                {t.folders.subtitleWidth}: {design.classicCover.subtitleWidth}%
+              </Text>
+              <Slider
+                min={10}
+                max={100}
+                value={design.classicCover.subtitleWidth}
+                onChange={(subtitleWidth) => updateCover({ subtitleWidth })}
+                label={(value) => `${value}%`}
+              />
+            </Box>
           </Stack>
         </Paper>
       )}
@@ -1186,6 +1267,7 @@ function DesignStep({
           setDraft((current) => ({ ...current, page_bg_image }))
         }
         onError={onError}
+        publicAssets={publicAssets}
         t={t}
       />
 
@@ -1820,48 +1902,65 @@ function ImageUploadField({
   value,
   onChange,
   onError,
+  publicAssets = [],
   t,
 }: {
   label: string;
   value: string | null;
   onChange: (value: string | null) => void;
   onError: (error: unknown) => void;
+  publicAssets?: PublicMediaEntry[];
   t: any;
 }) {
   const [file, setFile] = useState<File | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   return (
-    <Group align="flex-end" wrap="nowrap">
-      <FileInput
-        flex={1}
-        label={label}
-        placeholder={t.folders.backgroundImage}
-        accept="image/*"
-        value={file}
-        onChange={(selected) => {
-          setFile(selected);
-          if (!selected) return;
-          void imageAsDataUrl(selected)
-            .then(onChange)
-            .catch((error: unknown) => {
+    <Stack gap={6}>
+      <Group align="flex-end" wrap="nowrap">
+        <FileInput
+          flex={1}
+          label={label}
+          placeholder={t.folders.backgroundImage}
+          accept="image/*"
+          value={file}
+          onChange={(selected) => {
+            setFile(selected);
+            if (!selected) return;
+            void imageAsDataUrl(selected)
+              .then(onChange)
+              .catch((error: unknown) => {
+                setFile(null);
+                onError(error);
+              });
+          }}
+        />
+        <Button variant="light" mb={1} onClick={() => setPickerOpen(true)}>
+          {t.media.chooseLibrary}
+        </Button>
+        {value && (
+          <Button
+            variant="light"
+            color="red"
+            mb={1}
+            onClick={() => {
               setFile(null);
-              onError(error);
-            });
+              onChange(null);
+            }}
+          >
+            {t.folders.removeImage}
+          </Button>
+        )}
+      </Group>
+      <MediaPickerModal
+        opened={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        publicAssets={publicAssets}
+        onSelect={(item) => {
+          setFile(null);
+          onChange(item.url);
         }}
       />
-      {value && (
-        <Button
-          variant="light"
-          color="red"
-          mb={1}
-          onClick={() => {
-            setFile(null);
-            onChange(null);
-          }}
-        >
-          {t.folders.removeImage}
-        </Button>
-      )}
-    </Group>
+    </Stack>
   );
 }
 
@@ -1925,6 +2024,7 @@ function BackgroundControls({
   onBackgroundChange,
   onImageChange,
   onError,
+  publicAssets = [],
   t,
 }: {
   label: string;
@@ -1933,6 +2033,7 @@ function BackgroundControls({
   onBackgroundChange: (background: NonNullable<ReturnType<typeof normalizeDesign>['page']['background']>) => void;
   onImageChange: (image: string | null) => void;
   onError: (error: unknown) => void;
+  publicAssets?: PublicMediaEntry[];
   t: any;
 }) {
   return (
@@ -1951,13 +2052,14 @@ function BackgroundControls({
             value={background.color || '#ffffff'}
             onChange={(color) => onBackgroundChange({ ...background, color })}
           />
-          <ImageUploadField
-            label={t.folders.backgroundImage}
-            value={image}
-            onChange={onImageChange}
-            onError={onError}
-            t={t}
-          />
+            <ImageUploadField
+              label={t.folders.backgroundImage}
+              value={image}
+              onChange={onImageChange}
+              onError={onError}
+              publicAssets={publicAssets}
+              t={t}
+            />
           <Switch
             label={t.folders.grayscale}
             checked={background.grayscale}

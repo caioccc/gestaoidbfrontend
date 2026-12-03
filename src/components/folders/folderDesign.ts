@@ -24,6 +24,12 @@ export type ResolvedClassicCover = {
   logoX: number;
   logoY: number;
   logoWidth: number;
+  titleX: number;
+  titleY: number;
+  titleWidth: number;
+  subtitleX: number;
+  subtitleY: number;
+  subtitleWidth: number;
   background: ResolvedBackground;
   title: ResolvedTextStyle;
   subtitle: ResolvedTextStyle;
@@ -92,6 +98,12 @@ export const DEFAULT_CLASSIC_COVER: FolderClassicCoverDesign = {
   logoX: 50,
   logoY: 16,
   logoWidth: 34,
+  titleX: 50,
+  titleY: 48,
+  titleWidth: 80,
+  subtitleX: 50,
+  subtitleY: 56,
+  subtitleWidth: 80,
   background: { ...DEFAULT_COVER_BACKGROUND },
   title: { font: '', size: 30, color: '' },
   subtitle: { font: '', size: 12.5, color: '' },
@@ -167,6 +179,32 @@ export function normalizeDesign(raw?: FolderDesign | null): ResolvedFolderDesign
       logoX: clamp(cover?.logoX, DEFAULT_CLASSIC_COVER.logoX ?? 50, 0, 100),
       logoY: clamp(cover?.logoY, DEFAULT_CLASSIC_COVER.logoY ?? 16, 0, 100),
       logoWidth: clamp(cover?.logoWidth, DEFAULT_CLASSIC_COVER.logoWidth ?? 34, 10, 100),
+      titleX: clamp(cover?.titleX, DEFAULT_CLASSIC_COVER.titleX ?? 50, 0, 100),
+      titleY: clamp(cover?.titleY, DEFAULT_CLASSIC_COVER.titleY ?? 48, 0, 100),
+      titleWidth: clamp(
+        cover?.titleWidth,
+        DEFAULT_CLASSIC_COVER.titleWidth ?? 80,
+        10,
+        100,
+      ),
+      subtitleX: clamp(
+        cover?.subtitleX,
+        DEFAULT_CLASSIC_COVER.subtitleX ?? 50,
+        0,
+        100,
+      ),
+      subtitleY: clamp(
+        cover?.subtitleY,
+        DEFAULT_CLASSIC_COVER.subtitleY ?? 56,
+        0,
+        100,
+      ),
+      subtitleWidth: clamp(
+        cover?.subtitleWidth,
+        DEFAULT_CLASSIC_COVER.subtitleWidth ?? 80,
+        10,
+        100,
+      ),
       background: normalizeBackground(
         cover?.background,
         DEFAULT_CLASSIC_COVER.background ?? DEFAULT_COVER_BACKGROUND,

@@ -46,6 +46,7 @@ import {
   IconPackage,
   IconFileText,
   IconFolders,
+  IconPhoto,
   IconLink,
   IconHomeHeart,
   IconCertificate,
@@ -302,6 +303,13 @@ function SidebarContent({
                 label: t.folders.navTitle,
                 icon: <IconFolders size={18} />,
                 href: "/folders",
+                fixed: true,
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+              } as NavItem,
+              {
+                label: t.nav.media,
+                icon: <IconPhoto size={18} />,
+                href: "/medias",
                 fixed: true,
                 roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
               } as NavItem,
@@ -965,10 +973,10 @@ export default function Layout({
             />
             <Flex align="center" gap={8}>
               <Image
-                src="/android-icon-192x192.png"
+                src="/logos/IDBCen logo - colorida.png"
                 alt="Gestão IDB"
-                width={32}
-                height={32}
+                width={64}
+                height={64}
                 style={{ objectFit: "contain", borderRadius: 6 }}
                 priority
               />

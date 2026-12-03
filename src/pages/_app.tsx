@@ -96,6 +96,7 @@ const PUBLIC_ROUTES = [
   '/inscricao/[token]',
   '/cartao',
   '/cartao/[token]',
+  '/midias',
 ];
 
 // Registro central de papéis por rota (item "Gestão de Acessos"/PROFESSOR_EBD).
@@ -119,6 +120,7 @@ const ROUTE_ROLES: Record<string, string[]> = {
   '/cultos': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
   '/atas': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
   '/folders': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'],
+  '/medias': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'],
   '/admin/events/[eventId]/check-in': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'],
 };
 

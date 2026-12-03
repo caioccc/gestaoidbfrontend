@@ -2,6 +2,7 @@ import {
   IconArrowUpRight,
   IconBuildingChurch,
   IconLink,
+  IconPhoto,
   IconPray,
   IconUserPlus,
   IconUsersGroup,
@@ -28,6 +29,12 @@ const ACTIONS = [
     description: 'Encontre uma célula perto de você e cresça em comunhão.',
     href: landingLinks.growth_groups.url,
     Icon: IconUsersGroup,
+  },
+  {
+    label: 'Mídias e Logos',
+    description: 'Baixe logos, artes e materiais visuais oficiais da igreja.',
+    href: landingLinks.media.url,
+    Icon: IconPhoto,
   },
   {
     label: 'Cadastro de Visitante',

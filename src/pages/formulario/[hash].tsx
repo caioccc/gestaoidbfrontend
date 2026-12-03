@@ -538,6 +538,8 @@ export default function PublicMemberFormPage() {
     mother_name: form.values.mother_name,
     card_number: meta?.card_number || null,
     card_physical_received: false,
+    card_digital_sent: false,
+    card_digital_received: false,
     church_entry: (form.values.church_entry || '') as Member['church_entry'],
     church_entry_display: entryDisplay,
     church_entry_other: form.values.church_entry_other,

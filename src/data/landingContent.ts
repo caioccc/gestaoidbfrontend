@@ -80,6 +80,10 @@ export const landingLinks: Record<string, { label: string; url: string }> = {
     label: 'Todos os Links',
     url: `${site.url}p/links`,
   },
+  media: {
+    label: 'Mídias e Logos',
+    url: `${site.url}midias`,
+  },
   visitor: {
     label: 'Cadastro de Visitante',
     url: `${site.url}p/links/visitante`,

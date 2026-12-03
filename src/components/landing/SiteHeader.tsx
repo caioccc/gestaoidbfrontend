@@ -64,23 +64,15 @@ export default function SiteHeader() {
           onClick={closeMenu}
           className="tw:group tw:flex tw:min-w-0 tw:items-center tw:gap-2 tw:no-underline tw:sm:gap-3"
         >
-          <span className="tw:relative tw:flex tw:h-11 tw:w-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:bg-white/5 tw:sm:h-12 tw:sm:w-12">
+          <span className="tw:relative  tw:flex tw:h-11 tw:w-11 tw:shrink-0 tw:items-center tw:justify-center tw:sm:h-12 tw:sm:w-12">
             <Image
-              src="/android-icon-192x192.png"
+              src="/logos/3E776475-1800-427B-ADC8-D89926D7456E 3.PNG"
               alt={`Logo da ${site.fullName}`}
-              width={64}
-              height={64}
+              width={100}
+              height={100}
               priority
-              className="tw:relative tw:h-9 tw:w-9 tw:object-contain tw:sm:h-10 tw:sm:w-10"
+              className="tw:relative tw:object-contain tw:ml-8"
             />
-          </span>
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span className="landing-display tw:truncate tw:text-sm tw:font-bold tw:tracking-wide tw:text-white tw:sm:text-base">
-              {site.name}
-            </span>
-            <span className="tw:hidden tw:truncate tw:text-xs tw:font-semibold tw:uppercase tw:tracking-[0.1em] tw:text-white/80 tw:sm:block tw:sm:text-sm">
-              Igreja de Deus no Brasil - Centenário
-            </span>
           </span>
         </Link>
 

@@ -44,16 +44,13 @@ export default function SiteFooter() {
           <div>
             <div className="tw:flex tw:items-center tw:gap-4">
               <Image
-                src="/android-icon-192x192.png"
+                src="/logos/IDBCen logo - branca.png"
                 alt={`Logo da ${site.fullName}`}
-                width={56}
-                height={56}
-                className="tw:h-12 tw:w-12 tw:object-contain"
+                width={180}
+                height={180}
+                className="tw:object-contain"
               />
               <div>
-                <p className="landing-display tw:text-xl tw:font-bold tw:text-white">
-                  {landingTexts.site_name}
-                </p>
                 <p className="tw:text-sm tw:font-semibold tw:uppercase tw:tracking-[0.12em] tw:text-white/80">
                   {landingTexts.footer_note}
                 </p>
@@ -85,6 +82,12 @@ export default function SiteFooter() {
                 {item.label}
               </a>
             ))}
+            <Link
+              href="/midias"
+              className="tw:w-fit tw:text-base tw:font-semibold tw:no-underline tw:text-white/85 tw:transition tw:hover:text-white"
+            >
+              Mídias e Logos
+            </Link>
           </nav>
 
           <div>

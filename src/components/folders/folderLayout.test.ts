@@ -10,7 +10,33 @@ describe('computeFolderLayout', () => {
     expect(design.classicCover.background.enabled).toBe(false);
     expect(design.classicCover.showHeader).toBe(true);
     expect(design.classicCover.showFooter).toBe(true);
+    expect(design.classicCover.titleX).toBe(50);
+    expect(design.classicCover.titleY).toBe(48);
+    expect(design.classicCover.titleWidth).toBe(80);
+    expect(design.classicCover.subtitleX).toBe(50);
+    expect(design.classicCover.subtitleY).toBe(56);
+    expect(design.classicCover.subtitleWidth).toBe(80);
     expect(design.page.background.enabled).toBe(false);
+  });
+
+  it('clamps the title position and width', () => {
+    const design = normalizeDesign({
+      classicCover: { titleX: -10, titleY: 140, titleWidth: 4 },
+    });
+
+    expect(design.classicCover.titleX).toBe(0);
+    expect(design.classicCover.titleY).toBe(100);
+    expect(design.classicCover.titleWidth).toBe(10);
+  });
+
+  it('clamps subtitle position and width', () => {
+    const design = normalizeDesign({
+      classicCover: { subtitleX: 140, subtitleY: -10, subtitleWidth: 4 },
+    });
+
+    expect(design.classicCover.subtitleX).toBe(100);
+    expect(design.classicCover.subtitleY).toBe(0);
+    expect(design.classicCover.subtitleWidth).toBe(10);
   });
 
   it('continues split blocks onto additional sheets without dropping items', () => {

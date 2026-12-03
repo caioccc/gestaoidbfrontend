@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { landingLinks } from '../../../data/landingContent';
 import { absoluteUrl } from '../../../utils/landingConfig';
 
-const SITEMAP_LINK_KEYS = ['calendar', 'links', 'visitor', 'growth_groups'];
+const SITEMAP_LINK_KEYS = ['calendar', 'links', 'media', 'visitor', 'growth_groups'];
 
 function escapeXml(value: string): string {
   return value

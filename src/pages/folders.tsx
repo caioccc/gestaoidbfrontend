@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { GetStaticProps } from 'next';
 import {
   ActionIcon,
   Box,
@@ -45,6 +46,8 @@ import { useFeedback } from '../hooks/useFeedback';
 import { copyToClipboard } from '../utils/share';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { generateTrifoldPdf } from '../utils/folderPdf';
+import { listPublicMediaEntries } from '../server/publicMedia';
+import type { PublicMediaEntry } from '../server/publicMedia';
 import type { FolderCulto, FolderCultoTipo } from '../types';
 
 function formatISODate(iso: string): string {
@@ -84,7 +87,16 @@ function folderToPreview(folder: FolderCulto) {
   };
 }
 
-export default function FoldersPage() {
+interface FoldersPageProps {
+  publicAssets: PublicMediaEntry[];
+}
+
+export const getStaticProps: GetStaticProps<FoldersPageProps> = async () => ({
+  props: { publicAssets: listPublicMediaEntries() },
+  revalidate: 3600,
+});
+
+export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
   const { t, locale } = useLanguage();
   const fb = useFeedback();
   const { user } = useAuth();
@@ -488,6 +500,7 @@ export default function FoldersPage() {
           onClose={() => setModalOpen(false)}
           folder={editing}
           church={previewChurch}
+          publicAssets={publicAssets}
           onSaved={onSaved}
         />
 
