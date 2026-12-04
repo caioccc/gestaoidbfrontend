@@ -28,7 +28,9 @@ vi.mock('../contexts/AuthContext', async (importOriginal) => {
     useRoleHelpers: () => roleHelpers,
   };
 });
-vi.mock('../api/accounts', () => ({ accountsApi: { churchUsers } }));
+vi.mock('../api/accounts', () => ({
+  accountsApi: { churchUsers, members: vi.fn(() => Promise.resolve([])) },
+}));
 vi.mock('../hooks/useFeedback', () => ({ useFeedback: () => feedback }));
 vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('../utils/memberGeocode', () => ({

@@ -35,6 +35,11 @@ module.exports = {
           source: '/api/public/card/:path*',
           destination: `${backendBaseUrl}/api/accounts/public/card-links/:path*/`,
         },
+        {
+          // Fotos locais de validação/dev; em produção o Cloudinary devolve URL absoluta.
+          source: '/media/:path*',
+          destination: `${backendBaseUrl}/media/:path*`,
+        },
       ],
     };
   },

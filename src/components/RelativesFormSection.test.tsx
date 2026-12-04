@@ -42,6 +42,19 @@ describe('RelativesFormSection', () => {
     expect(onChange).toHaveBeenCalledWith(0, 'is_guardian', true);
   });
 
+  it('permite vincular o parente a um membro existente para reaproveitar a foto', () => {
+    const onChange = vi.fn();
+    renderSection({
+      linkedMemberOptions: [{ value: '9', label: 'João Oliveira · #0009' }],
+      onChange,
+    });
+
+    const select = screen.getByTestId('member-relative-linked-member-0');
+    expect(select).toBeTruthy();
+    expect(screen.getByText('Membro vinculado')).toBeTruthy();
+    expect(screen.getByText(/Usado para exibir a foto/)).toBeTruthy();
+  });
+
   it('não mostra o responsável legal fora do cadastro de menor', () => {
     renderSection();
 

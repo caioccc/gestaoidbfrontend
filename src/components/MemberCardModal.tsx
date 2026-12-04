@@ -6,7 +6,6 @@ import {
   IconPrinter,
   IconQrcode,
   IconShare,
-  IconX,
 } from '@tabler/icons-react';
 import MemberCard, { MemberCardPair } from './MemberCard';
 import MemberQrBadge from './MemberQrBadge';
@@ -180,14 +179,6 @@ export default function MemberCardModal({
                 {t.memberCard.sendCard}
               </Button>
             )}
-            <Button
-              size="xs"
-              variant="subtle"
-              leftSection={<IconX size={14} />}
-              onClick={handleClose}
-            >
-              {t.memberCard.close}
-            </Button>
           </Group>
         </Stack>
       )}

@@ -883,6 +883,8 @@ export interface MemberRelative {
   birth_date: string | null;
   phone: string;
   is_guardian?: boolean;
+  linked_member?: number | null;
+  linked_member_name?: string;
 }
 
 export interface MinistryArea {
@@ -958,6 +960,19 @@ export interface Member {
   card_physical_received: boolean;
   card_digital_sent: boolean;
   card_digital_received: boolean;
+  card_digital_ever_sent?: boolean;
+  card_digital_needs_resend?: boolean;
+  card_digital_changed_fields?: string[];
+  card_digital_info_fields?: string[];
+  card_digital_needs_resend_at?: string | null;
+  card_digital_info_changed_at?: string | null;
+  card_digital_state?:
+    | 'NEVER_SENT'
+    | 'AWAITING_SEND'
+    | 'SENT'
+    | 'RECEIVED'
+    | 'NEEDS_RESEND'
+    | 'BLOCKED';
   card_link_blocked?: boolean;
   church_entry: ChurchEntry | '';
   church_entry_display: string;
@@ -1259,6 +1274,9 @@ export type AppAlertType =
   | 'card_validity_soon'
   | 'card_validity_expired'
   | 'card_link_blocked'
+  | 'card_config_changed'
+  | 'card_member_changed'
+  | 'card_config_info_changed'
   | 'loan_return_today'
   | 'loan_return_soon'
   | 'loan_return_overdue'
@@ -1272,6 +1290,8 @@ export interface AppAlert {
   loan_id?: number;
   link_id?: number;
   recipient_phone_masked?: string;
+  changed_fields?: string[];
+  count?: number;
   item_id?: number;
   item_name?: string;
   borrower_name?: string;
@@ -2724,7 +2744,7 @@ export interface BandSetlist {
 // Carteirinha digital segura (feature 003)
 // ---------------------------------------------------------------------------
 
-export type CardLinkType = 'ADULT' | 'MINOR_DIRECT' | 'GUARDIAN' | 'LEGACY';
+export type CardLinkType = 'ADULT' | 'MINOR_DIRECT' | 'GUARDIAN' | 'RELATIVE' | 'LEGACY';
 export type CardLinkState =
   | 'ACTIVE'
   | 'CONFIRMED'
@@ -2739,12 +2759,14 @@ export interface CardLinkScopePreview {
   name: string;
   label: CardLinkScopeLabel;
   is_minor?: boolean;
+  photo?: string;
 }
 
 export interface CardLinkPhoneOption {
   phone: string;
   label: string;
   member_id: number;
+  photo?: string;
 }
 
 export interface CardLinkPendency {
@@ -2772,11 +2794,25 @@ export interface StaffCardLinkMember {
   is_minor: boolean;
   birth_date: string | null;
   phone: string;
+  photo?: string;
+}
+
+export interface StaffRelativeCardLinkOptions {
+  relative_id: number;
+  name: string;
+  kinship: string;
+  is_minor: boolean;
+  phone: string;
+  normalized_phone: string;
+  photo: string;
+  linked_member_id: number | null;
+  available: boolean;
 }
 
 export interface StaffAdultCardLinkOptions {
   available: boolean;
   phones: CardLinkPhoneOption[];
+  relative_options?: StaffRelativeCardLinkOptions[];
   scope_preview: CardLinkScopePreview[];
   family_scope_preview: CardLinkScopePreview[];
   family_available: boolean;
@@ -2797,6 +2833,7 @@ export interface StaffGuardianCardLinkOptions {
   names: string[];
   kinships: string[];
   phone: string;
+  photo?: string;
   scope_preview: CardLinkScopePreview[];
   max_attempts: number;
   available: boolean;
@@ -2808,6 +2845,7 @@ export interface StaffCardLinkOptions {
   minor_options: {
     minor_direct: StaffMinorDirectOptions;
     guardians: StaffGuardianCardLinkOptions[];
+    has_recipient?: boolean;
   } | null;
   active_links: CardLinkActive[];
   pendencies: CardLinkPendency[];
@@ -2817,6 +2855,7 @@ export interface StaffCardLinkCreatePayload {
   link_type: CardLinkType;
   recipient_phone?: string;
   guardian_relative_id?: number;
+  relative_id?: number;
   include_family?: boolean;
   acknowledge_missing_guardian?: boolean;
 }

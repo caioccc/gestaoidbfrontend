@@ -15,6 +15,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import {
+  IconAlertTriangle,
   IconBell,
   IconBellOff,
   IconCake,
@@ -142,6 +143,9 @@ export default function NotificationBell() {
   const openBell = () => {
     if (!opened) {
       markAsRead();
+      // Atualiza ao abrir o sino; o polling de 60s pode deixar um alerta
+      // recém-criado invisível enquanto a pessoa permanece na listagem.
+      void fetchAlerts();
     }
     setOpened((o) => !o);
   };
@@ -154,6 +158,23 @@ export default function NotificationBell() {
     (a) => a.type === 'card_validity_soon' || a.type === 'card_validity_expired'
   );
   const blockedCardLinks = alerts.filter((a) => a.type === 'card_link_blocked');
+  const configChangedAlerts = alerts.filter(
+    (a) => a.type === 'card_config_changed'
+  );
+  const memberChangedAlerts = alerts.filter(
+    (a) => a.type === 'card_member_changed'
+  );
+  const configInfoAlerts = alerts.filter(
+    (a) => a.type === 'card_config_info_changed'
+  );
+  const configChangedTotal = configChangedAlerts.reduce(
+    (total, alert) => total + (alert.count ?? 1),
+    0
+  );
+  const configInfoTotal = configInfoAlerts.reduce(
+    (total, alert) => total + (alert.count ?? 1),
+    0
+  );
   const loanAlerts = alerts.filter(
     (a) =>
       a.type === 'loan_return_today' ||
@@ -269,6 +290,102 @@ export default function NotificationBell() {
     );
   };
 
+  const changedFieldLabel = (a: AppAlert): string => {
+    const labels = t.membersPage.cardFieldLabels as Record<string, string>;
+    return (a.changed_fields ?? [])
+      .map((field) => labels[field] || field)
+      .join(', ');
+  };
+
+  const renderConfigChangedRow = (a: AppAlert) => (
+    <Box key={alertKey(a, churchId)}>
+      <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+        <IconAlertTriangle
+          size={16}
+          style={{ color: 'var(--mantine-color-orange-6)', flexShrink: 0, marginTop: 2 }}
+        />
+        <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ whiteSpace: 'normal' }}>
+            {t.alertsBell.cardConfigChanged.replace(
+              '{count}',
+              String(a.count ?? 0)
+            )}
+          </Text>
+          {changedFieldLabel(a) && (
+            <Text size="xs" c="dimmed" style={{ whiteSpace: 'normal' }}>
+              {changedFieldLabel(a)}
+            </Text>
+          )}
+          <Button
+            size="compact-xs"
+            variant="light"
+            color="orange"
+            onClick={() => {
+              setOpened(false);
+              router.push('/members?card_resend=1');
+            }}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            {t.alertsBell.cardResendView}
+          </Button>
+        </Stack>
+      </Group>
+    </Box>
+  );
+
+  const renderMemberChangedRow = (a: AppAlert) => (
+    <Box key={alertKey(a, churchId)}>
+      <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+        <IconAlertTriangle
+          size={16}
+          style={{ color: 'var(--mantine-color-orange-6)', flexShrink: 0, marginTop: 2 }}
+        />
+        <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ whiteSpace: 'normal' }}>
+            {t.alertsBell.cardMemberChanged
+              .replace('{name}', a.member_name || '')
+              .replace('{fields}', changedFieldLabel(a))}
+          </Text>
+          {a.member_id ? (
+            <Button
+              size="compact-xs"
+              variant="light"
+              color="orange"
+              onClick={() => {
+                setOpened(false);
+                router.push(`/members?share=${a.member_id}`);
+              }}
+              style={{ alignSelf: 'flex-start' }}
+            >
+              {t.alertsBell.cardResendAction}
+            </Button>
+          ) : null}
+        </Stack>
+      </Group>
+    </Box>
+  );
+
+  const renderConfigInfoRow = (a: AppAlert) => (
+    <Box key={alertKey(a, churchId)}>
+      <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+        <IconIdBadge
+          size={16}
+          style={{ color: 'var(--mantine-color-blue-5)', flexShrink: 0, marginTop: 2 }}
+        />
+        <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ whiteSpace: 'normal' }}>
+            {t.alertsBell.cardConfigInfoChanged}
+          </Text>
+          {changedFieldLabel(a) && (
+            <Text size="xs" c="dimmed" style={{ whiteSpace: 'normal' }}>
+              {changedFieldLabel(a)}
+            </Text>
+          )}
+        </Stack>
+      </Group>
+    </Box>
+  );
+
   const renderBlockedCardRow = (a: AppAlert) => (
     <Box key={alertKey(a, churchId)}>
       <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
@@ -314,7 +431,7 @@ export default function NotificationBell() {
       opened={opened}
       onChange={setOpened}
       position="bottom-end"
-      width={340}
+      width={360}
       shadow="md"
       closeOnClickOutside
     >
@@ -354,7 +471,7 @@ export default function NotificationBell() {
               title={t.alertsBell.empty}
             />
           ) : (
-            <ScrollArea.Autosize mah={320}>
+            <ScrollArea.Autosize mah={420}>
               <Stack gap="xs">
                 {visitorAlerts.length > 0 && (
                   <>
@@ -406,13 +523,61 @@ export default function NotificationBell() {
                     {blockedCardLinks.map(renderBlockedCardRow)}
                   </>
                 )}
-                {cardAlerts.length > 0 && (
+                {configChangedAlerts.length > 0 && (
                   <>
                     {loanAlerts.length +
                       visitorAlerts.length +
                       todayBirthdays.length +
                       upcomingBirthdays.length +
                       blockedCardLinks.length >
+                      0 && <Divider />}
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {t.alertsBell.cardConfigChangedTitle} ({configChangedTotal})
+                    </Text>
+                    {configChangedAlerts.map(renderConfigChangedRow)}
+                  </>
+                )}
+                {memberChangedAlerts.length > 0 && (
+                  <>
+                    {loanAlerts.length +
+                      visitorAlerts.length +
+                      todayBirthdays.length +
+                      upcomingBirthdays.length +
+                      blockedCardLinks.length +
+                      configChangedAlerts.length >
+                      0 && <Divider />}
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {t.alertsBell.cardMemberChangedTitle} ({memberChangedAlerts.length})
+                    </Text>
+                    {memberChangedAlerts.map(renderMemberChangedRow)}
+                  </>
+                )}
+                {configInfoAlerts.length > 0 && (
+                  <>
+                    {loanAlerts.length +
+                      visitorAlerts.length +
+                      todayBirthdays.length +
+                      upcomingBirthdays.length +
+                      blockedCardLinks.length +
+                      configChangedAlerts.length +
+                      memberChangedAlerts.length >
+                      0 && <Divider />}
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {t.alertsBell.cardConfigInfoTitle} ({configInfoTotal})
+                    </Text>
+                    {configInfoAlerts.map(renderConfigInfoRow)}
+                  </>
+                )}
+                {cardAlerts.length > 0 && (
+                  <>
+                    {loanAlerts.length +
+                      visitorAlerts.length +
+                      todayBirthdays.length +
+                      upcomingBirthdays.length +
+                      blockedCardLinks.length +
+                      configChangedAlerts.length +
+                      memberChangedAlerts.length +
+                      configInfoAlerts.length >
                       0 && <Divider />}
                     <Text size="xs" fw={700} c="dimmed" tt="uppercase">
                       {t.alertsBell.cardTitle}

@@ -23,6 +23,7 @@ import {
   IconRefresh,
   IconId,
   IconLink,
+  IconSend,
   IconDotsVertical,
 } from '@tabler/icons-react';
 import PageHeader from '../../../components/PageHeader';
@@ -147,16 +148,30 @@ export default function MembersSection({
       >
         {t.membersPage.viewCard}
       </Menu.Item>
-      {m.card_link_blocked && (
-        <Menu.Item
-          leftSection={<IconLink size={14} />}
-          color="red"
-          onClick={() => setShareMember(m)}
-          data-testid={`member-regenerate-card-link-${m.id}`}
-        >
-          {t.membersPage.regenerateCardLink}
-        </Menu.Item>
-      )}
+      <Menu.Item
+        leftSection={
+          m.card_link_blocked ? (
+            <IconLink size={14} />
+          ) : (
+            <IconSend size={14} />
+          )
+        }
+        color={
+          m.card_link_blocked ? 'red' : m.card_digital_needs_resend ? 'orange' : 'teal'
+        }
+        onClick={() => setShareMember(m)}
+        data-testid={
+          m.card_link_blocked || m.card_digital_needs_resend
+            ? `member-regenerate-card-link-${m.id}`
+            : `member-send-card-link-${m.id}`
+        }
+      >
+        {m.card_link_blocked
+          ? t.membersPage.regenerateCardLink
+          : m.card_digital_needs_resend
+            ? t.membersPage.resendDigitalCard
+            : t.membersPage.sendDigitalCard}
+      </Menu.Item>
       <Menu.Item
         leftSection={<IconPencil size={14} />}
         onClick={() => openEdit(m)}
@@ -216,6 +231,9 @@ export default function MembersSection({
           digitalSent={m.card_digital_sent}
           digitalReceived={m.card_digital_received}
           digitalBlocked={m.card_link_blocked}
+          digitalEverSent={m.card_digital_ever_sent}
+          digitalNeedsResend={m.card_digital_needs_resend}
+          digitalChangedFields={m.card_digital_changed_fields}
           testIdPrefix={`member-listing-delivery-${m.id}`}
         />
       </Table.Td>
@@ -348,6 +366,9 @@ export default function MembersSection({
                           digitalSent={m.card_digital_sent}
                           digitalReceived={m.card_digital_received}
                           digitalBlocked={m.card_link_blocked}
+                          digitalEverSent={m.card_digital_ever_sent}
+                          digitalNeedsResend={m.card_digital_needs_resend}
+                          digitalChangedFields={m.card_digital_changed_fields}
                           testIdPrefix={`member-listing-mobile-delivery-${m.id}`}
                         />
                         <Badge
@@ -376,6 +397,7 @@ export default function MembersSection({
         member={editing}
         areas={areas}
         churchName={churchLabel}
+        members={members}
         cardConfig={cardData.config}
         churchContact={cardData.contact}
         onSave={handleSave}

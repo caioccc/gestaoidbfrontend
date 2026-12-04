@@ -74,6 +74,7 @@ interface RelativeForm {
   birth_date: Date | null;
   phone: string;
   is_guardian?: boolean;
+  linked_member?: number | null;
 }
 
 type GeocodeUiStatus = 'idle' | 'searching' | 'found' | 'not_found' | 'manual';
@@ -158,6 +159,7 @@ interface MemberFormModalProps {
   churchName: string;
   cardConfig?: CardConfig;
   churchContact?: ChurchContact;
+  members?: Member[];
   viewOnly?: boolean;
   onEdit?: () => void;
   onSave?: (
@@ -174,6 +176,7 @@ export default function MemberFormModal({
   churchName,
   cardConfig,
   churchContact,
+  members = [],
   viewOnly = false,
   onEdit,
   onSave,
@@ -243,6 +246,7 @@ export default function MemberFormModal({
       birth_date: isoToDate(r.birth_date || ''),
       phone: r.phone || '',
       is_guardian: Boolean(r.is_guardian),
+      linked_member: r.linked_member ?? null,
     })),
   });
 
@@ -284,6 +288,7 @@ export default function MemberFormModal({
   const [accountOptions, setAccountOptions] = useState<
     { value: string; label: string }[]
   >([]);
+  const [linkedMembers, setLinkedMembers] = useState<Member[]>(members);
 
   useEffect(() => {
     if (!opened || !canLinkAccount) return;
@@ -307,6 +312,23 @@ export default function MemberFormModal({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, canLinkAccount, sessionUser?.church?.id]);
+
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
+    accountsApi
+      .members()
+      .then((list) => {
+        if (active) setLinkedMembers(list);
+      })
+      .catch(() => {
+        // mantém a lista que o pai passou, se houver
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
 
   useEffect(() => {
     if (!opened) return;
@@ -545,6 +567,13 @@ export default function MemberFormModal({
         is_guardian: Boolean(r.is_guardian),
       };
       if (r.id) out.id = r.id;
+      if (r.linked_member) {
+        out.linked_member = r.linked_member;
+      } else if (r.id) {
+        // Staff pode remover explicitamente uma vinculação existente.
+        out.linked_member = null;
+      }
+      // Em parente novo sem vínculo, omite a chave para o backend inferir.
       return out;
     }),
   });
@@ -1147,6 +1176,18 @@ export default function MemberFormModal({
                   locale={locale}
                   readOnly={viewOnly}
                   showGuardian={isMinorBirthDate(form.values.birth_date)}
+                  linkedMemberOptions={
+                    member && linkedMembers.length > 0
+                      ? linkedMembers
+                          .filter((item) => item.id !== member?.id)
+                          .map((item) => ({
+                            value: String(item.id),
+                            label: item.card_number
+                              ? `${item.name} · #${item.card_number}`
+                              : item.name,
+                          }))
+                      : undefined
+                  }
                   onAdd={addRelative}
                   onRemove={removeRelative}
                   onChange={(index, field, value) =>

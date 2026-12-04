@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Checagens rápidas antes do commit; build e suíte completa ficam no pre-push/CI.
+set -eu
+
+if [ "${SKIP_PRECOMMIT:-0}" = "1" ]; then
+  echo "pre-commit ignorado por SKIP_PRECOMMIT=1"
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+echo "[pre-commit] typecheck"
+npx tsc --noEmit
+echo "[pre-commit] testes unitários"
+npm run test:unit

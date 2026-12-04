@@ -148,6 +148,15 @@ export function parseCurrency(value: string | number | null | undefined): number
 }
 
 export function toUpperCamelWords(value: string) {
+  const capitalize = (word: string) =>
+    word
+      .split(/([-\u2010-\u2015'’])/)
+      .map((part) => {
+        if (!part || /^[-\u2010-\u2015'’]$/.test(part)) return part;
+        return `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`;
+      })
+      .join('');
+
   return value
     .trim()
     .split(/\s+/)
@@ -156,7 +165,7 @@ export function toUpperCamelWords(value: string) {
       if (word === word.toUpperCase() && /[A-Z]/.test(word)) {
         return word;
       }
-      return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`;
+      return capitalize(word);
     })
     .join(' ');
 }
@@ -183,22 +192,31 @@ export function isValidEmail(value: string) {
 }
 
 /**
- * Exige nome E sobrenome: duas ou mais palavras, cada uma com 2+ caracteres.
+ * Exige nome E sobrenome: duas ou mais palavras úteis com 2+ caracteres.
  *
- * Ignora acentos e pontuacao, para que "Joao D." e "José da Silva" passem,
- * mas "Joao" ou "J" falhem. Espacos extras no fim sao tolerados.
+ * Partículas de ligação (de/da/do/das/dos/e) e acentos/pontuação não contam
+ * como o sobrenome. Por isso "FULANO TESTE SOUZA E LIMA" e
+ * "José da Silva" passam, mas "Joao" ou "E Silva" falham.
  */
+const NAME_PARTICLES = new Set([
+  'de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du', 'del', 'della',
+  'van', 'von', 'y',
+]);
+
 export function hasFullName(value: string): boolean {
-  const words = String(value ?? '')
+  const meaningful = String(value ?? '')
     .trim()
     .split(/\s+/)
-    .filter(Boolean);
-
-  if (words.length < 2) return false;
-
-  const meaningful = words
+    .filter(Boolean)
     .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((word) => {
+      const normalized = word
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      return !NAME_PARTICLES.has(normalized);
+    });
 
   return meaningful.length >= 2 && meaningful.every((word) => word.length >= 2);
 }

@@ -74,6 +74,41 @@ describe('MemberCardDeliveryBadges', () => {
     );
   });
 
+  it('diferencia reenvio de carteirinha nova com os campos alterados', () => {
+    renderWithProviders(
+      <MemberCardDeliveryBadges
+        physicalReceived={false}
+        digitalSent
+        digitalReceived
+        digitalNeedsResend
+        digitalChangedFields={['member.photo', 'church.card_valid_until']}
+        testIdPrefix="member-delivery"
+      />,
+    );
+
+    expect(screen.getByTestId('member-delivery-digital')).toHaveAttribute(
+      'aria-label',
+      'Digital: Reenviar — Carteirinha desatualizada (Foto, Validade). Reenvie para atualizar.',
+    );
+  });
+
+  it('distingue um novo ciclo aguardando envio de quem nunca enviou', () => {
+    renderWithProviders(
+      <MemberCardDeliveryBadges
+        physicalReceived={false}
+        digitalSent={false}
+        digitalReceived={false}
+        digitalEverSent
+        testIdPrefix="member-delivery"
+      />,
+    );
+
+    expect(screen.getByTestId('member-delivery-digital')).toHaveAttribute(
+      'aria-label',
+      'Digital: Aguardando envio — Novo link gerado; aguardando envio.',
+    );
+  });
+
   it('mantém a carteirinha digital pendente até o envio', () => {
     renderWithProviders(
       <MemberCardDeliveryBadges
