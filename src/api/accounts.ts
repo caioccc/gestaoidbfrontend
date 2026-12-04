@@ -1310,6 +1310,39 @@ export const growthGroupsApi = {
 
   leave: (id: number): Promise<GrowthGroupMembership> =>
     apiClient.post(`/api/accounts/growth-groups/${id}/leave/`, {}).then((r) => r.data),
+
+  membersOfGroup: (id: number): Promise<GrowthGroupMembership[]> =>
+    apiClient
+      .get(`/api/accounts/growth-groups/${id}/members/`)
+      .then((r) => r.data),
+
+  memberGroups: (memberId: number): Promise<GrowthGroupMembership[]> =>
+    apiClient
+      .get('/api/accounts/growth-groups/member-groups/', {
+        params: { member: memberId },
+      })
+      .then((r) => r.data),
+
+  syncMemberGroups: (
+    memberId: number,
+    groupIds: number[],
+  ): Promise<GrowthGroupMembership[]> =>
+    apiClient
+      .post('/api/accounts/growth-groups/sync-member/', {
+        member: memberId,
+        groups: groupIds,
+      })
+      .then((r) => r.data),
+
+  syncGroupMembers: (
+    groupId: number,
+    memberIds: number[],
+  ): Promise<GrowthGroupMembership[]> =>
+    apiClient
+      .post(`/api/accounts/growth-groups/${groupId}/members/sync/`, {
+        members: memberIds,
+      })
+      .then((r) => r.data),
 };
 
 export interface MemberInviteCreatePayload {

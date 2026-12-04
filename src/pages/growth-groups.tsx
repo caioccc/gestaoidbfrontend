@@ -28,6 +28,7 @@ import AuthGuard from '../components/AuthGuard';
 import Layout from '../components/Layout';
 import GrowthGroupsMap, { type SimulationPoint } from '../components/GrowthGroupsMap';
 import GrowthGroupsTable from '../components/GrowthGroupsTable';
+import GrowthGroupMembersModal from '../components/GrowthGroupMembersModal';
 import { SkeletonKpiRow, SkeletonPanel } from '../components/LoadingSkeleton';
 import GrowthGroupFormModal from '../components/GrowthGroupFormModal';
 import { accountsApi, churchLinksApi, growthGroupsApi } from '../api/accounts';
@@ -116,6 +117,7 @@ export default function GrowthGroupsPage() {
   const [saving, setSaving] = useState(false);
   const [toDelete, setToDelete] = useState<GrowthGroup | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [membersGroup, setMembersGroup] = useState<GrowthGroup | null>(null);
 
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [simulation, setSimulation] = useState<SimulationPoint | null>(null);
@@ -307,9 +309,13 @@ export default function GrowthGroupsPage() {
 
         <Stack gap="md">
           {loading ? (
-            <SkeletonKpiRow count={4} cols={{ base: 2, md: 4 }} withHint />
+            <SkeletonKpiRow
+              count={5}
+              cols={{ base: 2, sm: 3, md: 5 }}
+              withHint
+            />
           ) : (
-            <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
+            <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="sm">
               <KpiCard
                 label={t.growthGroups.kpiActive}
                 value={String(stats?.total_active ?? 0)}
@@ -318,6 +324,11 @@ export default function GrowthGroupsPage() {
               <KpiCard
                 label={t.growthGroups.kpiLeaders}
                 value={String(stats?.total_leaders ?? 0)}
+                icon={<IconUsersGroup size={20} />}
+              />
+              <KpiCard
+                label={t.growthGroups.kpiMembers}
+                value={String(stats?.total_members ?? 0)}
                 icon={<IconUsersGroup size={20} />}
               />
               <KpiCard
@@ -462,6 +473,7 @@ export default function GrowthGroupsPage() {
                 onView={viewOnMap}
                 onEdit={openEdit}
                 onDelete={setToDelete}
+                onManageMembers={setMembersGroup}
                 canJoin
                 isJoined={isJoined}
                 joiningId={joiningId}
@@ -478,6 +490,13 @@ export default function GrowthGroupsPage() {
           saving={saving}
           onClose={() => setFormOpen(false)}
           onSaved={handleSaved}
+        />
+
+        <GrowthGroupMembersModal
+          opened={!!membersGroup}
+          group={membersGroup}
+          onClose={() => setMembersGroup(null)}
+          onSaved={load}
         />
 
         <Modal

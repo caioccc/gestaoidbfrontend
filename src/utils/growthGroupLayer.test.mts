@@ -26,6 +26,7 @@ const baseGroup: GrowthGroup = {
   category: 'ADULTS',
   category_display: 'Adultos / Famílias',
   is_full: false,
+  member_count: 0,
   latitude: -7.2,
   longitude: -35.9,
   is_active: true,
@@ -66,6 +67,7 @@ test('buildGrowthGroupMapLayer copies popup fields', () => {
     category_display: 'Adultos / Famílias',
     address: 'Rua Osvaldo Cruz, 1375, Centenário',
     radius_meters: 800,
+    member_count: 0,
     latitude: -7.2,
     longitude: -35.9,
   });

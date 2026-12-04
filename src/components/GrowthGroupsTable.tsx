@@ -44,6 +44,7 @@ interface GrowthGroupsTableProps {
   onView: (group: GrowthGroup) => void;
   onEdit: (group: GrowthGroup) => void;
   onDelete: (group: GrowthGroup) => void;
+  onManageMembers?: (group: GrowthGroup) => void;
   canJoin?: boolean;
   isJoined?: (group: GrowthGroup) => boolean;
   joiningId?: number | null;
@@ -72,6 +73,7 @@ export default function GrowthGroupsTable({
   onView,
   onEdit,
   onDelete,
+  onManageMembers,
   canJoin = false,
   isJoined,
   joiningId,
@@ -96,6 +98,15 @@ export default function GrowthGroupsTable({
       >
         {t.growthGroups.viewOnMap}
       </Menu.Item>
+      {canEdit && onManageMembers && (
+        <Menu.Item
+          leftSection={<IconUsersGroup size={16} />}
+          onClick={() => onManageMembers(g)}
+          data-testid={`gc-manage-members-${g.id}`}
+        >
+          {t.growthGroups.manageMembers}
+        </Menu.Item>
+      )}
       {canEdit && (
         <Menu.Item
           leftSection={<IconEdit size={16} />}
@@ -141,7 +152,7 @@ export default function GrowthGroupsTable({
     return (
       <Paper withBorder>
         <Box visibleFrom="sm">
-          <SkeletonTableCells rows={6} columns={9} rowHeight={44} />
+          <SkeletonTableCells rows={6} columns={10} rowHeight={44} />
         </Box>
         <Stack hiddenFrom="sm" gap="xs" p="sm">
           <SkeletonMobileCards count={6} avatarSize={40} />
@@ -188,6 +199,11 @@ export default function GrowthGroupsTable({
       </Table.Td>
       <Table.Td>{g.leader_name}</Table.Td>
       <Table.Td>{g.host_name || '—'}</Table.Td>
+      <Table.Td>
+        <Text size="sm" data-testid={`gc-members-count-${g.id}`}>
+          {g.member_count}
+        </Text>
+      </Table.Td>
       <Table.Td>{weekdayName(g.weekday)}</Table.Td>
       <Table.Td>{g.time}</Table.Td>
       <Table.Td style={{ maxWidth: 260 }}>
@@ -258,6 +274,7 @@ export default function GrowthGroupsTable({
                   <Table.Th>{t.growthGroups.category}</Table.Th>
                   <Table.Th>{t.growthGroups.leaderLabel}</Table.Th>
                   <Table.Th>{t.growthGroups.hostLabel}</Table.Th>
+                  <Table.Th>{t.growthGroups.membersLabel}</Table.Th>
                   <Table.Th>{t.growthGroups.weekdayLabel}</Table.Th>
                   <Table.Th>{t.growthGroups.timeLabel}</Table.Th>
                   <Table.Th>{t.growthGroups.addressLabel}</Table.Th>
@@ -295,6 +312,22 @@ export default function GrowthGroupsTable({
                   <Text size="xs" c="dimmed" truncate>
                     {g.host_name || '—'}
                   </Text>
+                  <Group gap={4} wrap="nowrap" align="center">
+                    <IconUsersGroup
+                      size={14}
+                      style={{ color: 'var(--mantine-color-dimmed)' }}
+                    />
+                    <Text
+                      size="xs"
+                      c="dimmed"
+                      data-testid={`gc-mobile-members-${g.id}`}
+                    >
+                      {t.growthGroups.memberCount.replace(
+                        '{count}',
+                        String(g.member_count)
+                      )}
+                    </Text>
+                  </Group>
                   <Group gap={4} wrap="nowrap" align="center">
                     <Badge
                       variant="light"

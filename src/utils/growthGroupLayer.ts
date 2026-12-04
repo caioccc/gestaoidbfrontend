@@ -48,6 +48,7 @@ export function buildGrowthGroupMapLayer(groups: GrowthGroup[]): GrowthGroupMapL
         radius_meters: group.radius_meters,
         latitude: group.latitude,
         longitude: group.longitude,
+        member_count: group.member_count ?? 0,
       });
     });
 

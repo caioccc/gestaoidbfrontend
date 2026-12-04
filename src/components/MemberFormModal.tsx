@@ -20,7 +20,7 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { DateInput } from '@mantine/dates';
-import { IconPencil, IconX } from '@tabler/icons-react';
+import { IconMapPin, IconPencil, IconX } from '@tabler/icons-react';
 import ChurchMap from './ChurchMap';
 import ImageUpload from './ImageUpload';
 import MaskedTextInput from './MaskedTextInput';
@@ -29,7 +29,7 @@ import RelativesFormSection from './RelativesFormSection';
 import RegistrationAnalysisBadges from './RegistrationAnalysisBadges';
 import { useLanguage } from '../i18n';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
-import { accountsApi } from '../api/accounts';
+import { accountsApi, growthGroupsApi } from '../api/accounts';
 import {
   hasFullName,
   isValidCpf,
@@ -98,6 +98,7 @@ export interface MemberFormValues {
   church_entry: ChurchEntry | '';
   church_entry_other: string;
   ministry_areas: (number | string)[];
+  growth_group_ids: string[];
     photo: string | null;
     status: MemberStatus;
     user: number | null;
@@ -134,6 +135,7 @@ const EMPTY_FORM: MemberFormValues = {
   church_entry: '',
   church_entry_other: '',
   ministry_areas: [],
+  growth_group_ids: [],
     photo: null,
     status: 'ACTIVE',
     user: null,
@@ -225,6 +227,7 @@ export default function MemberFormModal({
     church_entry: m.church_entry || '',
     church_entry_other: m.church_entry_other || '',
     ministry_areas: (m.ministry_areas || []).map(String),
+    growth_group_ids: [],
     photo: m.photo || null,
     status: m.status,
     user: m.user ?? null,
@@ -289,6 +292,10 @@ export default function MemberFormModal({
     { value: string; label: string }[]
   >([]);
   const [linkedMembers, setLinkedMembers] = useState<Member[]>(members);
+  const [growthGroupOptions, setGrowthGroupOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
+  const [growthGroupsLoading, setGrowthGroupsLoading] = useState(false);
 
   useEffect(() => {
     if (!opened || !canLinkAccount) return;
@@ -329,6 +336,46 @@ export default function MemberFormModal({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
+
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
+    setGrowthGroupsLoading(true);
+    growthGroupsApi
+      .list()
+      .then((list) => {
+        if (!active) return;
+        setGrowthGroupOptions(
+          list.map((g) => ({ value: String(g.id), label: g.name }))
+        );
+      })
+      .catch(() => active && setGrowthGroupOptions([]))
+      .finally(() => active && setGrowthGroupsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [opened]);
+
+  useEffect(() => {
+    if (!opened || !member?.id) return;
+    let active = true;
+    growthGroupsApi
+      .memberGroups(member.id)
+      .then((list) => {
+        if (!active) return;
+        form.setFieldValue(
+          'growth_group_ids',
+          list
+            .filter((item) => item.status === 'ACTIVE')
+            .map((item) => String(item.group))
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, member?.id]);
 
   useEffect(() => {
     if (!opened) return;
@@ -447,6 +494,33 @@ export default function MemberFormModal({
     });
   };
 
+  const hasGeolocateFields =
+    form.values.cep.replace(/\D/g, '').length === 8 &&
+    form.values.street.trim().length > 0 &&
+    form.values.number.trim().length > 0 &&
+    form.values.neighborhood.trim().length > 0;
+
+  const handleGeolocate = () => {
+    if (!hasGeolocateFields) {
+      fb.error(t.memberMap.geolocateMissing);
+      return;
+    }
+    geoAddressRef.current = buildMemberGeocodeQuery(form.values);
+    const seq = ++geoSeqRef.current;
+    setGeocodeUiStatus('searching');
+    void geocodeMemberAddress(form.values).then((result) => {
+      if (seq !== geoSeqRef.current) return;
+      if (result.status !== 'found' || !result.coordinates) {
+        setGeocodeUiStatus('not_found');
+        return;
+      }
+      form.setFieldValue('latitude', result.coordinates.latitude);
+      form.setFieldValue('longitude', result.coordinates.longitude);
+      form.setFieldValue('location_source', 'GEOCODED');
+      setGeocodeUiStatus('found');
+    });
+  };
+
   const validateStep = (fromStep: number) => {
     let valid = true;
     if (fromStep === 0) {
@@ -463,7 +537,7 @@ export default function MemberFormModal({
         );
       }
     }
-    if (valid && fromStep === 2) {
+    if (valid && fromStep === 3) {
       form.values.relatives.forEach((r, i) => {
         const filled =
           r.name.trim() || r.kinship || r.phone.trim() || r.birth_date;
@@ -485,11 +559,11 @@ export default function MemberFormModal({
   };
 
   const goToStep = (target: number) => {
-    const lastStep = viewOnly ? 4 : 3;
+    const lastStep = viewOnly ? 5 : 4;
     const goal = Math.max(0, Math.min(target, lastStep));
 
     if (viewOnly || isEdit) {
-      if (!viewOnly && step === 0 && goal > 0) maybeGeocodeAddressStep();
+      if (!viewOnly && step === 1 && goal > 1) maybeGeocodeAddressStep();
       setStep(goal);
       return;
     }
@@ -504,15 +578,15 @@ export default function MemberFormModal({
         setStep(s);
         return;
       }
-      if (s === 0) maybeGeocodeAddressStep();
+      if (s === 1) maybeGeocodeAddressStep();
     }
     setStep(goal);
   };
 
   const next = () => {
     if (!validateStep(step)) return;
-    if (step === 0) maybeGeocodeAddressStep();
-    setStep((s) => Math.min(s + 1, 3));
+    if (step === 1) maybeGeocodeAddressStep();
+    setStep((s) => Math.min(s + 1, 4));
   };
 
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -612,8 +686,18 @@ export default function MemberFormModal({
       payload.photo = form.values.photo ?? '';
     }
     try {
-      await onSave?.(payload, !!member);
+      const saved = await onSave?.(payload, !!member);
       fb.success(t.membersPage.saved);
+      if (saved && !viewOnly) {
+        try {
+          await growthGroupsApi.syncMemberGroups(
+            saved.id,
+            form.values.growth_group_ids.map(Number)
+          );
+        } catch {
+          fb.error(t.growthGroups.saveError);
+        }
+      }
       form.resetDirty();
       setStep(0);
       onClose();
@@ -700,6 +784,7 @@ export default function MemberFormModal({
 
   const stepTitles = [
     t.membersPage.stepPersonal,
+    t.membersPage.stepAddress,
     t.membersPage.stepMinistry,
     t.membersPage.stepFamily,
     t.membersPage.stepCard,
@@ -870,139 +955,182 @@ export default function MemberFormModal({
                     </Stack>
                   </Grid.Col>
                 </Grid>
-                <Text fw={600} size="sm" mt="md">
-                  {t.membersPage.addressTitle}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {t.registerPage.cepHint}
-                </Text>
-                <Grid>
-                  <Grid.Col span={{ base: 12, sm: 4 }}>
-                    <MaskedTextInput
-                      label={t.membersPage.addressCep}
-                      placeholder="00000-000"
-                      mask="00000-000"
-                      maxLength={9}
-                      readOnly={viewOnly}
-                      value={form.values.cep}
-                      rightSection={cepLoading ? <Loader size="xs" /> : null}
-                      error={form.errors.cep}
-                      onAccept={(value: string) =>
-                        form.setFieldValue('cep', value)
-                      }
-                      onBlur={() => handleCepBlur(form.values.cep)}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={{ base: 12, sm: 8 }}>
-                    <TextInput
-                      label={t.membersPage.addressStreet}
-                      readOnly={viewOnly}
-                      data-testid="member-street"
-                      {...form.getInputProps('street')}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={{ base: 12, sm: 4 }}>
-                    <TextInput
-                      label={t.membersPage.addressNumber}
-                      readOnly={viewOnly}
-                      data-testid="member-number"
-                      {...form.getInputProps('number')}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={12}>
-                    <TextInput
-                      label={t.membersPage.addressComplement}
-                      readOnly={viewOnly}
-                      data-testid="member-complement"
-                      {...form.getInputProps('complement')}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={{ base: 12, sm: 8 }}>
-                    <TextInput
-                      label={t.membersPage.addressNeighborhood}
-                      readOnly={viewOnly}
-                      data-testid="member-neighborhood"
-                      {...form.getInputProps('neighborhood')}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={{ base: 12, sm: 8 }}>
-                    <TextInput
-                      label={t.membersPage.addressCity}
-                      readOnly={viewOnly}
-                      data-testid="member-city"
-                      {...form.getInputProps('city')}
-                    />
-                  </Grid.Col>
-                  <Grid.Col span={{ base: 12, sm: 4 }}>
-                    <TextInput
-                      label={t.membersPage.addressState}
-                      maxLength={2}
-                      readOnly={viewOnly}
-                      data-testid="member-state"
-                      {...form.getInputProps('state')}
-                    />
-                  </Grid.Col>
-                </Grid>
-                <Stack gap="xs" mt="md">
-                  <Group justify="space-between" align="center" wrap="wrap">
-                    <Text fw={600} size="sm">
-                      {t.memberMap.formTitle}
-                    </Text>
-                    {canEditCoordinates &&
-                      form.values.latitude !== null &&
-                      form.values.longitude !== null && (
-                        <Button
-                          size="xs"
-                          variant="subtle"
-                          color="gray"
-                          leftSection={<IconX size={13} />}
-                          onClick={() => {
-                            form.setFieldValue('latitude', null);
-                            form.setFieldValue('longitude', null);
-                            form.setFieldValue('location_source', 'UNKNOWN');
-                            geoAddressRef.current = '';
-                            setGeocodeUiStatus('idle');
-                          }}
-                        >
-                          {t.memberMap.clearPoint}
-                        </Button>
-                      )}
-                  </Group>
-                  <Text size="xs" c="dimmed">
-                    {canEditCoordinates
-                      ? t.memberMap.formHint
-                      : t.memberMap.formHintReadOnly}
-                  </Text>
-                  <Text size="xs" c={form.values.latitude === null ? 'dimmed' : 'blue'}>
-                    {form.values.latitude === null ||
-                    form.values.longitude === null
-                      ? t.memberMap.coordsNone
-                      : `${t.memberMap.coordsLabel}: ${form.values.latitude.toFixed(5)}, ${form.values.longitude.toFixed(5)}`}
-                  </Text>
-                  {canEditCoordinates && (
-                    <ChurchMap
-                      latitude={form.values.latitude}
-                      longitude={form.values.longitude}
-                      draggable
-                      onMove={(lat, lng) => {
-                        form.setFieldValue('latitude', lat);
-                        form.setFieldValue('longitude', lng);
-                        form.setFieldValue('location_source', 'MANUAL');
-                        setGeocodeUiStatus('manual');
-                      }}
-                      onPick={(lat, lng) => {
-                        form.setFieldValue('latitude', lat);
-                        form.setFieldValue('longitude', lng);
-                        form.setFieldValue('location_source', 'MANUAL');
-                        setGeocodeUiStatus('manual');
-                      }}
-                      hint={t.memberMap.formMapHint}
-                    />
-                  )}
-                </Stack>
               </Stack>
               </ScrollArea.Autosize>
             </Stepper.Step>
+
+          <Stepper.Step
+            label={t.membersPage.stepAddress}
+            data-testid="member-step-address"
+          >
+            <ScrollArea.Autosize mah={440} type="auto">
+              <Stack gap="md" pt="xs">
+                <Grid>
+                  <Grid.Col span={{ base: 12, md: 7 }}>
+                    <Text fw={600} size="sm">
+                      {t.membersPage.addressTitle}
+                    </Text>
+                    <Text size="xs" c="dimmed" mt={4}>
+                      {t.registerPage.cepHint}
+                    </Text>
+                    <Grid mt="xs">
+                      <Grid.Col span={{ base: 12, sm: 4 }}>
+                        <MaskedTextInput
+                          label={t.membersPage.addressCep}
+                          placeholder="00000-000"
+                          mask="00000-000"
+                          maxLength={9}
+                          readOnly={viewOnly}
+                          value={form.values.cep}
+                          rightSection={cepLoading ? <Loader size="xs" /> : null}
+                          error={form.errors.cep}
+                          onAccept={(value: string) =>
+                            form.setFieldValue('cep', value)
+                          }
+                          onBlur={() => handleCepBlur(form.values.cep)}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 8 }}>
+                        <TextInput
+                          label={t.membersPage.addressStreet}
+                          readOnly={viewOnly}
+                          data-testid="member-street"
+                          {...form.getInputProps('street')}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 4 }}>
+                        <TextInput
+                          label={t.membersPage.addressNumber}
+                          readOnly={viewOnly}
+                          data-testid="member-number"
+                          {...form.getInputProps('number')}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={12}>
+                        <TextInput
+                          label={t.membersPage.addressComplement}
+                          readOnly={viewOnly}
+                          data-testid="member-complement"
+                          {...form.getInputProps('complement')}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 8 }}>
+                        <TextInput
+                          label={t.membersPage.addressNeighborhood}
+                          readOnly={viewOnly}
+                          data-testid="member-neighborhood"
+                          {...form.getInputProps('neighborhood')}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 8 }}>
+                        <TextInput
+                          label={t.membersPage.addressCity}
+                          readOnly={viewOnly}
+                          data-testid="member-city"
+                          {...form.getInputProps('city')}
+                        />
+                      </Grid.Col>
+                      <Grid.Col span={{ base: 12, sm: 4 }}>
+                        <TextInput
+                          label={t.membersPage.addressState}
+                          maxLength={2}
+                          readOnly={viewOnly}
+                          data-testid="member-state"
+                          {...form.getInputProps('state')}
+                        />
+                      </Grid.Col>
+                    </Grid>
+                    <Stack gap="xs" mt="md">
+                      {canEditCoordinates && (
+                        <Button
+                          leftSection={<IconMapPin size={16} />}
+                          onClick={handleGeolocate}
+                          disabled={!hasGeolocateFields}
+                          loading={geocodeUiStatus === 'searching'}
+                          data-testid="member-geolocate"
+                        >
+                          {t.memberMap.geolocate}
+                        </Button>
+                      )}
+                      <Text size="xs" c={geocodeStatusColor}>
+                        {geocodeStatusText}
+                      </Text>
+                    </Stack>
+                  </Grid.Col>
+                  <Grid.Col span={{ base: 12, md: 5 }}>
+                    <Stack
+                      gap="xs"
+                      style={
+                        isMobile
+                          ? undefined
+                          : { maxWidth: 360, marginInline: 'auto' }
+                      }
+                    >
+                      <Group justify="space-between" align="center" wrap="wrap">
+                        <Text fw={600} size="sm">
+                          {t.memberMap.formTitle}
+                        </Text>
+                        {canEditCoordinates &&
+                          form.values.latitude !== null &&
+                          form.values.longitude !== null && (
+                            <Button
+                              size="xs"
+                              variant="subtle"
+                              color="gray"
+                              leftSection={<IconX size={13} />}
+                              onClick={() => {
+                                form.setFieldValue('latitude', null);
+                                form.setFieldValue('longitude', null);
+                                form.setFieldValue('location_source', 'UNKNOWN');
+                                geoAddressRef.current = '';
+                                setGeocodeUiStatus('idle');
+                              }}
+                            >
+                              {t.memberMap.clearPoint}
+                            </Button>
+                          )}
+                      </Group>
+                      <Text size="xs" c="dimmed">
+                        {canEditCoordinates
+                          ? t.memberMap.formHint
+                          : t.memberMap.formHintReadOnly}
+                      </Text>
+                      <Text
+                        size="xs"
+                        c={form.values.latitude === null ? 'dimmed' : 'blue'}
+                      >
+                        {form.values.latitude === null ||
+                        form.values.longitude === null
+                          ? t.memberMap.coordsNone
+                          : `${t.memberMap.coordsLabel}: ${form.values.latitude.toFixed(5)}, ${form.values.longitude.toFixed(5)}`}
+                      </Text>
+                      {canEditCoordinates && (
+                        <ChurchMap
+                          latitude={form.values.latitude}
+                          longitude={form.values.longitude}
+                          draggable
+                          square={!isMobile}
+                          onMove={(lat, lng) => {
+                            form.setFieldValue('latitude', lat);
+                            form.setFieldValue('longitude', lng);
+                            form.setFieldValue('location_source', 'MANUAL');
+                            setGeocodeUiStatus('manual');
+                          }}
+                          onPick={(lat, lng) => {
+                            form.setFieldValue('latitude', lat);
+                            form.setFieldValue('longitude', lng);
+                            form.setFieldValue('location_source', 'MANUAL');
+                            setGeocodeUiStatus('manual');
+                          }}
+                          hint={t.memberMap.formMapHint}
+                        />
+                      )}
+                    </Stack>
+                  </Grid.Col>
+                </Grid>
+              </Stack>
+            </ScrollArea.Autosize>
+          </Stepper.Step>
 
           <Stepper.Step
             label={t.membersPage.stepMinistry}
@@ -1010,9 +1138,6 @@ export default function MemberFormModal({
           >
             <ScrollArea.Autosize mah={440} type="auto">
               <Stack gap="md" pt="xs">
-                <Text size="xs" c={geocodeStatusColor} ta="right">
-                  {geocodeStatusText}
-                </Text>
                 <SimpleGrid cols={{ base: 1, sm: 2 }}>
                   <Select
                     label={t.membersPage.churchEntry}
@@ -1102,6 +1227,17 @@ export default function MemberFormModal({
                   disabled={viewOnly}
                   data-testid="member-ministry-areas"
                   {...form.getInputProps('ministry_areas')}
+                />
+                <MultiSelect
+                  label={t.membersPage.growthGroups}
+                  placeholder={t.membersPage.growthGroupsPlaceholder}
+                  data={growthGroupOptions}
+                  clearable
+                  searchable
+                  nothingFoundMessage={t.common.noData}
+                  disabled={viewOnly || growthGroupsLoading}
+                  data-testid="member-growth-groups"
+                  {...form.getInputProps('growth_group_ids')}
                 />
                 <Textarea
                   label={t.membersPage.notes}
@@ -1314,7 +1450,7 @@ export default function MemberFormModal({
             >
               {t.membersPage.back}
             </Button>
-            {step < 3 ? (
+            {step < 4 ? (
               <Button onClick={next} data-testid="member-stepper-next">
                 {t.membersPage.next}
               </Button>

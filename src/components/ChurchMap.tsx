@@ -11,6 +11,8 @@ interface ChurchMapProps {
   draggable?: boolean;
   scrollWheelZoom?: boolean;
   hint?: string;
+  height?: number | string;
+  square?: boolean;
 }
 
 export default function ChurchMap({
@@ -21,6 +23,8 @@ export default function ChurchMap({
   draggable = true,
   scrollWheelZoom = true,
   hint,
+  height = 300,
+  square = false,
 }: ChurchMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
@@ -123,7 +127,16 @@ export default function ChurchMap({
     <Box>
       <Box
         ref={containerRef}
-        style={{ height: 300, width: '100%', borderRadius: 8, zIndex: 0 }}
+        style={
+          square
+            ? {
+                width: '100%',
+                aspectRatio: '1 / 1',
+                borderRadius: 8,
+                zIndex: 0,
+              }
+            : { height, width: '100%', borderRadius: 8, zIndex: 0 }
+        }
       />
       {(latitude == null || longitude == null) && (
         <Center mt="xs">

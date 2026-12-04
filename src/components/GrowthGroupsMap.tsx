@@ -65,6 +65,7 @@ function groupPopup(g: GrowthGroup): string {
     `${g.weekday_display} às ${(g.time || '').slice(0, 5)}`,
     `Endereço: ${escapeHtml(g.address)}`,
     `Raio: ${g.radius_meters} m`,
+    `Membros: ${g.member_count ?? 0}`,
     g.is_active ? '' : '<i style="color:#868e96">GC inativo</i>',
   ]
     .filter(Boolean)

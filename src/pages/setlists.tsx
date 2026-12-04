@@ -59,7 +59,7 @@ import type { SupportedLocale } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { musicApi } from '../api/music';
-import { formatMusicalKey } from '../utils/format';
+import { formatMusicalKey, toUpperCamelWords } from '../utils/format';
 import galleryStyles from '../styles/setlistGallery.module.css';
 import { useIsCompactList } from '../hooks/useListBreakpoint';
 import type { Band, BandSetlist, BandSetlistItem } from '../types';
@@ -326,7 +326,7 @@ type AutoplayApi = ReturnType<typeof Autoplay>;
 
 /** Capa da galeria: carrossel em tela cheia, com o autoplay controlado pelo card
  *  (ele Ã© quem sabe se a capa estÃ¡ visÃ­vel na rolagem e se o ponteiro estÃ¡
- *  sobre ela). Os indicadores sÃ£o decorativos â€” o card abre o setlist inteiro
+ *  sobre ela). Os indicadores sÃ£o decorativos — o card abre o setlist inteiro
  *  no modo culto, entÃ£o nÃ£o fazem sentido como destino de teclado. */
 function SetlistGalleryCover({
   setlist,
@@ -400,7 +400,7 @@ function SetlistGalleryCard({
   /* O autoplay Ã© dirigido aqui, e nÃ£o pelo plugin, porque duas condiÃ§Ãµes
    * externas ao carousel o afetam: a capa sÃ³ deve animar quando estÃ¡ visÃ­vel
    * na rolagem (senÃ£o sÃ£o N timers ociosos), e precisa parar enquanto o ponteiro
-   * estÃ¡ sobre o card â€” o cluster de aÃ§Ãµes Ã© irmÃ£o da capa, entÃ£o o
+   * estÃ¡ sobre o card — o cluster de aÃ§Ãµes Ã© irmÃ£o da capa, entÃ£o o
    * stopOnMouseEnter do Embla nÃ£o dispara quando o usuÃ¡rio mira nos botÃµes. */
   const autoplay = useRef<AutoplayApi>(
     Autoplay({
@@ -446,18 +446,7 @@ function SetlistGalleryCard({
     }
   };
 
-  const songSummary =
-    items
-      .slice(0, 3)
-      .map((item) => `${item.order}. ${item.song_title}`)
-      .join(' â€¢ ') + (items.length > 3 ? ' â€¦' : '');
-
-  const credits = [
-    setlist.created_by_name ? `${t.music.setlistCreatedBy}: ${setlist.created_by_name}` : null,
-    setlist.band_name ? `${t.music.setlistBand}: ${setlist.band_name}` : null,
-  ]
-    .filter(Boolean)
-    .join(' â€¢ ');
+  const title = toUpperCamelWords(setlist.description || '');
 
   return (
     <Card
@@ -602,10 +591,48 @@ function SetlistGalleryCard({
 
       <div className={galleryStyles.meta}>
         <span className={galleryStyles.title} title={setlist.description}>
-          {setlist.description || 'â€”'}
+          {title || '—'}
         </span>
-        <span className={galleryStyles.subtitle}>{credits || 'â€”'}</span>
-        {songSummary ? <span className={galleryStyles.summary}>{songSummary}</span> : null}
+        {setlist.band_name ? (
+          <span
+            className={galleryStyles.bandPill}
+            style={setlist.band_color ? { backgroundColor: setlist.band_color } : undefined}
+          >
+            {setlist.band_name}
+          </span>
+        ) : null}
+        <span className={galleryStyles.subtitle}>
+          {t.music.setlistCreatedBy}: {setlist.created_by_name || '—'}
+        </span>
+        {hasSongs ? (
+          <Stack gap={2} className={galleryStyles.songList}>
+            {items.slice(0, 3).map((item) => (
+              <Text
+                key={item.id}
+                component="div"
+                size="xs"
+                c="dimmed"
+                truncate
+                title={`${item.order}. ${item.song_title}${
+                  item.custom_key ? ` (${formatMusicalKey(item.custom_key)})` : ''
+                }`}
+              >
+                {item.order}. {item.song_title}
+                {item.custom_key ? (
+                  <Text span c="grape">
+                    {' '}
+                    ({formatMusicalKey(item.custom_key)})
+                  </Text>
+                ) : null}
+              </Text>
+            ))}
+            {items.length > 3 ? (
+              <Text size="xs" c="dimmed">
+                +{items.length - 3} {t.music.songCountLabel}
+              </Text>
+            ) : null}
+          </Stack>
+        ) : null}
       </div>
     </Card>
   );
@@ -634,7 +661,7 @@ function SetlistListCard({
         <Stack gap={6} style={{ flex: '1 1 280px', minWidth: 0 }}>
             <Box>
               <TruncatedText fw={700} single tooltip={setlist.description}>
-                {setlist.description}
+                {toUpperCamelWords(setlist.description || '')}
               </TruncatedText>
               <Text c="dimmed" size="sm">{formatDateLabel(setlist.date, locale)}</Text>
             </Box>
@@ -670,7 +697,7 @@ function SetlistListCard({
             ) : null}
           </Stack>
           <Text size="xs" c="dimmed" truncate>
-            {t.music.setlistCreatedBy}: {setlist.created_by_name || 'â€”'}
+            {t.music.setlistCreatedBy}: {setlist.created_by_name || '—'}
           </Text>
         </Stack>
         <Group justify="flex-end" style={{ flex: '0 0 auto' }}>
@@ -798,7 +825,7 @@ function SetlistTableView({
                   </Table.Td>
                   <Table.Td>
                     <Group gap={6}>
-                      <Text size="sm">{setlist.description}</Text>
+                      <Text size="sm">{toUpperCamelWords(setlist.description || '')}</Text>
                       {setlist.is_private ? <SetlistPrivateBadge size="xs" /> : null}
                     </Group>
                     {items.length > 0 ? (
@@ -831,14 +858,14 @@ function SetlistTableView({
                     {setlist.theme ? (
                       <Badge variant="light">{setlist.theme}</Badge>
                     ) : (
-                      <Text c="dimmed">â€”</Text>
+                      <Text c="dimmed">—</Text>
                     )}
                   </Table.Td>
                   <Table.Td>
                     {setlist.band_name ? (
                       <Badge variant="dot" color={setlist.band_color}>{setlist.band_name}</Badge>
                     ) : (
-                      <Text c="dimmed">â€”</Text>
+                      <Text c="dimmed">—</Text>
                     )}
                   </Table.Td>
                   <Table.Td>
@@ -848,7 +875,7 @@ function SetlistTableView({
                     </Group>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="sm">{setlist.created_by_name || 'â€”'}</Text>
+                    <Text size="sm">{setlist.created_by_name || '—'}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Group gap={6} wrap="nowrap">

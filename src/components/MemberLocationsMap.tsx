@@ -739,6 +739,7 @@ function buildGcPopup(
     `${translation.memberMap.gcSchedule}: ${escapeHtml(group.weekday_display)} ${escapeHtml(time)}`,
     `${translation.memberMap.gcCategory}: ${escapeHtml(group.category_display)}`,
     `${translation.memberMap.gcAddress}: ${escapeHtml(group.address || '-')}`,
+    `${translation.memberMap.gcMembers}: ${group.member_count ?? 0}`,
     translation.memberMap.gcRadiusMeters.replace(
       '{meters}',
       String(group.radius_meters)

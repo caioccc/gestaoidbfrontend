@@ -30,6 +30,11 @@ vi.mock('../contexts/AuthContext', async (importOriginal) => {
 });
 vi.mock('../api/accounts', () => ({
   accountsApi: { churchUsers, members: vi.fn(() => Promise.resolve([])) },
+  growthGroupsApi: {
+    list: vi.fn(() => Promise.resolve([])),
+    memberGroups: vi.fn(() => Promise.resolve([])),
+    syncMemberGroups: vi.fn(() => Promise.resolve([])),
+  },
 }));
 vi.mock('../hooks/useFeedback', () => ({ useFeedback: () => feedback }));
 vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: () => false }));
@@ -85,6 +90,7 @@ describe('MemberFormModal stepper', () => {
     feedback.error.mockClear();
     feedback.fromError.mockClear();
     roleHelpers.hasRole.mockClear();
+    roleHelpers.isAdmin = false;
   });
 
   it('permite salto livre entre steps na edição', async () => {
@@ -121,6 +127,18 @@ describe('MemberFormModal stepper', () => {
     fireEvent.click(screen.getByTestId('member-step-card'));
 
     expect(screen.getByTestId('member-submit')).toBeTruthy();
+  });
+
+  it('exibe o step de endereço com o botão de geolocalizar desabilitado', async () => {
+    roleHelpers.isAdmin = true;
+    renderForm({ member });
+
+    fireEvent.click(await screen.findByTestId('member-step-address'));
+
+    expect(screen.getByTestId('member-step-address')).toBeTruthy();
+    expect(screen.getByTestId('member-street')).toBeTruthy();
+    const geolocate = screen.getByTestId('member-geolocate') as HTMLButtonElement;
+    expect(geolocate.disabled).toBe(true);
   });
 });
 

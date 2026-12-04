@@ -1845,6 +1845,7 @@ export interface GrowthGroup {
   latitude: number | null;
   longitude: number | null;
   is_active: boolean;
+  member_count: number;
   created_by: number | null;
   created_at: string;
   updated_at: string;
@@ -1861,6 +1862,7 @@ export interface GrowthGroupMapPoint {
   radius_meters: number;
   latitude: number;
   longitude: number;
+  member_count: number;
 }
 
 export interface GrowthGroupMapMissing {
@@ -1903,6 +1905,7 @@ export interface GrowthGroupPayload {
     coverage: number;
     overlap_count: number;
     overlap_ids: number[];
+    total_members: number;
   }
 
   export type MemberInviteStatus =
