@@ -117,6 +117,42 @@ describe('NotificationBell', () => {
     expect(routerPush).toHaveBeenCalledWith('/members');
   });
 
+  it('mostra carteirinhas desatualizadas e leva para a fila de reenvio', async () => {
+    alerts.mockResolvedValue({
+      generated_at: '2026-12-04T15:00:00Z',
+      alerts: [
+        {
+          type: 'card_config_changed',
+          count: 4,
+          changed_fields: ['church.card_valid_until'],
+          date: '2026-12-04',
+        },
+        {
+          type: 'card_member_changed',
+          member_id: 7,
+          member_name: 'Ana Teste',
+          changed_fields: ['member.photo'],
+          date: '2026-12-04',
+        },
+        {
+          type: 'card_config_info_changed',
+          count: 2,
+          changed_fields: ['church.card_primary_color'],
+          date: '2026-12-04',
+        },
+      ],
+    });
+    renderWithProviders(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /alertas/i }));
+
+    expect(await screen.findByText(/4 carteirinha/)).toBeTruthy();
+    expect(screen.getByText(/Ana Teste.*Foto/)).toBeTruthy();
+    expect(screen.getByText(/aparência das carteirinhas digitais/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Ver membros afetados'));
+    expect(routerPush).toHaveBeenCalledWith('/members?card_resend=1');
+  });
+
   it('mostra estado vazio e persiste os alertas vistos ao abrir', async () => {
     alerts.mockResolvedValue({
       generated_at: '2026-11-30T15:00:00Z',

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Accordion,
   Alert,
+  Avatar,
   Badge,
   Box,
   Button,
@@ -50,6 +51,7 @@ type Selection =
   | { kind: 'adult'; phone: string }
   | { kind: 'minor' }
   | { kind: 'guardian'; index: number }
+  | { kind: 'relative'; index: number }
   | null;
 
 const SCOPE_LABEL_KEYS = {
@@ -84,6 +86,22 @@ function PhoneChip({ phone }: { phone: string }) {
     >
       {phone}
     </Badge>
+  );
+}
+
+function PersonAvatar({
+  photo,
+  name,
+  size = 44,
+}: {
+  photo?: string | null;
+  name?: string;
+  size?: number;
+}) {
+  return (
+    <Avatar src={photo || null} radius="xl" size={size} style={{ flexShrink: 0 }}>
+      {name?.trim().charAt(0).toUpperCase() || '?'}
+    </Avatar>
   );
 }
 
@@ -144,6 +162,16 @@ export default function ShareMemberCardModal({
           kind: 'adult',
           phone: data.adult_options.phones[0].phone,
         });
+      } else if (
+        resetState &&
+        data.adult_options?.relative_options?.some((item) => item.available)
+      ) {
+        setSelection({
+          kind: 'relative',
+          index: data.adult_options.relative_options.findIndex(
+            (item) => item.available
+          ),
+        });
       } else if (resetState && data.minor_options?.minor_direct.available) {
         setSelection({ kind: 'minor' });
       } else if (resetState && data.minor_options) {
@@ -174,13 +202,19 @@ export default function ShareMemberCardModal({
   }, [opened, member, loadOptions]);
 
   const pendencies = options?.pendencies ?? [];
+  const hasMinorRecipient = options?.minor_options?.has_recipient !== false;
+  const blockedByNoRecipient = Boolean(
+    options?.minor_options && !hasMinorRecipient,
+  );
   const requiresGuardianAck = Boolean(
     selection?.kind === 'minor' &&
       options?.minor_options &&
-      options.minor_options.guardians.length === 0,
+      options.minor_options.guardians.length === 0 &&
+      hasMinorRecipient,
   );
   const blockedByGuardianAck =
     !generated && requiresGuardianAck && !guardianAck;
+  const blockedByRecipient = blockedByGuardianAck || blockedByNoRecipient;
 
   const pendencyLabel = (pendency: CardLinkPendency): string => {
     const mapped = t.shareCard.pendencies[
@@ -197,6 +231,14 @@ export default function ShareMemberCardModal({
 
   const selectedPayload = () => {
     if (!selection) return null;
+    if (selection.kind === 'relative') {
+      const relative = options?.adult_options?.relative_options?.[selection.index];
+      if (!relative?.available) return null;
+      return {
+        link_type: 'RELATIVE' as const,
+        relative_id: relative.relative_id,
+      };
+    }
     if (selection.kind === 'adult') {
       return {
         link_type: 'ADULT' as const,
@@ -220,6 +262,9 @@ export default function ShareMemberCardModal({
 
   const scopeForSelection = (): CardLinkScopePreview[] => {
     if (!selection) return [];
+    if (selection.kind === 'relative') {
+      return options?.adult_options?.scope_preview ?? [];
+    }
     if (selection.kind === 'adult') {
       const adult = options?.adult_options;
       if (includeFamily && adult?.family_available) {
@@ -240,6 +285,12 @@ export default function ShareMemberCardModal({
 
   const recipientNameForSelection = (): string => {
     if (!options) return '';
+    if (selection?.kind === 'relative') {
+      return (
+        options.adult_options?.relative_options?.[selection.index]?.name ??
+        options.member.name
+      );
+    }
     if (selection?.kind === 'guardian') {
       const guardian = options.minor_options?.guardians[selection.index];
       return guardian?.names[0] || options.member.name;
@@ -255,6 +306,9 @@ export default function ShareMemberCardModal({
 
   const confirmationValue = (): string => {
     if (!options || !selection) return '';
+    if (selection.kind === 'relative') {
+      return t.shareCard.confirmHolder;
+    }
     if (
       selection.kind === 'adult' &&
       includeFamily &&
@@ -278,8 +332,10 @@ export default function ShareMemberCardModal({
       !generating &&
       (!requiresGuardianAck || guardianAck) &&
       (options.adult_options?.available ||
+        options.adult_options?.relative_options?.some((item) => item.available) ||
         options.minor_options?.minor_direct.available ||
-        options.minor_options?.guardians.some((guardian) => guardian.available)),
+        options.minor_options?.guardians.some((guardian) => guardian.available)) &&
+      !blockedByNoRecipient,
   );
 
   useEffect(() => {
@@ -514,16 +570,23 @@ export default function ShareMemberCardModal({
               paddingBottom: 8,
             }}
           >
-            <Stack gap={2}>
-              <Text size="lg" fw={700} data-testid="share-card-member">
-                {member.name}
-              </Text>
-              <Text size="sm" c="dimmed">
-                {blockedByGuardianAck
-                  ? t.shareCard.subtitleGuardianAck
-                  : t.shareCard.subtitle}
-              </Text>
-            </Stack>
+            <Group gap="sm" wrap="nowrap" align="center">
+              <PersonAvatar
+                photo={options?.member.photo}
+                name={member.name}
+                size={48}
+              />
+              <Stack gap={2} style={{ minWidth: 0 }}>
+                <Text size="lg" fw={700} data-testid="share-card-member">
+                  {member.name}
+                </Text>
+                <Text size="sm" c="dimmed">
+                  {blockedByGuardianAck
+                    ? t.shareCard.subtitleGuardianAck
+                    : t.shareCard.subtitle}
+                </Text>
+              </Stack>
+            </Group>
           </Box>
         )}
 
@@ -561,7 +624,7 @@ export default function ShareMemberCardModal({
           </Alert>
         )}
 
-        {!generated && requiresGuardianAck && (
+        {!blockedByNoRecipient && !generated && requiresGuardianAck && (
           <Checkbox
             size="md"
             checked={guardianAck}
@@ -572,7 +635,7 @@ export default function ShareMemberCardModal({
           />
         )}
 
-        {!blockedByGuardianAck && !generated && options?.adult_options && (
+        {!blockedByRecipient && !generated && options?.adult_options && (
           <Stack gap="sm" data-testid="share-card-adult-options">
             <Title order={5}>{t.shareCard.chooseFlow}</Title>
             <Radio.Group
@@ -584,14 +647,16 @@ export default function ShareMemberCardModal({
             >
               <Stack gap="xs">
                 {options.adult_options.phones.map((phone, index) => {
-                  const name =
-                    options.adult_options?.family_scope_preview.find(
-                      (item) => item.member_id === phone.member_id,
-                    )?.name || options.member.name;
+                  const scopeItem = options.adult_options?.family_scope_preview.find(
+                    (item) => item.member_id === phone.member_id,
+                  );
+                  const name = scopeItem?.name || options.member.name;
                   const relation =
                     phone.label === 'Cônjuge'
                       ? t.shareCard.conjuge
                       : t.shareCard.titulo;
+                  const photo =
+                    phone.photo || scopeItem?.photo || options.member.photo;
                   return (
                     <Radio.Card
                       key={`${phone.phone}-${phone.member_id}`}
@@ -603,6 +668,7 @@ export default function ShareMemberCardModal({
                     >
                       <Group wrap="nowrap" align="flex-start" gap="sm">
                         <Radio.Indicator mt={2} />
+                        <PersonAvatar photo={photo} name={name} />
                         <Stack gap={4} style={{ minWidth: 0 }}>
                           <Text size="md" fw={700}>{name}</Text>
                           <Group gap="xs">
@@ -618,7 +684,69 @@ export default function ShareMemberCardModal({
                 })}
               </Stack>
             </Radio.Group>
-            {options.adult_options.family_available && (
+            {(options.adult_options.relative_options ?? []).length > 0 && (
+              <Stack gap="xs" data-testid="share-card-relative-options">
+                <Title order={5}>{t.shareCard.relativeFlow}</Title>
+                <Radio.Group
+                  aria-label={t.shareCard.relativeFlow}
+                  value={
+                    selection?.kind === 'relative'
+                      ? String(selection.index)
+                      : null
+                  }
+                  onChange={(value) => {
+                    if (value !== null) {
+                      setSelection({ kind: 'relative', index: Number(value) });
+                    }
+                  }}
+                >
+                  <Stack gap="xs">
+                    {(options.adult_options.relative_options ?? []).map(
+                      (relative, index) => (
+                        <Radio.Card
+                          key={relative.relative_id}
+                          value={String(index)}
+                          p="md"
+                          radius="md"
+                          disabled={!relative.available}
+                          data-testid={`share-card-relative-${index}`}
+                        >
+                          <Group wrap="nowrap" align="flex-start" gap="sm">
+                            <Radio.Indicator mt={2} />
+                            <PersonAvatar
+                              photo={relative.photo}
+                              name={relative.name}
+                            />
+                            <Stack gap={4} style={{ minWidth: 0 }}>
+                              <Text size="md" fw={700}>{relative.name}</Text>
+                              <Group gap="xs">
+                                <Badge size="sm" variant="light" color="blue">
+                                  {kinshipLabel(relative.kinship)}
+                                </Badge>
+                                {relative.is_minor && (
+                                  <Badge size="sm" variant="light" color="gray">
+                                    {t.shareCard.minorBadge}
+                                  </Badge>
+                                )}
+                                {relative.phone ? (
+                                  <PhoneChip phone={relative.phone} />
+                                ) : (
+                                  <Text size="sm" c="dimmed">
+                                    {t.shareCard.relativeNoPhone}
+                                  </Text>
+                                )}
+                              </Group>
+                            </Stack>
+                          </Group>
+                        </Radio.Card>
+                      ),
+                    )}
+                  </Stack>
+                </Radio.Group>
+              </Stack>
+            )}
+            {options.adult_options.family_available &&
+              selection?.kind !== 'relative' && (
               <Switch
                 checked={includeFamily}
                 onChange={(event) => setIncludeFamily(event.currentTarget.checked)}
@@ -631,16 +759,19 @@ export default function ShareMemberCardModal({
                   description: { fontSize: 14, lineHeight: 1.5 },
                 }}
               />
-            )}
-            {!options.adult_options.available && (
-              <Badge color="gray" variant="light">
-                {t.shareCard.unavailable}
-              </Badge>
-            )}
+              )}
+            {!options.adult_options.available &&
+              !(options.adult_options.relative_options ?? []).some(
+                (relative) => relative.available
+              ) && (
+                <Badge color="gray" variant="light">
+                  {t.shareCard.unavailable}
+                </Badge>
+              )}
           </Stack>
         )}
 
-        {!blockedByGuardianAck && !generated && options?.minor_options && (
+        {!blockedByRecipient && !generated && options?.minor_options && (
           <Stack gap="sm" data-testid="share-card-minor-options">
             <Title order={5}>{t.shareCard.chooseFlow}</Title>
             <Radio.Group
@@ -675,6 +806,7 @@ export default function ShareMemberCardModal({
                 >
                   <Group wrap="nowrap" align="flex-start" gap="sm">
                     <Radio.Indicator mt={2} />
+                    <PersonAvatar photo={options.member.photo} name={options.member.name} />
                     <Stack gap={4} style={{ minWidth: 0 }}>
                       <Text size="md" fw={700}>{options.member.name}</Text>
                       <Group gap="xs">
@@ -697,6 +829,7 @@ export default function ShareMemberCardModal({
                   >
                     <Group wrap="nowrap" align="flex-start" gap="sm">
                       <Radio.Indicator mt={2} />
+                      <PersonAvatar photo={guardian.photo} name={guardian.names[0]} />
                       <Stack gap={4} style={{ minWidth: 0 }}>
                         <Text size="md" fw={700}>{guardian.names.join(' / ')}</Text>
                         <Group gap="xs">
@@ -724,7 +857,7 @@ export default function ShareMemberCardModal({
           </Stack>
         )}
 
-        {!blockedByGuardianAck && !generated && selection && (
+        {!blockedByRecipient && !generated && selection && (
           <Paper withBorder radius="md" p="md" bg="gray.0" data-testid="share-card-scope">
             <Stack gap="md">
               <Group justify="space-between" align="flex-start" gap="xs">
@@ -786,7 +919,7 @@ export default function ShareMemberCardModal({
           </Text>
         )}
 
-        {!blockedByGuardianAck && !generated && (
+        {!blockedByRecipient && !generated && (
           <Button
             type="button"
             size="lg"
@@ -889,7 +1022,7 @@ export default function ShareMemberCardModal({
           </Paper>
         )}
 
-        {!blockedByGuardianAck && generated && renderActiveLinks()}
+        {!blockedByNoRecipient && generated && renderActiveLinks()}
         {generated && revokeSuccess && (
           <Text size="sm" c="green.8" role="status">
             {t.shareCard.revoked}

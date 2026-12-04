@@ -204,6 +204,7 @@ export interface MemberListParams {
   marital_status?: string;
   church_entry?: string;
   photo?: 'with' | 'without';
+  card_status?: string;
   lifecycle_stage?: string;
   discipler?: string;
   unassigned?: '1';

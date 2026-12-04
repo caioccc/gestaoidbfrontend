@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import {
   Box,
@@ -45,6 +45,7 @@ import {
   IconDotsVertical,
   IconBrandWhatsapp,
   IconLink,
+  IconSend,
   IconHierarchy2,
   IconSettings,
   IconAlertTriangle,
@@ -88,6 +89,39 @@ import { cardValidityDate, formatCardDate } from '../utils/memberCard';
 import type { CardConfig, Member, MinistryArea } from '../types';
 
 const MEMBERS_PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+const MEMBERS_FILTER_STORAGE_KEY = 'idb_members_filters_v1';
+
+interface PersistedMembersFilters {
+  search?: string;
+  status?: string | null;
+  area?: string | null;
+  education?: string | null;
+  marital?: string | null;
+  entry?: string | null;
+  photo?: string | null;
+  cardStatus?: string | null;
+  pageSize?: number;
+  page?: number;
+}
+
+function loadPersistedMembersFilters(): PersistedMembersFilters {
+  try {
+    const raw = localStorage.getItem(MEMBERS_FILTER_STORAGE_KEY);
+    if (!raw) return {};
+    const data = JSON.parse(raw) as PersistedMembersFilters;
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedMembersFilters(filters: PersistedMembersFilters): void {
+  try {
+    localStorage.setItem(MEMBERS_FILTER_STORAGE_KEY, JSON.stringify(filters));
+  } catch {
+    // armazenamento indisponível: a navegação segue sem persistência
+  }
+}
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
 
 function MembersTab({
@@ -106,9 +140,12 @@ function MembersTab({
   const { t, locale } = useLanguage();
   const router = useRouter();
   const fb = useFeedback();
+  const [initialFilters] = useState<PersistedMembersFilters>(() =>
+    loadPersistedMembersFilters()
+  );
   const [members, setMembers] = useState<Member[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialFilters.page ?? 1);
   const [areas, setAreas] = useState<MinistryArea[]>([]);
   const [loading, setLoading] = useState(true);
   const [opened, setOpened] = useState(false);
@@ -126,15 +163,27 @@ function MembersTab({
   const [renewOpen, setRenewOpen] = useState(false);
   const [renewDate, setRenewDate] = useState<Date | null>(null);
   const [renewing, setRenewing] = useState(false);
-  const [fSearch, setFSearch] = useState('');
-  const [dbSearch, setDbSearch] = useState('');
-  const [fStatus, setFStatus] = useState<string | null>(null);
-  const [fArea, setFArea] = useState<string | null>(null);
-  const [fEducation, setFEducation] = useState<string | null>(null);
-  const [fMarital, setFMarital] = useState<string | null>(null);
-  const [fEntry, setFEntry] = useState<string | null>(null);
-  const [pageSize, setPageSize] = useState(10);
-  const [fPhoto, setFPhoto] = useState<string | null>(null);
+  const [fSearch, setFSearch] = useState(initialFilters.search ?? '');
+  const [dbSearch, setDbSearch] = useState(initialFilters.search ?? '');
+  const [fStatus, setFStatus] = useState<string | null>(initialFilters.status ?? null);
+  const [fArea, setFArea] = useState<string | null>(initialFilters.area ?? null);
+  const [fEducation, setFEducation] = useState<string | null>(
+    initialFilters.education ?? null
+  );
+  const [fMarital, setFMarital] = useState<string | null>(
+    initialFilters.marital ?? null
+  );
+  const [fEntry, setFEntry] = useState<string | null>(initialFilters.entry ?? null);
+  const [pageSize, setPageSize] = useState(
+    MEMBERS_PAGE_SIZE_OPTIONS.includes(initialFilters.pageSize ?? 10)
+      ? initialFilters.pageSize ?? 10
+      : 10
+  );
+  const [fPhoto, setFPhoto] = useState<string | null>(initialFilters.photo ?? null);
+  const [fCardStatus, setFCardStatus] = useState<string | null>(
+    initialFilters.cardStatus ?? null
+  );
+  const loadSeq = useRef(0);
   const [dPhoto, setDPhoto] = useState<string | null>(null);
   const isWide = useMediaQuery('(min-width: 1300px)');
   const isMobile = useIsMobile();
@@ -145,11 +194,38 @@ function MembersTab({
   const [dEducation, setDEducation] = useState<string | null>(null);
   const [dMarital, setDMarital] = useState<string | null>(null);
   const [dEntry, setDEntry] = useState<string | null>(null);
+  const [dCardStatus, setDCardStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(() => setDbSearch(fSearch), 300);
     return () => clearTimeout(handle);
   }, [fSearch]);
+
+  useEffect(() => {
+    savePersistedMembersFilters({
+      search: fSearch,
+      status: fStatus,
+      area: fArea,
+      education: fEducation,
+      marital: fMarital,
+      entry: fEntry,
+      photo: fPhoto,
+      cardStatus: fCardStatus,
+      pageSize,
+      page,
+    });
+  }, [
+    fSearch,
+    fStatus,
+    fArea,
+    fEducation,
+    fMarital,
+    fEntry,
+    fPhoto,
+    fCardStatus,
+    pageSize,
+    page,
+  ]);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -176,6 +252,31 @@ function MembersTab({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.share]);
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    const raw = router.query.card_resend;
+    const requested = Array.isArray(raw) ? raw[0] : raw;
+    if (requested !== '1') return;
+    // A fila de reenvio é o recorte principal: limpa filtros antigos que
+    // poderiam esconder justamente os membros afetados.
+    setFSearch('');
+    setDbSearch('');
+    setFStatus(null);
+    setFArea(null);
+    setFEducation(null);
+    setFMarital(null);
+    setFEntry(null);
+    setFPhoto(null);
+    setPage(1);
+    setFCardStatus('needs_resend');
+    const query = { ...router.query };
+    delete query.card_resend;
+    router.replace({ pathname: router.pathname, query }, undefined, {
+      shallow: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.card_resend]);
 
   const statusFilterOptions = [
     { value: 'ACTIVE', label: t.membersPage.active },
@@ -206,6 +307,14 @@ function MembersTab({
     { value: 'with', label: t.membersPage.photoWith },
     { value: 'without', label: t.membersPage.photoWithout },
   ];
+  const cardStatusFilterOptions = [
+    { value: 'never_sent', label: t.membersPage.cardStatusNeverSent },
+    { value: 'awaiting_send', label: t.membersPage.cardStatusAwaitingSend },
+    { value: 'sent', label: t.membersPage.cardStatusSent },
+    { value: 'received', label: t.membersPage.cardStatusReceived },
+    { value: 'needs_resend', label: t.membersPage.cardStatusNeedsResend },
+    { value: 'blocked', label: t.membersPage.cardStatusBlocked },
+  ];
   const entryFilterOptions = [
     { value: 'ACLAMACAO', label: t.membersPage.entryAclamacao },
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
@@ -223,6 +332,7 @@ function MembersTab({
     if (fMarital) params.marital_status = fMarital;
     if (fEntry) params.church_entry = fEntry;
     if (fPhoto) params.photo = fPhoto;
+    if (fCardStatus) params.card_status = fCardStatus;
     return params;
   };
 
@@ -233,7 +343,8 @@ function MembersTab({
     !!fEducation ||
     !!fMarital ||
     !!fEntry ||
-    !!fPhoto;
+    !!fPhoto ||
+    !!fCardStatus;
 
   const clearFilters = () => {
     setFSearch('');
@@ -243,13 +354,20 @@ function MembersTab({
     setFMarital(null);
     setFEntry(null);
     setFPhoto(null);
+    setFCardStatus(null);
     setPage(1);
   };
 
   // A busca continua visivel na barra, entao nao conta como filtro "escondido".
-  const activeFilterCount = [fStatus, fArea, fEducation, fMarital, fEntry, fPhoto].filter(
-    Boolean
-  ).length;
+  const activeFilterCount = [
+    fStatus,
+    fArea,
+    fEducation,
+    fMarital,
+    fEntry,
+    fPhoto,
+    fCardStatus,
+  ].filter(Boolean).length;
 
   const openFilterDrawer = () => {
     setDStatus(fStatus);
@@ -258,6 +376,7 @@ function MembersTab({
     setDMarital(fMarital);
     setDEntry(fEntry);
     setDPhoto(fPhoto);
+    setDCardStatus(fCardStatus);
     setFilterDrawerOpen(true);
   };
 
@@ -279,6 +398,7 @@ function MembersTab({
     setDMarital(null);
     setDEntry(null);
     setDPhoto(null);
+    setDCardStatus(null);
   };
 
   const openRenew = () => {
@@ -407,6 +527,7 @@ function MembersTab({
   ].replace('{date}', formatCardDate(validityDate));
 
   const load = useCallback(() => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     const params = {
       page,
@@ -415,6 +536,8 @@ function MembersTab({
     };
     Promise.all([accountsApi.membersPage(params), accountsApi.ministryAreas()])
       .then(([{ results, count }, areasData]) => {
+        // Ignora uma resposta antiga que chegue depois de um filtro novo.
+        if (seq !== loadSeq.current) return;
         setMembers(results);
         setTotal(count);
         setAreas(areasData);
@@ -424,13 +547,27 @@ function MembersTab({
         }
       })
       .catch(() => {
+        if (seq !== loadSeq.current) return;
         setMembers([]);
         setTotal(0);
         setAreas([]);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (seq === loadSeq.current) setLoading(false);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, dbSearch, fStatus, fArea, fEducation, fMarital, fEntry, fPhoto]);
+  }, [
+    page,
+    pageSize,
+    dbSearch,
+    fStatus,
+    fArea,
+    fEducation,
+    fMarital,
+    fEntry,
+    fPhoto,
+    fCardStatus,
+  ]);
 
   useEffect(() => {
     load();
@@ -599,17 +736,31 @@ function MembersTab({
           ? t.publicForm.submitting
           : t.membersPage.sendRegistrationLink}
       </Menu.Item>
+      <Menu.Item
+        leftSection={
+          m.card_link_blocked ? (
+            <IconLink size={14} />
+          ) : (
+            <IconSend size={14} />
+          )
+        }
+        color={
+          m.card_link_blocked ? 'red' : m.card_digital_needs_resend ? 'orange' : 'teal'
+        }
+        onClick={() => setShareMember(m)}
+        data-testid={
+          m.card_link_blocked || m.card_digital_needs_resend
+            ? `member-regenerate-card-link-${m.id}`
+            : `member-send-card-link-${m.id}`
+        }
+      >
+        {m.card_link_blocked
+          ? t.membersPage.regenerateCardLink
+          : m.card_digital_needs_resend
+            ? t.membersPage.resendDigitalCard
+            : t.membersPage.sendDigitalCard}
+      </Menu.Item>
       <Menu.Divider />
-      {m.card_link_blocked && (
-        <Menu.Item
-          leftSection={<IconLink size={14} />}
-          color="red"
-          onClick={() => setShareMember(m)}
-          data-testid={`member-regenerate-card-link-${m.id}`}
-        >
-          {t.membersPage.regenerateCardLink}
-        </Menu.Item>
-      )}
       <Menu.Item
         leftSection={<IconPencil size={14} />}
         onClick={() => openEdit(m)}
@@ -701,6 +852,9 @@ function MembersTab({
           digitalSent={m.card_digital_sent}
           digitalReceived={m.card_digital_received}
           digitalBlocked={m.card_link_blocked}
+          digitalEverSent={m.card_digital_ever_sent}
+          digitalNeedsResend={m.card_digital_needs_resend}
+          digitalChangedFields={m.card_digital_changed_fields}
           testIdPrefix={`member-delivery-${m.id}`}
         />
       </Table.Td>
@@ -1048,6 +1202,19 @@ function MembersTab({
                 w={150}
                 data-testid="members-filter-photo"
               />
+              <Select
+                placeholder={t.membersPage.filterCardStatus}
+                clearable
+                size="sm"
+                data={cardStatusFilterOptions}
+                value={fCardStatus}
+                onChange={(v) => {
+                  setFCardStatus(v);
+                  setPage(1);
+                }}
+                w={170}
+                data-testid="members-filter-card-status"
+              />
               <Button
                 variant="subtle"
                 size="xs"
@@ -1137,6 +1304,15 @@ function MembersTab({
               value={dPhoto}
               onChange={setDPhoto}
               data-testid="members-draft-photo"
+            />
+            <Select
+              label={t.membersPage.filterCardStatus}
+              placeholder={t.membersPage.filterCardStatus}
+              clearable
+              data={cardStatusFilterOptions}
+              value={dCardStatus}
+              onChange={setDCardStatus}
+              data-testid="members-draft-card-status"
             />
           </Stack>
           <Group gap="xs" wrap="nowrap">
@@ -1270,6 +1446,9 @@ function MembersTab({
                         digitalSent={m.card_digital_sent}
                         digitalReceived={m.card_digital_received}
                         digitalBlocked={m.card_link_blocked}
+                        digitalEverSent={m.card_digital_ever_sent}
+                        digitalNeedsResend={m.card_digital_needs_resend}
+                        digitalChangedFields={m.card_digital_changed_fields}
                         testIdPrefix={`member-mobile-delivery-${m.id}`}
                       />
                     </Box>
@@ -1339,6 +1518,7 @@ function MembersTab({
         member={editing}
         areas={areas}
         churchName={churchName}
+        members={members}
         cardConfig={cardConfig}
         churchContact={churchContact}
         onSave={handleSave}
@@ -1350,6 +1530,7 @@ function MembersTab({
         member={viewing}
         areas={areas}
         churchName={churchName}
+        members={members}
         cardConfig={cardConfig}
         churchContact={churchContact}
         viewOnly

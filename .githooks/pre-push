@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Suíte completa e build antes de enviar a branch.
+set -eu
+
+if [ "${SKIP_PREPUSH:-0}" = "1" ]; then
+  echo "pre-push ignorado por SKIP_PREPUSH=1"
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+echo "[pre-push] testes de utilitários e unitários"
+npm test
+echo "[pre-push] build"
+npm run build

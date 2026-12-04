@@ -15,6 +15,9 @@ interface MemberCardDeliveryBadgesProps {
   digitalSent: boolean;
   digitalReceived: boolean;
   digitalBlocked?: boolean;
+  digitalEverSent?: boolean;
+  digitalNeedsResend?: boolean;
+  digitalChangedFields?: string[];
   size?: 'xs' | 'sm';
   testIdPrefix?: string;
 }
@@ -24,31 +27,54 @@ export default function MemberCardDeliveryBadges({
   digitalSent,
   digitalReceived,
   digitalBlocked = false,
+  digitalEverSent = false,
+  digitalNeedsResend = false,
+  digitalChangedFields = [],
   size = 'xs',
   testIdPrefix,
 }: MemberCardDeliveryBadgesProps) {
   const { t } = useLanguage();
-  const digitalState = digitalReceived
-    ? 'received'
-    : digitalBlocked
-      ? 'blocked'
-      : digitalSent
-        ? 'sent'
-        : 'pending';
-  const digitalStatus = digitalReceived
-    ? t.membersPage.cardReceived
-    : digitalBlocked
+  const digitalState = digitalNeedsResend
+    ? 'resend'
+    : digitalReceived
+      ? 'received'
+      : digitalBlocked
+        ? 'blocked'
+        : digitalSent
+          ? 'sent'
+          : digitalEverSent
+            ? 'awaiting'
+            : 'pending';
+  const digitalStatus =
+    digitalState === 'blocked'
       ? t.membersPage.cardBlocked
-      : digitalSent
-        ? t.membersPage.cardSent
-        : t.membersPage.cardPending;
-  const digitalHint = digitalReceived
-    ? t.membersPage.digitalReceivedHint
-    : digitalBlocked
+      : digitalState === 'resend'
+        ? t.membersPage.cardResend
+        : digitalState === 'received'
+          ? t.membersPage.cardReceived
+          : digitalState === 'sent'
+            ? t.membersPage.cardSent
+            : digitalState === 'awaiting'
+              ? t.membersPage.cardAwaitingSend
+              : t.membersPage.cardPending;
+  const fieldLabels = t.membersPage.cardFieldLabels as Record<string, string>;
+  const changedLabel = digitalChangedFields
+    .map((field) => fieldLabels[field] || field)
+    .join(', ');
+  const digitalHint =
+    digitalState === 'blocked'
       ? t.membersPage.digitalBlockedHint
-      : digitalSent
-        ? t.membersPage.digitalSentHint
-        : t.membersPage.digitalPendingHint;
+      : digitalState === 'resend'
+        ? (changedLabel
+            ? t.membersPage.digitalResendHint.replace('{fields}', changedLabel)
+            : t.membersPage.digitalResendHintNoFields)
+        : digitalState === 'received'
+          ? t.membersPage.digitalReceivedHint
+          : digitalState === 'sent'
+            ? t.membersPage.digitalSentHint
+            : digitalState === 'awaiting'
+              ? t.membersPage.digitalAwaitingHint
+              : t.membersPage.digitalPendingHint;
   const items = [
     {
       key: 'physical',
@@ -78,14 +104,16 @@ export default function MemberCardDeliveryBadges({
           ? 'teal'
           : digitalState === 'blocked'
             ? 'red'
-            : digitalState === 'sent'
-              ? 'blue'
-              : 'gray',
+            : digitalState === 'resend'
+              ? 'orange'
+              : digitalState === 'sent'
+                ? 'blue'
+                : 'gray',
       icon: <IconDeviceMobile size={12} />,
       rightIcon:
         digitalState === 'received' ? (
           <IconCheck size={12} />
-        ) : digitalState === 'blocked' ? (
+        ) : digitalState === 'blocked' || digitalState === 'resend' ? (
           <IconAlertTriangle size={12} />
         ) : digitalState === 'sent' ? (
           <IconSend size={12} />

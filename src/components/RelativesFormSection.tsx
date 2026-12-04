@@ -15,6 +15,7 @@ export interface RelativeFormValue {
   birth_date: Date | null;
   phone: string;
   is_guardian?: boolean;
+  linked_member?: number | null;
 }
 
 interface RelativesFormSectionProps {
@@ -31,6 +32,7 @@ interface RelativesFormSectionProps {
   readOnly?: boolean;
   /** Exibe o marcador de responsável legal; usado no cadastro staff de menor. */
   showGuardian?: boolean;
+  linkedMemberOptions?: { value: string; label: string }[];
   onAdd: () => void;
   onRemove: (index: number) => void;
   onChange: <K extends keyof RelativeFormValue>(
@@ -57,6 +59,7 @@ export default function RelativesFormSection({
   locale,
   readOnly = false,
   showGuardian = false,
+  linkedMemberOptions,
   onAdd,
   onRemove,
   onChange,
@@ -153,6 +156,27 @@ export default function RelativesFormSection({
                   )}
                 </Grid.Col>
               </Grid>
+              {linkedMemberOptions && (
+                <Select
+                  mt="sm"
+                  label={t.membersPage.relativeLinkedMember}
+                  description={t.membersPage.relativeLinkedMemberHint}
+                  placeholder={t.membersPage.relativeLinkedMemberPlaceholder}
+                  data={linkedMemberOptions}
+                  searchable
+                  clearable
+                  disabled={readOnly}
+                  value={r.linked_member ? String(r.linked_member) : null}
+                  onChange={(value) =>
+                    onChange(
+                      i,
+                      'linked_member',
+                      value ? Number(value) : null
+                    )
+                  }
+                  data-testid={`${testIdPrefix}-relative-linked-member-${i}`}
+                />
+              )}
               {showGuardian && (
                 <Checkbox
                   mt="sm"

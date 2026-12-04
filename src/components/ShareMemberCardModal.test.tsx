@@ -228,6 +228,71 @@ describe('ShareMemberCardModal', () => {
     );
   });
 
+  it('oferece parente vinculado como destinatário e envia o parente escolhido', async () => {
+    cardLinkOptions.mockResolvedValue({
+      ...adultOptions,
+      adult_options: {
+        ...adultOptions.adult_options!,
+        relative_options: [
+          {
+            relative_id: 77,
+            name: 'Tio João',
+            kinship: 'OUTRO',
+            is_minor: false,
+            phone: '(83) 97777-0009',
+            normalized_phone: '5583977770009',
+            photo: '',
+            linked_member_id: null,
+            available: true,
+          },
+        ],
+      },
+    });
+
+    renderModal();
+
+    expect(await screen.findByTestId('share-card-relative-options')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('share-card-relative-0'));
+    expect(screen.getByText('Data de nascimento do titular')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('share-card-generate'));
+
+    await waitFor(() =>
+      expect(createCardLink).toHaveBeenCalledWith(42, {
+        link_type: 'RELATIVE',
+        relative_id: 77,
+      }),
+    );
+  });
+
+  it('não oferece envio nem consentimento quando o menor não tem telefone nem parente', async () => {
+    cardLinkOptions.mockResolvedValue({
+      ...adultOptions,
+      adult_options: null,
+      minor_options: {
+        minor_direct: {
+          available: false,
+          phone: '',
+          scope_preview: [],
+          max_attempts: 3,
+        },
+        guardians: [],
+        has_recipient: false,
+      },
+      pendencies: [
+        { code: 'MISSING_PHONE', message: 'Sem telefone.' },
+        { code: 'MISSING_GUARDIAN', message: 'Sem responsável.' },
+      ],
+    });
+
+    renderModal();
+
+    expect(await screen.findByTestId('share-card-pendencies')).toBeTruthy();
+    expect(screen.queryByTestId('share-card-guardian-ack')).toBeNull();
+    expect(screen.queryByTestId('share-card-minor-options')).toBeNull();
+    expect(screen.queryByTestId('share-card-scope')).toBeNull();
+    expect(screen.queryByTestId('share-card-generate')).toBeNull();
+  });
+
   it('mostra o telefone no envio direto ao menor', async () => {
     cardLinkOptions.mockResolvedValue({
       ...adultOptions,
