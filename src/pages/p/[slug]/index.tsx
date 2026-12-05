@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import type { GetServerSideProps } from 'next';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import {
@@ -31,16 +32,100 @@ import type {
   PublicChurchLinksPayload,
 } from '../../../types';
 import { useFeedback } from '../../../hooks/useFeedback';
+import GoogleTagManager from '../../../components/GoogleTagManager';
+import {
+  buildLinkAggregatorSeo,
+  linkAggregatorStructuredDataJson,
+} from '../../../utils/linkAggregatorSeo';
 
-export default function PublicLinksPage() {
+interface PublicLinksPageProps {
+  initialData: PublicChurchLinksPayload | null;
+  initialSlug: string;
+  canonicalUrl: string;
+}
+
+function resolveOrigin(req: {
+  headers: Record<string, string | string[] | undefined>;
+}): string {
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const host = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost || req.headers.host;
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const proto =
+    (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
+      ?.split(',')[0]
+      ?.trim() || 'https';
+  const hostValue = (Array.isArray(host) ? host[0] : host)?.split(',')[0]?.trim();
+  if (hostValue) return `${proto}://${hostValue}`;
+  return (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+}
+
+export const getServerSideProps: GetServerSideProps<PublicLinksPageProps> = async (
+  context,
+) => {
+  const slug =
+    typeof context.params?.slug === 'string' ? context.params.slug.trim() : '';
+  const origin = resolveOrigin(context.req);
+  if (!slug) return { notFound: true };
+
+  const apiBase = (
+    process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:8000'
+  ).replace(/\/$/, '');
+  const endpoint = `${apiBase}/api/accounts/public/churches/${encodeURIComponent(slug)}/links/`;
+  const fallbackCanonical = `${origin}/p/${encodeURIComponent(slug)}`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch(endpoint, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+
+    if (response.status === 404) {
+      return { notFound: true };
+    }
+    if (!response.ok) {
+      return {
+        props: { initialData: null, initialSlug: slug, canonicalUrl: fallbackCanonical },
+      };
+    }
+
+    const initialData = (await response.json()) as PublicChurchLinksPayload;
+    const canonicalSlug = initialData?.church?.slug || slug;
+    const canonicalUrl = `${origin}/p/${encodeURIComponent(canonicalSlug)}`;
+
+    context.res.setHeader(
+      'Cache-Control',
+      'public, s-maxage=300, stale-while-revalidate=600',
+    );
+
+    return { props: { initialData, initialSlug: slug, canonicalUrl } };
+  } catch {
+    return {
+      props: { initialData: null, initialSlug: slug, canonicalUrl: fallbackCanonical },
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+export default function PublicLinksPage({
+  initialData,
+  initialSlug,
+  canonicalUrl,
+}: PublicLinksPageProps) {
   const { t } = useLanguage();
   const fb = useFeedback();
   const { colorScheme } = useMantineColorScheme();
   const router = useRouter();
-  const slug = typeof router.query.slug === 'string' ? router.query.slug : '';
+  const slug =
+    typeof router.query.slug === 'string' && router.query.slug
+      ? router.query.slug
+      : initialSlug;
 
-  const [data, setData] = useState<PublicChurchLinksPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PublicChurchLinksPayload | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState(false);
   const [pixLink, setPixLink] = useState<PublicChurchLink | null>(null);
   const [pixAmount, setPixAmount] = useState<string>('');
@@ -50,6 +135,12 @@ export default function PublicLinksPage() {
 
   useEffect(() => {
     if (!slug) return;
+    if (initialData && initialSlug === slug) {
+      setData(initialData);
+      setLoading(false);
+      setError(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(false);
@@ -67,7 +158,7 @@ export default function PublicLinksPage() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, initialData, initialSlug]);
 
   const openPix = (link: PublicChurchLink) => {
     setPixLink(link);
@@ -197,16 +288,135 @@ export default function PublicLinksPage() {
     window.open(link.url, '_blank', 'noopener,noreferrer');
   };
 
-  const title = data
-    ? `${data.church.name} • ${t.appTitle}`
+  const location = data
+    ? [data.church.city, data.church.state].filter(Boolean).join('/')
+    : '';
+  const seoTitle = data
+    ? t.publicLinks.seoTitle.replace('{church}', data.church.name)
     : `${t.appTitle} • ${t.linksPage.title}`;
+  const seoDescription = data
+    ? location
+      ? t.publicLinks.seoDescription
+          .replace('{church}', data.church.name)
+          .replace('{location}', location)
+      : t.publicLinks.seoDescriptionNoLocation.replace(
+          '{church}',
+          data.church.name,
+        )
+    : t.publicLinks.error;
+
+  const seo = data
+    ? buildLinkAggregatorSeo({
+        title: `${seoTitle} • ${t.appTitle}`,
+        description: seoDescription,
+        canonicalUrl,
+        siteName: t.appTitle,
+        logo: data.church.logo,
+        imageAlt: t.publicLinks.seoImageAlt.replace('{church}', data.church.name),
+      })
+    : null;
+
+  const structuredData =
+    data && seo
+      ? linkAggregatorStructuredDataJson({
+          church: data.church,
+          canonicalUrl,
+          siteName: t.appTitle,
+          ogImage: seo.ogImage,
+          links: [...data.system_links, ...data.links],
+        })
+      : null;
 
   return (
     <>
       <Head>
-        <title>{title}</title>
-        <meta name="viewport" content="minimum-scale=1, initial-scale=1, width=device-width" />
+        <title>{seo?.title ?? seoTitle}</title>
+        <meta
+          name="description"
+          content={seoDescription}
+          key="description"
+        />
+        <meta
+          name="robots"
+          content={data ? 'index, follow' : 'noindex, follow'}
+          key="robots"
+        />
+        <meta
+          name="theme-color"
+          content={data?.church.theme_color || '#1c7ed6'}
+          key="theme-color"
+        />
+        <link rel="canonical" href={canonicalUrl} key="canonical" />
+
+        {seo ? (
+          <>
+            <meta property="og:type" content={seo.ogType} key="og:type" />
+            <meta property="og:title" content={seo.title} key="og:title" />
+            <meta
+              property="og:description"
+              content={seo.description}
+              key="og:description"
+            />
+            <meta property="og:url" content={seo.canonicalUrl} key="og:url" />
+            <meta
+              property="og:site_name"
+              content={seo.siteName}
+              key="og:site_name"
+            />
+            <meta property="og:locale" content={seo.locale} key="og:locale" />
+            <meta property="og:image" content={seo.ogImage} key="og:image" />
+            <meta
+              property="og:image:secure_url"
+              content={seo.ogImage}
+              key="og:image:secure_url"
+            />
+            <meta
+              property="og:image:alt"
+              content={seo.ogImageAlt}
+              key="og:image:alt"
+            />
+
+            <meta
+              name="twitter:card"
+              content="summary_large_image"
+              key="twitter:card"
+            />
+            <meta
+              name="twitter:title"
+              content={seo.title}
+              key="twitter:title"
+            />
+            <meta
+              name="twitter:description"
+              content={seo.description}
+              key="twitter:description"
+            />
+            <meta
+              name="twitter:url"
+              content={seo.canonicalUrl}
+              key="twitter:url"
+            />
+            <meta
+              name="twitter:image"
+              content={seo.ogImage}
+              key="twitter:image"
+            />
+            <meta
+              name="twitter:image:alt"
+              content={seo.ogImageAlt}
+              key="twitter:image:alt"
+            />
+          </>
+        ) : null}
+
+        {structuredData ? (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: structuredData }}
+          />
+        ) : null}
       </Head>
+      <GoogleTagManager />
       <Box
         style={{
           minHeight: '100vh',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { publicQrValidationFixture } from '../fixtures/publicQrValidation';
@@ -43,6 +43,10 @@ describe('blindagem de indexação', () => {
     localStorage.clear();
     validate.mockReset();
     validate.mockResolvedValue(publicQrValidationFixture);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('marca a página de resultado como noindex', async () => {
@@ -116,14 +120,39 @@ describe('blindagem de indexação', () => {
     expect(res.send).toHaveBeenCalledWith('Method Not Allowed');
   });
 
-  it('não lista as rotas públicas de identidade no sitemap', () => {
+  it('não lista as rotas públicas de identidade no sitemap', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => [] }),
+    );
     const res = mockResponse();
 
-    sitemapHandler({ method: 'GET' } as never, res as never);
+    await sitemapHandler({ method: 'GET' } as never, res as never);
 
     const body = res.send.mock.calls[0][0] as string;
     expect(body).not.toContain('/validar');
     expect(body).not.toContain('/cartao');
     expect(body).not.toContain('/perfil');
+    expect(body).not.toContain('/visitante');
+  });
+
+  it('inclui as igrejas públicas habilitadas no sitemap', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          { slug: 'idbcen', updated_at: '2026-01-02T00:00:00Z' },
+        ],
+      }),
+    );
+    const res = mockResponse();
+
+    await sitemapHandler({ method: 'GET' } as never, res as never);
+
+    const body = res.send.mock.calls[0][0] as string;
+    expect(body).toContain('https://idbcen.com.br/p/idbcen');
+    expect(body).toContain('<lastmod>2026-01-02</lastmod>');
+    expect(body).not.toContain('/p/links/visitante');
   });
 });

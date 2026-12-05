@@ -223,7 +223,7 @@ export default function PublicVisitorPage() {
     <>
       <Head>
         <title>{pageTitle}</title>
-        <meta name="viewport" content="minimum-scale=1, initial-scale=1, width=device-width" />
+        <meta name="robots" content="noindex, follow" key="robots" />
       </Head>
       <Box
         style={{

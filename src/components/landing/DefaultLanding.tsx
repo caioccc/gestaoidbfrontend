@@ -36,6 +36,10 @@ import {
 } from '@tabler/icons-react';
 import { useLanguage, SupportedLocale } from '../../i18n';
 import { useAuth } from '../../contexts/AuthContext';
+import {
+  buildDefaultLandingSeo,
+  defaultLandingStructuredDataJson,
+} from '../../utils/landingSeo';
 
 const LOCALES: { value: SupportedLocale; label: string }[] = [
   { value: 'pt-br', label: 'PT-BR' },
@@ -59,7 +63,19 @@ export default function DefaultLanding() {
   const { isAuthenticated, user } = useAuth();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    document.documentElement.lang = locale === 'pt-br' ? 'pt-BR' : locale;
+  }, [locale]);
   const isDark = mounted && colorScheme === 'dark';
+
+  const seoInput = {
+    siteName: t.appTitle,
+    title: t.landingPage.titleHighlight,
+    description: t.landingPage.subtitle,
+  };
+  const seo = buildDefaultLandingSeo(seoInput);
+  const structuredData = defaultLandingStructuredDataJson(seoInput);
+  const siteDomain = new URL(seo.canonicalUrl).hostname;
 
   const handleDashboard = () => {
     if (!isAuthenticated) {
@@ -72,7 +88,38 @@ export default function DefaultLanding() {
   return (
     <>
       <Head>
-        <title>Gestão IDB - Sistema Integrado de Gestão Eclesial</title>
+        <title>{seo.title}</title>
+        <meta name="description" content={seo.description} key="description" />
+        <meta name="keywords" content={seo.keywords} />
+        <meta name="robots" content="index, follow" key="robots" />
+        <meta name="theme-color" content={seo.themeColor} key="theme-color" />
+        <link rel="canonical" href={seo.canonicalUrl} />
+
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={seo.title} />
+        <meta property="og:description" content={seo.description} />
+        <meta property="og:url" content={seo.canonicalUrl} />
+        <meta property="og:site_name" content={seo.siteName} />
+        <meta property="og:locale" content={seo.locale} />
+        <meta property="og:image" content={seo.ogImage} />
+        <meta property="og:image:secure_url" content={seo.ogImage} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:alt" content={seo.imageAlt} />
+
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={seo.title} />
+        <meta name="twitter:description" content={seo.description} />
+        <meta name="twitter:url" content={seo.canonicalUrl} />
+        <meta name="twitter:domain" content={siteDomain} />
+        <meta name="twitter:image" content={seo.ogImage} />
+        <meta name="twitter:image:alt" content={seo.imageAlt} />
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: structuredData }}
+        />
       </Head>
       <Box bg={isDark ? 'dark.8' : 'gray.0'} mih="100vh">
         <Box component="header">

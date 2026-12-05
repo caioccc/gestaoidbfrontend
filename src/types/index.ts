@@ -1797,9 +1797,11 @@ export interface PublicChurchLinkSystem extends PublicChurchLinkRowBase {}
 export interface PublicChurchLinksPayload {
   church: {
     id: number;
+    slug: string;
     name: string;
     city: string;
     state: string;
+    neighborhood?: string | null;
     theme_color: string;
     logo?: string | null;
   };

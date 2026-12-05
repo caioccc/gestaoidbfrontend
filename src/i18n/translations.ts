@@ -751,6 +751,12 @@ const pt = {
     error: 'Esta página não está disponível.',
     openInGoogleMaps: 'Abrir no Google Maps',
     mapUnavailable: 'Não foi possível carregar o mapa.',
+    seoTitle: 'Links e Contatos da {church}',
+    seoDescription:
+      'Acesse os links oficiais da {church} em {location}: redes sociais, agenda de cultos, pedidos de oração, PIX e cadastro de visitantes.',
+    seoDescriptionNoLocation:
+      'Acesse os links oficiais da {church}: redes sociais, agenda de cultos, pedidos de oração, PIX e cadastro de visitantes.',
+    seoImageAlt: 'Logo da {church}',
   },
   linksPage: {
     title: 'Agregador de Links',
@@ -4629,6 +4635,12 @@ newSetlist: 'New Setlist',
     error: 'This page is not available.',
     openInGoogleMaps: 'Open in Google Maps',
     mapUnavailable: 'Unable to load the map.',
+    seoTitle: '{church} • Links & Contacts',
+    seoDescription:
+      'Access the official links for {church} in {location}: social media, service schedule, prayer requests, giving and visitor registration.',
+    seoDescriptionNoLocation:
+      'Access the official links for {church}: social media, service schedule, prayer requests, giving and visitor registration.',
+    seoImageAlt: '{church} logo',
   },
   linksPage: {
     title: 'Link Hub',
@@ -8495,6 +8507,12 @@ newSetlist: 'Nueva Setlist',
     error: 'Esta página no está disponible.',
     openInGoogleMaps: 'Abrir en Google Maps',
     mapUnavailable: 'No se pudo cargar el mapa.',
+    seoTitle: '{church} • Enlaces y Contactos',
+    seoDescription:
+      'Accede a los enlaces oficiales de {church} en {location}: redes sociales, agenda de cultos, pedidos de oración, PIX y registro de visitantes.',
+    seoDescriptionNoLocation:
+      'Accede a los enlaces oficiales de {church}: redes sociales, agenda de cultos, pedidos de oración, PIX y registro de visitantes.',
+    seoImageAlt: 'Logo de {church}',
   },
   linksPage: {
     title: 'Agregador de Enlaces',
