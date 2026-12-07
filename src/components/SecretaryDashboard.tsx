@@ -445,7 +445,16 @@ typeLabel: c.service_type_display,
       py={6}
       data-testid={`sa-row-${groupKey}-${item.member_id}`}
     >
-      <Avatar src={item.photo || null} radius="xl" size="sm">
+      <Avatar
+        src={item.photo || null}
+        radius="xl"
+        size="sm"
+        styles={{
+          image: {
+            objectPosition: `${item.photo_position_x ?? 50}% ${item.photo_position_y ?? 50}%`,
+          },
+        }}
+      >
         {item.name?.charAt(0)?.toUpperCase()}
       </Avatar>
       <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>

@@ -980,6 +980,8 @@ export interface Member {
   ministry_areas: number[];
   ministry_areas_display: MinistryArea[];
   photo: string | null;
+  photo_position_x?: number;
+  photo_position_y?: number;
   status: MemberStatus;
   status_display: string;
   lifecycle_stage?: LifecycleStage;
@@ -2177,6 +2179,8 @@ export interface SecretaryActionItem {
   member_id: number;
   name: string;
   photo: string | null;
+  photo_position_x?: number;
+  photo_position_y?: number;
   phone: string;
   lifecycle_stage: LifecycleStage | string;
   category_hint: MessageTemplateCategory;
@@ -2914,6 +2918,8 @@ export interface PublicCardChurch {
 export interface PublicCardMember {
   name: string;
   photo: string | null;
+  photo_position_x?: number;
+  photo_position_y?: number;
   birth_date: string | null;
   baptism_date: string | null;
   cpf: string;

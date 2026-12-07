@@ -207,6 +207,11 @@ export default function MembersSection({
             src={m.photo || null}
             radius="xl"
             size="sm"
+            styles={{
+              image: {
+                objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+              },
+            }}
             data-testid={`member-avatar-${m.id}`}
           >
             {m.name?.charAt(0)?.toUpperCase()}
@@ -339,6 +344,11 @@ export default function MembersSection({
                           src={m.photo || null}
                           radius="xl"
                           size={48}
+                          styles={{
+                            image: {
+                              objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+                            },
+                          }}
                           data-testid={`member-listing-mobile-avatar-${m.id}`}
                         >
                           {m.name?.charAt(0)?.toUpperCase()}

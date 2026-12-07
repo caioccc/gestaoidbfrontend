@@ -195,7 +195,7 @@ describe('MemberFormModal campos condicionais', () => {
     );
   });
 
-  it('mostra batismo apenas para BATISMO e limpa a data ao trocar', async () => {
+  it('mostra e salva a data de batismo quando a entrada é transferência', async () => {
     const save = vi.fn(
       async (_payload: Record<string, unknown>, _isEdit: boolean) => member,
     );
@@ -203,23 +203,59 @@ describe('MemberFormModal campos condicionais', () => {
 
     fireEvent.click(await screen.findByTestId('member-step-ministry'));
 
-    expect(screen.queryByTestId('member-baptism')).toBeNull();
-    await selectOption('member-church-entry', 'Batismo');
+    await selectOption('member-church-entry', 'Carta de Transferência');
+    expect(await screen.findByTestId('member-baptism')).toBeTruthy();
     fireEvent.change(await screen.findByTestId('member-baptism'), {
       target: { value: '01/01/2000' },
     });
-    await selectOption('member-church-entry', 'Aclamação');
-
-    expect(screen.queryByTestId('member-baptism')).toBeNull();
 
     fireEvent.click(screen.getByTestId('member-step-card'));
     fireEvent.click(screen.getByTestId('member-submit'));
 
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0][0]).toMatchObject({
-      church_entry: 'ACLAMACAO',
-      baptism_date: null,
+      church_entry: 'TRANSFERENCIA',
+      baptism_date: '2000-01-01',
     });
+  });
+
+  it('deixa estado civil vazio se o valor legado veio de entrada na igreja', async () => {
+    renderForm({
+      member: {
+        ...member,
+        church_entry: 'TRANSFERENCIA',
+        marital_status: 'TRANSFERENCIA',
+      } as unknown as Member,
+    });
+
+    fireEvent.click(await screen.findByTestId('member-step-family'));
+
+    expect(
+      await screen.findByTestId('member-marital-status'),
+    ).toHaveValue('');
+  });
+
+  it('mantém estado civil vazio ao avançar após selecionar Batismo na entrada', async () => {
+    renderForm();
+    fireEvent.change(await screen.findByTestId('member-name'), {
+      target: { value: 'Maria Alerta' },
+    });
+
+    fireEvent.click(await screen.findByTestId('member-step-ministry'));
+    await selectOption('member-church-entry', 'Batismo');
+    fireEvent.click(screen.getByTestId('member-step-family'));
+
+    expect(await screen.findByTestId('member-marital-status')).toHaveValue('');
+  });
+
+  it('mantém estado civil vazio ao editar após mudar a entrada para Batismo', async () => {
+    renderForm({ member: { ...member, church_entry: '' } as Member });
+
+    fireEvent.click(await screen.findByTestId('member-step-ministry'));
+    await selectOption('member-church-entry', 'Batismo');
+    fireEvent.click(screen.getByTestId('member-step-family'));
+
+    expect(await screen.findByTestId('member-marital-status')).toHaveValue('');
   });
 
   it('mostra casamento apenas para CASADO e limpa a data ao trocar', async () => {

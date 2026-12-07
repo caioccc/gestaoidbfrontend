@@ -349,6 +349,11 @@ function AreasTab({
                       src={m.photo || null}
                       radius="xl"
                       size={48}
+                      styles={{
+                        image: {
+                          objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+                        },
+                      }}
                       data-testid={`member-area-mobile-avatar-${m.id}`}
                     >
                       {m.name?.charAt(0)?.toUpperCase()}
@@ -541,6 +546,11 @@ function ListingTab({
                     src={m.photo || null}
                     radius="xl"
                     size={48}
+                    styles={{
+                      image: {
+                        objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+                      },
+                    }}
                     data-testid={`member-listing-mobile-avatar-${m.id}`}
                   >
                     {m.name?.charAt(0)?.toUpperCase()}
@@ -868,6 +878,11 @@ function BirthdaysTab({
                       src={m.photo || null}
                       radius="xl"
                       size={48}
+                      styles={{
+                        image: {
+                          objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+                        },
+                      }}
                       data-testid={`member-birthday-mobile-avatar-${m.id}`}
                     >
                       {m.name?.charAt(0)?.toUpperCase()}

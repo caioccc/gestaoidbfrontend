@@ -34,6 +34,7 @@ function AlertMemberCard({
   const pendingFields = issues
     .filter((issue) => issue.code === 'missing_fields')
     .flatMap((issue) => issue.fields ?? [])
+    .filter((field) => field !== 'father_name')
     .map((field) => (t.analysis.label as Record<string, string>)[field] ?? field);
   const initials = member.name.trim().charAt(0).toUpperCase() || '?';
 
@@ -59,7 +60,17 @@ function AlertMemberCard({
       style={{ cursor: 'pointer' }}
     >
       <Group gap="sm" wrap="nowrap" align="flex-start">
-        <Avatar src={member.photo || undefined} radius="xl" size="xl" color="orange">
+        <Avatar
+          src={member.photo || undefined}
+          radius="xl"
+          size="xl"
+          color="orange"
+          styles={{
+            image: {
+              objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`,
+            },
+          }}
+        >
           {initials}
         </Avatar>
         <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>

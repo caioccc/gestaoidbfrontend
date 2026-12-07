@@ -801,6 +801,11 @@ function MembersTab({
             color="blue"
             radius="xl"
             size="xl"
+            styles={{
+              image: {
+                objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+              },
+            }}
             data-testid={`member-avatar-${m.id}`}
           >
             {m.name?.charAt(0)?.toUpperCase()}
@@ -1409,6 +1414,11 @@ function MembersTab({
                       radius="xl"
                       size="xl"
                       style={{ flexShrink: 0 }}
+                      styles={{
+                        image: {
+                          objectPosition: `${m.photo_position_x ?? 50}% ${m.photo_position_y ?? 50}%`,
+                        },
+                      }}
                       data-testid={`member-mobile-avatar-${m.id}`}
                     >
                       {m.name?.charAt(0)?.toUpperCase()}

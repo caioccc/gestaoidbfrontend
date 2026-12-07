@@ -51,6 +51,22 @@ const member: Member = {
 };
 
 describe('MemberCard', () => {
+  it('uses the saved photo position on the card', () => {
+    const { container } = renderWithProviders(
+      <MemberCard
+        member={{
+          ...member,
+          photo: 'https://example.test/member.jpg',
+          photo_position_x: 25,
+          photo_position_y: 80,
+        }}
+        churchName="Igreja Teste"
+      />,
+    );
+
+    expect(container.querySelector('img')?.style.objectPosition).toBe('25% 80%');
+  });
+
   it('omits empty member details and marks a demonstration QR as non-validating', () => {
     renderWithProviders(
       <MemberCard

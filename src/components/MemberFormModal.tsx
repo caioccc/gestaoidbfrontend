@@ -11,6 +11,7 @@ import {
   ScrollArea,
   Select,
   SimpleGrid,
+  Slider,
   Stack,
   Stepper,
   Switch,
@@ -56,6 +57,15 @@ import {
   geocodeMemberAddress,
 } from '../utils/memberGeocode';
 
+const MARITAL_STATUS_VALUES = new Set<MaritalStatus>([
+  'SOLTEIRO',
+  'CASADO',
+  'UNIAO_ESTAVEL',
+  'SEPARADO',
+  'DIVORCIADO',
+  'VIUVO',
+]);
+
 function isMinorBirthDate(value: Date | null): boolean {
   if (!value) return false;
   const today = new Date();
@@ -99,10 +109,12 @@ export interface MemberFormValues {
   church_entry_other: string;
   ministry_areas: (number | string)[];
   growth_group_ids: string[];
-    photo: string | null;
-    status: MemberStatus;
-    user: number | null;
-    notes: string;
+  photo: string | null;
+  photo_position_x: number;
+  photo_position_y: number;
+  status: MemberStatus;
+  user: number | null;
+  notes: string;
   street: string;
   number: string;
   complement: string;
@@ -136,10 +148,12 @@ const EMPTY_FORM: MemberFormValues = {
   church_entry_other: '',
   ministry_areas: [],
   growth_group_ids: [],
-    photo: null,
-    status: 'ACTIVE',
-    user: null,
-    notes: '',
+  photo: null,
+  photo_position_x: 50,
+  photo_position_y: 50,
+  status: 'ACTIVE',
+  user: null,
+  notes: '',
   street: '',
   number: '',
   complement: '',
@@ -219,7 +233,9 @@ export default function MemberFormModal({
     born_in_state: m.born_in_state || '',
     profession: m.profession || '',
     education_level: m.education_level || '',
-    marital_status: m.marital_status || '',
+    marital_status: m.marital_status && MARITAL_STATUS_VALUES.has(m.marital_status)
+      ? m.marital_status
+      : '',
     marriage_date: isoToDate(m.marriage_date || ''),
     father_name: m.father_name || '',
     mother_name: m.mother_name || '',
@@ -229,6 +245,8 @@ export default function MemberFormModal({
     ministry_areas: (m.ministry_areas || []).map(String),
     growth_group_ids: [],
     photo: m.photo || null,
+    photo_position_x: m.photo_position_x ?? 50,
+    photo_position_y: m.photo_position_y ?? 50,
     status: m.status,
     user: m.user ?? null,
     notes: m.notes || '',
@@ -597,7 +615,8 @@ export default function MemberFormModal({
     email: form.values.email.trim(),
     birth_date: toISO(form.values.birth_date) ?? null,
     baptism_date:
-      form.values.church_entry === 'BATISMO'
+      form.values.church_entry === 'BATISMO' ||
+      form.values.church_entry === 'TRANSFERENCIA'
         ? toISO(form.values.baptism_date) ?? null
         : null,
     cpf: form.values.cpf.trim(),
@@ -618,10 +637,12 @@ export default function MemberFormModal({
       form.values.church_entry === 'OUTRO'
         ? toUpperCamelWords(form.values.church_entry_other.trim())
         : '',
-      ministry_areas: form.values.ministry_areas,
-      status: form.values.status,
-      user: form.values.user,
-      notes: toSentenceCase(form.values.notes),
+    photo_position_x: form.values.photo_position_x,
+    photo_position_y: form.values.photo_position_y,
+    ministry_areas: form.values.ministry_areas,
+    status: form.values.status,
+    user: form.values.user,
+    notes: toSentenceCase(form.values.notes),
     street: toUpperCamelWords(form.values.street.trim()),
     number: form.values.number.trim(),
     complement: toUpperCamelWords(form.values.complement.trim()),
@@ -763,6 +784,8 @@ export default function MemberFormModal({
       ministry_areas: [],
       ministry_areas_display: [],
       photo: form.values.photo,
+      photo_position_x: form.values.photo_position_x,
+      photo_position_y: form.values.photo_position_y,
       status: form.values.status,
       status_display:
         form.values.status === 'ACTIVE'
@@ -855,11 +878,52 @@ export default function MemberFormModal({
                       label={t.membersPage.photo}
                       placeholder={t.membersPage.photoHint}
                       value={form.values.photo}
+                      objectPosition={`${form.values.photo_position_x}% ${form.values.photo_position_y}%`}
+                      height={240}
                       disabled={viewOnly}
-                      onChange={(dataUrl) =>
-                        form.setFieldValue('photo', dataUrl)
-                      }
+                      onChange={(dataUrl) => {
+                        form.setFieldValue('photo', dataUrl);
+                        form.setFieldValue('photo_position_x', 50);
+                        form.setFieldValue('photo_position_y', 50);
+                      }}
                     />
+                    {form.values.photo && (
+                      <Stack gap={4} mt="xs" maw={240}>
+                        <Text size="xs" c="dimmed">
+                          {t.membersPage.photoPosition}
+                        </Text>
+                        <Text size="xs">
+                          {t.membersPage.photoPositionHorizontal}
+                        </Text>
+                        <Slider
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={form.values.photo_position_x}
+                          onChange={(value) =>
+                            form.setFieldValue('photo_position_x', value)
+                          }
+                          disabled={viewOnly}
+                          aria-label={t.membersPage.photoPositionHorizontal}
+                          data-testid="member-photo-position-x"
+                        />
+                        <Text size="xs">
+                          {t.membersPage.photoPositionVertical}
+                        </Text>
+                        <Slider
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={form.values.photo_position_y}
+                          onChange={(value) =>
+                            form.setFieldValue('photo_position_y', value)
+                          }
+                          disabled={viewOnly}
+                          aria-label={t.membersPage.photoPositionVertical}
+                          data-testid="member-photo-position-y"
+                        />
+                      </Stack>
+                    )}
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, sm: 8 }}>
                     <Stack gap="sm">
@@ -1152,12 +1216,13 @@ export default function MemberFormModal({
                         'church_entry',
                         (value ?? '') as ChurchEntry | ''
                       );
-                      if (value !== 'BATISMO') {
+                      if (value !== 'BATISMO' && value !== 'TRANSFERENCIA') {
                         form.setFieldValue('baptism_date', null);
                       }
                     }}
                   />
-                  {form.values.church_entry === 'BATISMO' && (
+                  {(form.values.church_entry === 'BATISMO' ||
+                    form.values.church_entry === 'TRANSFERENCIA') && (
                     <DateInput
                       label={t.membersPage.baptismDate}
                       data-testid="member-baptism"
@@ -1263,8 +1328,8 @@ export default function MemberFormModal({
                     clearable
                     disabled={viewOnly}
                     data={maritalOptions}
+                    value={form.values.marital_status || null}
                     data-testid="member-marital-status"
-                    {...form.getInputProps('marital_status')}
                     onChange={(value) => {
                       form.setFieldValue(
                         'marital_status',

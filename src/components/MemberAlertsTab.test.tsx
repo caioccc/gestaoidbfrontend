@@ -44,7 +44,7 @@ import type { Member, RegistrationIssue } from '../types';
 
 const issues: RegistrationIssue[] = [
   { code: 'photo_missing', severity: 'alert', fields: ['photo'] },
-  { code: 'missing_fields', severity: 'alert', fields: ['email'] },
+  { code: 'missing_fields', severity: 'alert', fields: ['email', 'father_name'] },
   { code: 'father_not_registered', severity: 'alert', names: ['José Pai'] },
 ];
 
@@ -87,8 +87,9 @@ describe('MemberAlertsTab', () => {
     expect(screen.getByText('Maria Alerta')).toBeTruthy();
     expect(screen.getByText('123.456.789-09')).toBeTruthy();
     expect(screen.getByText('Falta foto')).toBeTruthy();
-    expect(screen.getByText('Pai sem cadastro')).toBeTruthy();
+    expect(screen.queryByText('Pai sem cadastro')).toBeNull();
     expect(screen.getByText(/Campos pendentes: E-mail/)).toBeTruthy();
+    expect(screen.queryByText(/Nome do pai/)).toBeNull();
   });
 
   it('envia a busca debounced ao servidor', async () => {

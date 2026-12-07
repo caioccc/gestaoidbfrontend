@@ -16,6 +16,10 @@ const HIDDEN_ANALYSIS_CODES = new Set([
   'father_without_registration',
   'mother_without_registration',
 ]);
+const ALWAYS_HIDDEN_ANALYSIS_CODES = new Set([
+  'father_not_registered',
+  'father_without_registration',
+]);
 
 const labelForField = (
   field: string,
@@ -42,9 +46,12 @@ const issueDetail = (
 
   if (issue.code === 'missing_fields' && issue.fields?.length) {
     const fields = issue.fields
+      .filter((field) => field !== 'father_name')
       .map((field) => labelForField(field, labels))
       .join(', ');
-    details.push(t.analysis.missingFields.replace('{fields}', fields));
+    if (fields) {
+      details.push(t.analysis.missingFields.replace('{fields}', fields));
+    }
   }
 
   if (issue.names?.length) {
@@ -67,7 +74,17 @@ export default function RegistrationAnalysisBadges({
 }: RegistrationAnalysisBadgesProps) {
   const { t } = useLanguage();
   const visibleIssues = (analysis?.issues ?? []).filter(
-    (issue) => showAll || !HIDDEN_ANALYSIS_CODES.has(issue.code),
+    (issue) => {
+      if (ALWAYS_HIDDEN_ANALYSIS_CODES.has(issue.code)) return false;
+      if (
+        issue.code === 'missing_fields' &&
+        issue.fields?.length &&
+        issue.fields.every((field) => field === 'father_name')
+      ) {
+        return false;
+      }
+      return showAll || !HIDDEN_ANALYSIS_CODES.has(issue.code);
+    },
   );
   if (!visibleIssues.length) return null;
 

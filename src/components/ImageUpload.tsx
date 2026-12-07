@@ -31,6 +31,7 @@ export interface ImageUploadProps {
   placeholder?: string;
   imageAlt?: string;
   imageRadius?: 'xs' | 'sm' | 'md' | 'lg' | number;
+  objectPosition?: string;
   height?: number | string;
   disabled?: boolean;
 }
@@ -42,6 +43,7 @@ export default function ImageUpload({
   placeholder,
   imageAlt = 'pré-visualização',
   imageRadius = 'md',
+  objectPosition,
   height = 160,
   disabled = false,
 }: ImageUploadProps) {
@@ -95,7 +97,7 @@ export default function ImageUpload({
             height={height}
             w="100%"
             fit="cover"
-            style={{ objectFit: 'cover' }}
+            style={{ objectFit: 'cover', objectPosition }}
           />
           {!disabled && (
             <ActionIcon

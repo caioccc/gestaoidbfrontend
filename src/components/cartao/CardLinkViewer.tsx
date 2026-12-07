@@ -77,6 +77,8 @@ function toCardMember(member: PublicCardEntry['member']): Member {
     ministry_areas: [],
     ministry_areas_display: [],
     photo: member.photo,
+    photo_position_x: member.photo_position_x ?? 50,
+    photo_position_y: member.photo_position_y ?? 50,
     status: 'ACTIVE',
     status_display: '',
     relatives: [],

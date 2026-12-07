@@ -226,7 +226,16 @@ function SortableFunnelCard({
       <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
         <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
           <BoxHandler {...attributes} {...listeners} />
-          <Avatar src={member.photo || null} radius="xl" size="sm">
+          <Avatar
+            src={member.photo || null}
+            radius="xl"
+            size="sm"
+            styles={{
+              image: {
+                objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`,
+              },
+            }}
+          >
             {member.name?.charAt(0)?.toUpperCase()}
           </Avatar>
           <Text size="sm" fw={600} lineClamp={1} style={{ minWidth: 0 }}>
@@ -980,7 +989,16 @@ export default function MembersFunnelTab({
           {draggingMember ? (
             <Card withBorder radius="md" p="xs" shadow="lg">
               <Group gap="xs" wrap="nowrap">
-                <Avatar src={draggingMember.photo || null} radius="xl" size="md" />
+                <Avatar
+                  src={draggingMember.photo || null}
+                  radius="xl"
+                  size="md"
+                  styles={{
+                    image: {
+                      objectPosition: `${draggingMember.photo_position_x ?? 50}% ${draggingMember.photo_position_y ?? 50}%`,
+                    },
+                  }}
+                />
                 <Text size="sm" fw={600}>
                   {draggingMember.name}
                 </Text>
