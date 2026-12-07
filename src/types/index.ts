@@ -2964,3 +2964,268 @@ export interface MediaListResponse {
   results: MediaAsset[];
   sources: Record<string, string>;
 }
+
+export type ScheduleDepartmentLevel = 'LEADER' | 'COORDINATOR' | 'COLLABORATOR';
+export type ScheduleMemberStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+export type ScheduleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type ScheduleConfirmationStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED';
+export type ScheduleAttendanceStatus = 'PENDING' | 'PRESENT' | 'ABSENT' | 'EXCUSED';
+export type ScheduleSwapState =
+  | 'PENDING'
+  | 'AWAITING_SUBSTITUTE'
+  | 'AWAITING_APPROVAL'
+  | 'APPROVED'
+  | 'DECLINED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+export type ScheduleConflictSeverity = 'BLOCKING' | 'WARNING';
+
+export interface ScheduleConflictPolicy {
+  min_interval_minutes?: number;
+  severities?: Record<string, ScheduleConflictSeverity>;
+}
+
+export interface DepartmentTeam {
+  id: number;
+  department: number;
+  name: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ScheduleRole {
+  id: number;
+  department: number;
+  name: string;
+  is_active: boolean;
+}
+
+export interface ScheduleDepartment {
+  id: number;
+  church: number;
+  name: string;
+  color: string;
+  is_active: boolean;
+  conflict_policy: ScheduleConflictPolicy;
+  teams: DepartmentTeam[];
+  roles: ScheduleRole[];
+  schedule_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DepartmentMember {
+  id: number;
+  department: number;
+  member: number;
+  member_name: string;
+  member_email: string;
+  member_status: string;
+  teams: number[];
+  level: ScheduleDepartmentLevel;
+  level_display: string;
+  status: ScheduleMemberStatus;
+  status_display: string;
+  joined_at: string;
+  left_at: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleActivity {
+  id: number;
+  department: number;
+  title: string;
+  start_at: string;
+  end_at: string | null;
+  location: string;
+  notes: string;
+  calendar_event: number | null;
+  is_active: boolean;
+  duration_minutes: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleAllocation {
+  id: number;
+  schedule: number;
+  department_member: number;
+  member_name: string;
+  role: number;
+  role_name: string;
+  activity_title: string;
+  activity_start_at: string;
+  confirmation_status: ScheduleConfirmationStatus;
+  confirmation_status_display: string;
+  confirmation_updated_at: string | null;
+  confirmation_updated_by: number | null;
+  attendance_status: ScheduleAttendanceStatus;
+  attendance_status_display: string;
+  attendance_updated_at: string | null;
+  attendance_updated_by: number | null;
+  is_substitute: boolean;
+  original_allocation: number | null;
+  superseded_by: number | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Schedule {
+  id: number;
+  church: number;
+  department: number;
+  department_name: string;
+  activity: number;
+  activity_title: string;
+  period_start: string;
+  period_end: string;
+  status: ScheduleStatus;
+  published_at: string | null;
+  published_by: number | null;
+  notes: string;
+  allocations: ScheduleAllocation[];
+  revision_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleRevision {
+  id: number;
+  schedule: number;
+  version: number;
+  snapshot: Record<string, unknown>;
+  reason: string;
+  created_by: number | null;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface ScheduleConflict {
+  kind: string;
+  severity: ScheduleConflictSeverity;
+  message: string;
+  allocation_id?: number;
+  schedule_id?: number;
+  unavailability_id?: number;
+}
+
+export interface ScheduleSwap {
+  id: number;
+  allocation: number;
+  allocation_member_name: string;
+  requested_by: number | null;
+  substitute: number | null;
+  substitute_name: string;
+  state: ScheduleSwapState;
+  state_display: string;
+  reason: string;
+  resolution_note: string;
+  requested_at: string;
+  resolved_at: string | null;
+  resolved_by: number | null;
+}
+
+export interface Unavailability {
+  id: number;
+  department_member: number;
+  member_name: string;
+  start_at: string;
+  end_at: string;
+  reason: string;
+  created_by: number | null;
+  created_at: string;
+}
+
+export interface ScheduleAttendanceReportRow {
+  department_member_id: number;
+  member_name: string;
+  level: string;
+  total: number;
+  confirmed: number;
+  declined: number;
+  confirmation_pending: number;
+  present: number;
+  absent: number;
+  excused: number;
+  attendance_pending: number;
+}
+
+export interface ScheduleAttendanceReportTotals {
+  allocations: number;
+  confirmed: number;
+  declined: number;
+  confirmation_pending: number;
+  present: number;
+  absent: number;
+  excused: number;
+  attendance_pending: number;
+}
+
+export interface ScheduleAttendanceReport {
+  department: number;
+  department_name: string;
+  month: string;
+  rows: ScheduleAttendanceReportRow[];
+  totals: ScheduleAttendanceReportTotals;
+}
+
+export interface ScheduleWhatsappLink {
+  allocation_id: number;
+  member_name: string;
+  phone: string;
+  url: string | null;
+  message: string;
+}
+
+export interface ScheduleRecurrenceReport {
+  title: string;
+  weekdays: string[];
+  created: number;
+  existing: number;
+  dates: string[];
+  dry_run: boolean;
+}
+
+export type ScheduleNotificationType =
+  | 'SCHEDULE_PUBLISHED'
+  | 'SCHEDULE_UPDATED'
+  | 'SWAP_REQUESTED'
+  | 'SWAP_AWAITING_APPROVAL'
+  | 'SWAP_APPROVED'
+  | 'SWAP_DECLINED'
+  | 'SWAP_CANCELLED'
+  | 'CONFIRMATION_DECLINED';
+
+export interface ScheduleNotificationPayload {
+  schedule_id?: number;
+  department_id?: number;
+  department_name?: string;
+  activity_id?: number;
+  activity_title?: string;
+  activity_start_at?: string | null;
+  activity_end_at?: string | null;
+  activity_location?: string;
+  allocation_id?: number;
+  role_name?: string;
+  roles?: string[];
+  allocation_ids?: number[];
+  swap_id?: number;
+  state?: ScheduleSwapState;
+  original_member_name?: string;
+  substitute_name?: string;
+  version?: number;
+}
+
+export interface ScheduleNotification {
+  id: number;
+  notification_type: ScheduleNotificationType;
+  payload: ScheduleNotificationPayload;
+  schedule: number | null;
+  allocation: number | null;
+  read_at: string | null;
+  is_read: boolean;
+  created_at: string;
+}

@@ -29,6 +29,7 @@ import {
   IconChartBar,
   IconWallet,
   IconCalendarEvent,
+  IconCalendarTime,
   IconSettings,
   IconShieldCheck,
   IconClipboardCheck,
@@ -359,6 +360,11 @@ function SidebarContent({
             title: t.section.music,
             requiresChurch: true,
             items: [
+              {
+                label: t.schedules.navLabel,
+                icon: <IconCalendarTime size={18} />,
+                href: "/schedules",
+              },
               {
                 label: t.music.songsTitle,
                 icon: <IconMusic size={18} />,

@@ -155,6 +155,8 @@ export function useRoleHelpers(user: UserSession | null) {
   const canManageMusic = hasRole(...MUSIC_MANAGER_ROLES);
   const canViewMusic = hasRole(...MUSIC_VIEW_ROLES);
   const canManageSetlists = hasRole('PASTOR', 'ADMIN_TECNICO');
+  const canManageSchedules = hasRole(...MUSIC_MANAGER_ROLES);
+  const canViewSchedules = hasRole(...MUSIC_VIEW_ROLES);
   // Governança de Sede (gerenciar igrejas) continua exclusiva do Pastor/ADMIN.
   const canManageChurch =
     isAdmin ||
@@ -179,6 +181,8 @@ export function useRoleHelpers(user: UserSession | null) {
     canManageMusic,
     canViewMusic,
     canManageSetlists,
+    canManageSchedules,
+    canViewSchedules,
     canManageChurch,
     canSwitchChurch,
     canApproveCongregations,

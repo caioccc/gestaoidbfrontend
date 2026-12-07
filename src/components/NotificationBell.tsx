@@ -20,6 +20,7 @@ import {
   IconBellOff,
   IconCake,
   IconCalendarEvent,
+  IconCalendarTime,
   IconIdBadge,
   IconPackage,
   IconUserQuestion,
@@ -30,7 +31,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
 import { accountsApi } from '../api/accounts';
-import type { AppAlert } from '../types';
+import { schedulesApi } from '../api/schedules';
+import type { AppAlert, ScheduleNotification } from '../types';
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -76,6 +78,7 @@ export default function NotificationBell() {
   const router = useRouter();
 
   const [alerts, setAlerts] = useState<AppAlert[]>([]);
+  const [scheduleNotifications, setScheduleNotifications] = useState<ScheduleNotification[]>([]);
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState(false);
   const prevUnread = useRef<number | null>(null);
@@ -86,9 +89,13 @@ export default function NotificationBell() {
 
   const fetchAlerts = useCallback(async () => {
     if (!userId || !churchId) return;
-    try {
-      const res = await accountsApi.alerts();
-      const next = res.alerts ?? [];
+    const [alertsResult, schedulesResult] = await Promise.allSettled([
+      accountsApi.alerts(),
+      schedulesApi.notifications(),
+    ]);
+
+    if (alertsResult.status === 'fulfilled') {
+      const next = alertsResult.value.alerts ?? [];
       setAlerts(next);
 
       const known = loadSeen(userId, churchId);
@@ -99,14 +106,17 @@ export default function NotificationBell() {
         fb.info(t.alertsBell.newAlerts.replace('{count}', String(diff)));
       }
       prevUnread.current = unread;
-    } catch {
-      // falha silenciosa no polling
+    }
+
+    if (schedulesResult.status === 'fulfilled') {
+      setScheduleNotifications(schedulesResult.value);
     }
   }, [userId, churchId, t]);
 
   useEffect(() => {
     if (!userId || !churchId) {
       setAlerts([]);
+      setScheduleNotifications([]);
       setSeen(new Set());
       prevUnread.current = null;
       return;
@@ -137,6 +147,16 @@ export default function NotificationBell() {
     alerts.forEach((a) => known.add(alertKey(a, churchId)));
     saveSeen(userId, churchId, known);
     setSeen(known);
+    if (scheduleNotifications.some((n) => !n.is_read)) {
+      setScheduleNotifications((current) =>
+        current.map((n) =>
+          n.is_read
+            ? n
+            : { ...n, is_read: true, read_at: n.read_at ?? new Date().toISOString() }
+        )
+      );
+      void schedulesApi.markAllNotificationsRead().catch(() => undefined);
+    }
     prevUnread.current = 0;
   };
 
@@ -150,7 +170,9 @@ export default function NotificationBell() {
     setOpened((o) => !o);
   };
 
-  const unread = alerts.filter((a) => !seen.has(alertKey(a, churchId))).length;
+  const unread =
+    alerts.filter((a) => !seen.has(alertKey(a, churchId))).length +
+    scheduleNotifications.filter((n) => !n.is_read).length;
 
   const todayBirthdays = alerts.filter((a) => a.type === 'birthday_today');
   const upcomingBirthdays = alerts.filter((a) => a.type === 'birthday_upcoming');
@@ -426,6 +448,87 @@ export default function NotificationBell() {
     </Box>
   );
 
+  const goSchedules = () => {
+    setOpened(false);
+    router.push('/schedules');
+  };
+
+  const scheduleNotificationLabel = (notification: ScheduleNotification): string => {
+    const labels: Record<string, string> = {
+      SCHEDULE_PUBLISHED: t.schedules.notificationPublished,
+      SCHEDULE_UPDATED: t.schedules.notificationUpdated,
+      SWAP_REQUESTED: t.schedules.notificationSwapRequested,
+      SWAP_AWAITING_APPROVAL: t.schedules.notificationSwapAwaitingApproval,
+      SWAP_APPROVED: t.schedules.notificationSwapApproved,
+      SWAP_DECLINED: t.schedules.notificationSwapDeclined,
+      SWAP_CANCELLED: t.schedules.notificationSwapCancelled,
+      CONFIRMATION_DECLINED: t.schedules.notificationConfirmationDeclined,
+    };
+    return labels[notification.notification_type] ?? notification.notification_type;
+  };
+
+  const formatScheduleWhen = (iso?: string | null): string => {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString([], {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const renderScheduleRow = (notification: ScheduleNotification) => {
+    const payload = notification.payload || {};
+    return (
+      <Box
+        key={`schedule-${notification.id}`}
+        onClick={goSchedules}
+        style={{ cursor: 'pointer' }}
+      >
+        <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minWidth: 0 }}>
+          <IconCalendarTime
+            size={16}
+            style={{
+              color: 'var(--mantine-color-violet-5)',
+              flexShrink: 0,
+              marginTop: 2,
+            }}
+          />
+          <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+            <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+              <Text
+                size="sm"
+                fw={notification.is_read ? 400 : 600}
+                truncate
+                style={{ flex: 1, minWidth: 0 }}
+              >
+                {scheduleNotificationLabel(notification)}
+              </Text>
+              {!notification.is_read && (
+                <Box
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    background: 'var(--mantine-color-violet-5)',
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+            </Group>
+            <Text size="xs" c="dimmed" style={{ whiteSpace: 'normal' }}>
+              {[payload.activity_title, formatScheduleWhen(payload.activity_start_at)]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </Stack>
+        </Group>
+      </Box>
+    );
+  };
+
   return (
     <Popover
       opened={opened}
@@ -464,7 +567,7 @@ export default function NotificationBell() {
           </Group>
           <Divider />
 
-          {alerts.length === 0 ? (
+          {alerts.length === 0 && scheduleNotifications.length === 0 ? (
             <EmptyState
               variant="compact"
               icon={<IconBellOff size={24} />}
@@ -473,6 +576,15 @@ export default function NotificationBell() {
           ) : (
             <ScrollArea.Autosize mah={420}>
               <Stack gap="xs">
+                {scheduleNotifications.length > 0 && (
+                  <>
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {t.schedules.notificationsTitle} ({scheduleNotifications.length})
+                    </Text>
+                    {scheduleNotifications.slice(0, 6).map(renderScheduleRow)}
+                    {alerts.length > 0 && <Divider />}
+                  </>
+                )}
                 {visitorAlerts.length > 0 && (
                   <>
                     <Text size="xs" fw={700} c="dimmed" tt="uppercase">
@@ -591,12 +703,22 @@ export default function NotificationBell() {
 
           <Divider />
           <Group justify="space-between">
-            {alerts.length > 0 && (
+            {(alerts.length > 0 || scheduleNotifications.length > 0) && (
               <Text size="xs" c="dimmed">
                 {t.alertsBell.scope}
               </Text>
             )}
             <Group gap="xs" style={{ marginLeft: 'auto' }}>
+              {scheduleNotifications.length > 0 && (
+                <ActionIcon
+                  variant="subtle"
+                  color="violet"
+                  onClick={goSchedules}
+                  aria-label={t.schedules.openSchedules}
+                >
+                  <IconCalendarTime size={18} />
+                </ActionIcon>
+              )}
               {loanAlerts.length > 0 && (
                 <ActionIcon
                   variant="subtle"

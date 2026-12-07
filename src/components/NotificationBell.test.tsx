@@ -4,6 +4,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../test/renderWithProviders';
 
 const alerts = vi.hoisted(() => vi.fn());
+const scheduleNotifications = vi.hoisted(() => vi.fn());
+const markAllNotificationsRead = vi.hoisted(() => vi.fn());
 const routerPush = vi.hoisted(() => vi.fn());
 const authUser = vi.hoisted(() => ({
   current: { id: 1, church: { id: 2, name: 'Igreja Teste' } } as
@@ -11,6 +13,9 @@ const authUser = vi.hoisted(() => ({
     | null,
 }));
 vi.mock('../api/accounts', () => ({ accountsApi: { alerts } }));
+vi.mock('../api/schedules', () => ({
+  schedulesApi: { notifications: scheduleNotifications, markAllNotificationsRead },
+}));
 vi.mock('next/router', () => ({ useRouter: () => ({ push: routerPush }) }));
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: authUser.current }),
@@ -26,6 +31,10 @@ describe('NotificationBell', () => {
     localStorage.clear();
     routerPush.mockReset();
     alerts.mockReset();
+    scheduleNotifications.mockReset();
+    markAllNotificationsRead.mockReset();
+    scheduleNotifications.mockResolvedValue([]);
+    markAllNotificationsRead.mockResolvedValue({ updated: 0 });
     authUser.current = { id: 1, church: { id: 2, name: 'Igreja Teste' } };
     alerts.mockResolvedValue({
       generated_at: '2026-11-30T15:00:00Z',
@@ -151,6 +160,31 @@ describe('NotificationBell', () => {
 
     fireEvent.click(screen.getByText('Ver membros afetados'));
     expect(routerPush).toHaveBeenCalledWith('/members?card_resend=1');
+  });
+
+  it('mostra notificações de escalas e marca como lidas ao abrir', async () => {
+    scheduleNotifications.mockResolvedValue([
+      {
+        id: 11,
+        notification_type: 'SCHEDULE_PUBLISHED',
+        payload: {
+          activity_title: 'Culto de Domingo',
+          activity_start_at: '2026-12-07T19:00:00Z',
+          roles: ['Vocal'],
+        },
+        schedule: 3,
+        allocation: null,
+        read_at: null,
+        is_read: false,
+        created_at: '2026-12-06T12:00:00Z',
+      },
+    ]);
+    renderWithProviders(<NotificationBell />);
+    fireEvent.click(await screen.findByRole('button', { name: /alertas/i }));
+
+    expect(await screen.findByText('Nova escala publicada')).toBeTruthy();
+    expect(screen.getByText(/Culto de Domingo/)).toBeTruthy();
+    await waitFor(() => expect(markAllNotificationsRead).toHaveBeenCalledTimes(1));
   });
 
   it('mostra estado vazio e persiste os alertas vistos ao abrir', async () => {

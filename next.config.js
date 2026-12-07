@@ -51,6 +51,11 @@ module.exports = {
       { source: '/cartao/:path*', headers: validationHeaders },
     ];
   },
+  async redirects() {
+    return [
+      { source: '/rosters', destination: '/schedules', permanent: false },
+    ];
+  },
   typescript: {
     // !! WARN !!
     // Dangerously allow production builds to successfully complete even if
