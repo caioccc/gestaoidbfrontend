@@ -885,6 +885,7 @@ export interface MemberRelative {
   is_guardian?: boolean;
   linked_member?: number | null;
   linked_member_name?: string;
+  linked_reciprocal_kinship?: string | null;
 }
 
 export interface MinistryArea {
@@ -2768,14 +2769,14 @@ export interface CardLinkScopePreview {
   name: string;
   label: CardLinkScopeLabel;
   is_minor?: boolean;
-  photo?: string;
+  photo?: string | null;
 }
 
 export interface CardLinkPhoneOption {
   phone: string;
   label: string;
   member_id: number;
-  photo?: string;
+  photo?: string | null;
 }
 
 export interface CardLinkPendency {
@@ -2803,7 +2804,7 @@ export interface StaffCardLinkMember {
   is_minor: boolean;
   birth_date: string | null;
   phone: string;
-  photo?: string;
+  photo?: string | null;
 }
 
 export interface StaffRelativeCardLinkOptions {
@@ -2842,7 +2843,7 @@ export interface StaffGuardianCardLinkOptions {
   names: string[];
   kinships: string[];
   phone: string;
-  photo?: string;
+  photo?: string | null;
   scope_preview: CardLinkScopePreview[];
   max_attempts: number;
   available: boolean;

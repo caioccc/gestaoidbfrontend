@@ -99,6 +99,127 @@ function readAsDataUrl(blob: Blob): Promise<string | null> {
   });
 }
 
+export const IMAGE_WAIT_TIMEOUT_MS = 15000;
+
+function captureImages(node: HTMLElement): HTMLImageElement[] {
+  return Array.from(node.querySelectorAll('img')).filter((img) =>
+    Boolean(img.getAttribute('src'))
+  );
+}
+
+function settleImage(
+  img: HTMLImageElement,
+  timeoutMs: number
+): Promise<void> {
+  const decode = () =>
+    img.decode ? img.decode().catch(() => undefined) : Promise.resolve();
+  if (img.complete) {
+    if (img.naturalWidth > 0) return decode();
+    return Promise.reject(new Error('image-error'));
+  }
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timer: number | undefined;
+    function finish(callback: () => void) {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      img.removeEventListener('load', onLoad);
+      img.removeEventListener('error', onError);
+      callback();
+    }
+    function onLoad() {
+      finish(resolve);
+    }
+    function onError() {
+      finish(() => reject(new Error('image-error')));
+    }
+    timer = window.setTimeout(
+      () => finish(() => reject(new Error('image-timeout'))),
+      timeoutMs
+    );
+    img.addEventListener('load', onLoad);
+    img.addEventListener('error', onError);
+  }).then(decode);
+}
+
+/** Aguarda todas as imagens do nó estarem carregadas e decodificadas. */
+export async function waitForImages(
+  node: HTMLElement,
+  timeoutMs: number = IMAGE_WAIT_TIMEOUT_MS
+): Promise<void> {
+  const images = captureImages(node);
+  await Promise.all(images.map((img) => settleImage(img, timeoutMs)));
+}
+
+/** Força uma nova tentativa de carregamento das imagens do nó. */
+export function reloadNodeImages(node: HTMLElement): void {
+  for (const img of captureImages(node)) {
+    const current = img.getAttribute('src') || '';
+    if (!current || current.startsWith('data:')) continue;
+    try {
+      const url = new URL(current, window.location.href);
+      url.searchParams.set('retry', String(Date.now()));
+      img.setAttribute('src', url.toString());
+    } catch {
+      img.setAttribute('src', current);
+    }
+  }
+}
+
+async function imageSrcToDataUrl(src: string): Promise<string> {
+  if (src.startsWith('data:')) return src;
+  const response = await fetch(src, { cache: 'force-cache' });
+  if (!response.ok) throw new Error('image-fetch');
+  const dataUrl = await readAsDataUrl(await response.blob());
+  if (!dataUrl) throw new Error('image-read');
+  return dataUrl;
+}
+
+/**
+ * Pré-carrega as imagens do nó e as troca por data URLs durante a captura.
+ *
+ * Devolve a função de restauração. Assim o html-to-image não precisa buscar
+ * a foto no exato momento do clique, eliminando a corrida que gerava PDF
+ * vazio em conexões lentas.
+ */
+export async function prepareImagesForCapture(
+  node: HTMLElement,
+  timeoutMs: number = IMAGE_WAIT_TIMEOUT_MS
+): Promise<() => void> {
+  await waitForImages(node, timeoutMs);
+  const restores: (() => void)[] = [];
+  const restore = () => {
+    while (restores.length) restores.pop()?.();
+  };
+  try {
+    for (const img of captureImages(node)) {
+      const original = img.getAttribute('src') || '';
+      if (!original || original.startsWith('data:')) continue;
+      const dataUrl = await imageSrcToDataUrl(original);
+      restores.push(() => img.setAttribute('src', original));
+      img.setAttribute('src', dataUrl);
+    }
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
+}
+
+async function captureNodeToPng(
+  node: HTMLElement,
+  pixelRatio: number
+): Promise<string> {
+  await awaitCaptureReady();
+  const restore = await prepareImagesForCapture(node);
+  try {
+    return await toPng(node, { pixelRatio });
+  } finally {
+    restore();
+  }
+}
+
 export async function downloadVcf(member: VcfMemberData): Promise<void> {
   let photoDataUrl: string | null = null;
   try {
@@ -129,8 +250,7 @@ export async function downloadElementPng(
   node: HTMLElement,
   filename: string
 ): Promise<void> {
-  await awaitCaptureReady();
-  const dataUrl = await toPng(node, { pixelRatio: 3, cacheBust: true });
+  const dataUrl = await captureNodeToPng(node, 3);
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = filename;
@@ -143,8 +263,7 @@ export async function downloadMemberCardPairPng(
   node: HTMLElement,
   name: string
 ): Promise<void> {
-  await awaitCaptureReady();
-  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  const dataUrl = await captureNodeToPng(node, 2);
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = `${memberCardFileName(name)}.png`;
@@ -155,8 +274,7 @@ export async function downloadMemberCardPairPdf(
   node: HTMLElement,
   name: string
 ): Promise<void> {
-  await awaitCaptureReady();
-  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  const dataUrl = await captureNodeToPng(node, 2);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const imgWidth = 120;
   const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
@@ -169,8 +287,7 @@ export async function printMemberCardPair(
   node: HTMLElement,
   title: string
 ): Promise<void> {
-  await awaitCaptureReady();
-  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  const dataUrl = await captureNodeToPng(node, 2);
   const printWindow = window.open('', '_blank', 'width=700,height=900');
   if (!printWindow) return;
   printWindow.document.write(
@@ -203,11 +320,10 @@ export async function exportMemberCardPairsPdf(
 ): Promise<void> {
   const list = asElements(nodes);
   if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
-  await awaitCaptureReady();
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   for (let i = 0; i < list.length; i++) {
     const node = list[i];
-    const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+    const dataUrl = await captureNodeToPng(node, 2);
     if (i > 0) pdf.addPage();
     const imgWidth = 150;
     const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
@@ -234,7 +350,7 @@ async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]) {
       col = 0;
       row = 0;
     }
-    const dataUrl = await toPng(nodes[i], { pixelRatio: 2, cacheBust: true });
+    const dataUrl = await captureNodeToPng(nodes[i], 2);
     pdf.addImage(
       dataUrl,
       'PNG',
@@ -261,7 +377,6 @@ export async function exportMemberCardFacesGridPdf(
   if (!fronts.length && !backs.length) {
     throw new Error('Nenhuma carteirinha disponível para captura');
   }
-  await awaitCaptureReady();
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   await drawFacesPages(pdf, fronts);
   if (backs.length && fronts.length) {
@@ -277,10 +392,9 @@ export async function printMemberCards(
 ): Promise<void> {
   const list = asElements(nodes);
   if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
-  await awaitCaptureReady();
   const urls: string[] = [];
   for (const node of list) {
-    urls.push(await toPng(node, { pixelRatio: 2, cacheBust: true }));
+    urls.push(await captureNodeToPng(node, 2));
   }
   const printWindow = window.open('', '_blank', 'width=700,height=900');
   if (!printWindow) return;
