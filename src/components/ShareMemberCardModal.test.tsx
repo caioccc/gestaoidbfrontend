@@ -410,4 +410,52 @@ describe('ShareMemberCardModal', () => {
 
     await waitFor(() => expect(revokeCardLink).toHaveBeenCalledWith(90));
   });
+
+  it('não repete a foto do titular no cônjuge ou parente sem foto', async () => {
+    const photo = 'https://example.invalid/maria.png';
+    cardLinkOptions.mockResolvedValue({
+      ...adultOptions,
+      member: { ...adultOptions.member, photo },
+      adult_options: {
+        ...adultOptions.adult_options!,
+        phones: [
+          {
+            phone: '(83) 99999-0001',
+            label: 'Titular',
+            member_id: 42,
+            photo,
+          },
+          {
+            phone: '(83) 98888-0002',
+            label: 'Cônjuge',
+            member_id: 43,
+            photo: null,
+          },
+        ],
+        family_scope_preview: [
+          {
+            member_id: 42,
+            name: 'Maria Clara de Souza',
+            label: 'TITULAR',
+            photo,
+          },
+          {
+            member_id: 43,
+            name: 'João da Silva',
+            label: 'CONJUGE',
+            photo: null,
+          },
+        ],
+      },
+    });
+
+    renderModal();
+
+    const titular = await screen.findByTestId('share-card-phone-0');
+    const spouse = screen.getByTestId('share-card-phone-1');
+
+    expect(within(titular).getByRole('img')).toHaveAttribute('src', photo);
+    expect(within(spouse).queryByRole('img')).toBeNull();
+    expect(within(spouse).getByText('J')).toBeTruthy();
+  });
 });

@@ -85,6 +85,8 @@ interface RelativeForm {
   phone: string;
   is_guardian?: boolean;
   linked_member?: number | null;
+  mode?: 'MANUAL' | 'LINKED';
+  reciprocal_kinship?: 'PAI' | 'MAE' | null;
 }
 
 type GeocodeUiStatus = 'idle' | 'searching' | 'found' | 'not_found' | 'manual';
@@ -268,6 +270,12 @@ export default function MemberFormModal({
       phone: r.phone || '',
       is_guardian: Boolean(r.is_guardian),
       linked_member: r.linked_member ?? null,
+      mode: r.linked_member ? 'LINKED' : 'MANUAL',
+      reciprocal_kinship:
+        r.linked_reciprocal_kinship === 'PAI' ||
+        r.linked_reciprocal_kinship === 'MAE'
+          ? r.linked_reciprocal_kinship
+          : null,
     })),
   });
 
@@ -310,6 +318,17 @@ export default function MemberFormModal({
     { value: string; label: string }[]
   >([]);
   const [linkedMembers, setLinkedMembers] = useState<Member[]>(members);
+  const relativeLinkedMemberOptions = linkedMembers
+    .filter((item) => item.id !== member?.id)
+    .map((item) => ({
+      value: String(item.id),
+      label: item.card_number
+        ? `${item.name} · #${item.card_number}`
+        : item.name,
+      name: item.name,
+      birth_date: isoToDate(item.birth_date || ''),
+      phone: item.phone || '',
+    }));
   const [growthGroupOptions, setGrowthGroupOptions] = useState<
     { value: string; label: string }[]
   >([]);
@@ -464,7 +483,15 @@ export default function MemberFormModal({
   const addRelative = () => {
     form.setFieldValue('relatives', [
       ...form.values.relatives,
-      { name: '', kinship: '', birth_date: null, phone: '', is_guardian: false },
+      {
+        name: '',
+        kinship: '',
+        birth_date: null,
+        phone: '',
+        is_guardian: false,
+        mode: relativeLinkedMemberOptions.length > 0 ? 'LINKED' : 'MANUAL',
+        reciprocal_kinship: null,
+      },
     ]);
   };
 
@@ -557,8 +584,14 @@ export default function MemberFormModal({
     }
     if (valid && fromStep === 3) {
       form.values.relatives.forEach((r, i) => {
+        const isLinked =
+          (r.mode ?? (r.linked_member ? 'LINKED' : 'MANUAL')) === 'LINKED';
         const filled =
-          r.name.trim() || r.kinship || r.phone.trim() || r.birth_date;
+          isLinked ||
+          r.name.trim() ||
+          r.kinship ||
+          r.phone.trim() ||
+          r.birth_date;
         if (!filled) return;
         if (!r.name.trim()) {
           valid = false;
@@ -569,6 +602,20 @@ export default function MemberFormModal({
           form.setFieldError(
             `relatives.${i}.kinship`,
             t.membersPage.relativeKinship
+          );
+        }
+        if (isLinked && !r.linked_member) {
+          valid = false;
+          form.setFieldError(
+            `relatives.${i}.linked_member`,
+            t.membersPage.relativeLinkRequired
+          );
+        }
+        if (isLinked && r.kinship === 'FILHO' && !r.reciprocal_kinship) {
+          valid = false;
+          form.setFieldError(
+            `relatives.${i}.reciprocal_kinship`,
+            t.membersPage.relativeReciprocalRequired
           );
         }
       });
@@ -662,13 +709,18 @@ export default function MemberFormModal({
         is_guardian: Boolean(r.is_guardian),
       };
       if (r.id) out.id = r.id;
-      if (r.linked_member) {
+      const isLinked =
+        (r.mode ?? (r.linked_member ? 'LINKED' : 'MANUAL')) === 'LINKED';
+      if (isLinked && r.linked_member) {
         out.linked_member = r.linked_member;
+        if (r.kinship === 'FILHO' && r.reciprocal_kinship) {
+          out.reciprocal_kinship = r.reciprocal_kinship;
+        }
       } else if (r.id) {
         // Staff pode remover explicitamente uma vinculação existente.
         out.linked_member = null;
       }
-      // Em parente novo sem vínculo, omite a chave para o backend inferir.
+      // Em parente novo manual, omite a chave para o backend inferir.
       return out;
     }),
   });
@@ -699,6 +751,25 @@ export default function MemberFormModal({
   };
 
   const handleFinish = async () => {
+    const linkedWithoutMember = form.values.relatives.find(
+      (r) =>
+        (r.mode ?? (r.linked_member ? 'LINKED' : 'MANUAL')) === 'LINKED' &&
+        (!r.linked_member || !r.kinship)
+    );
+    if (linkedWithoutMember) {
+      fb.error(t.membersPage.relativeLinkRequired);
+      return;
+    }
+    const missingReciprocal = form.values.relatives.find(
+      (r) =>
+        (r.mode ?? (r.linked_member ? 'LINKED' : 'MANUAL')) === 'LINKED' &&
+        r.kinship === 'FILHO' &&
+        !r.reciprocal_kinship
+    );
+    if (missingReciprocal) {
+      fb.error(t.membersPage.relativeReciprocalRequired);
+      return;
+    }
     setSaving(true);
     const payload = buildPayload();
     if (
@@ -727,6 +798,10 @@ export default function MemberFormModal({
       const msg =
         data?.relatives?.[0]?.name?.[0] ||
         data?.relatives?.[0]?.kinship?.[0] ||
+        data?.relatives?.[0]?.reciprocal_kinship?.[0] ||
+        data?.relatives?.[0]?.linked_member?.[0] ||
+        data?.reciprocal_kinship?.[0] ||
+        data?.linked_member?.[0] ||
         data?.ministry_areas?.[0] ||
         data?.name?.[0] ||
         data?.photo?.[0] ||
@@ -1378,15 +1453,8 @@ export default function MemberFormModal({
                   readOnly={viewOnly}
                   showGuardian={isMinorBirthDate(form.values.birth_date)}
                   linkedMemberOptions={
-                    member && linkedMembers.length > 0
-                      ? linkedMembers
-                          .filter((item) => item.id !== member?.id)
-                          .map((item) => ({
-                            value: String(item.id),
-                            label: item.card_number
-                              ? `${item.name} · #${item.card_number}`
-                              : item.name,
-                          }))
+                    relativeLinkedMemberOptions.length > 0
+                      ? relativeLinkedMemberOptions
                       : undefined
                   }
                   onAdd={addRelative}

@@ -7,6 +7,8 @@ const downloadPdf = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const downloadPng = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const printCard = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const exportAll = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const waitForImages = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const reloadNodeImages = vi.hoisted(() => vi.fn());
 
 vi.mock('../../utils/memberCard', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/memberCard')>();
@@ -16,15 +18,32 @@ vi.mock('../../utils/memberCard', async (importOriginal) => {
     downloadMemberCardPairPng: downloadPng,
     printMemberCardPair: printCard,
     exportMemberCardPairsPdf: exportAll,
+    waitForImages,
+    reloadNodeImages,
   };
 });
 
 import CardLinkViewer from '../../components/cartao/CardLinkViewer';
 import { publicCardPayload } from './fixtures';
 
-const renderViewer = (onCloseSession?: () => void) =>
+const payloadWithPhoto = {
+  ...publicCardPayload,
+  cards: publicCardPayload.cards.map((card, index) =>
+    index === 0
+      ? {
+          ...card,
+          member: {
+            ...card.member,
+            photo: 'https://example.invalid/maria.png',
+          },
+        }
+      : card
+  ),
+};
+
+const renderViewer = (onCloseSession?: () => void, payload = publicCardPayload) =>
   renderWithProviders(
-    <CardLinkViewer payload={publicCardPayload} onCloseSession={onCloseSession} />,
+    <CardLinkViewer payload={payload} onCloseSession={onCloseSession} />,
   );
 
 describe('CardLinkViewer', () => {
@@ -33,6 +52,9 @@ describe('CardLinkViewer', () => {
     downloadPng.mockClear();
     printCard.mockClear();
     exportAll.mockClear();
+    waitForImages.mockReset();
+    waitForImages.mockResolvedValue(undefined);
+    reloadNodeImages.mockClear();
   });
 
   it('mostra a família com rótulos e uma carteirinha por membro', () => {
@@ -105,5 +127,65 @@ describe('CardLinkViewer', () => {
     fireEvent.click(screen.getByTestId('public-card-close-confirm'));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('bloqueia a geração enquanto a foto não está pronta e libera após o carregamento', async () => {
+    let resolveImages: () => void = () => {};
+    waitForImages.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveImages = resolve;
+        })
+    );
+    renderViewer(undefined, payloadWithPhoto);
+
+    const pdfButton = screen.getByTestId('public-card-pdf-0');
+    expect(pdfButton).toBeDisabled();
+    expect(screen.getByTestId('public-card-photo-loading-0')).toBeTruthy();
+    expect(screen.getByTestId('public-card-download-all')).toBeDisabled();
+
+    resolveImages();
+
+    await waitFor(() => expect(pdfButton).not.toBeDisabled());
+    expect(screen.getByTestId('public-card-download-all')).not.toBeDisabled();
+    expect(screen.queryByTestId('public-card-photo-loading-0')).toBeNull();
+  });
+
+  it('mostra erro e permite nova tentativa quando a foto falha', async () => {
+    waitForImages
+      .mockRejectedValueOnce(new Error('image-timeout'))
+      .mockResolvedValue(undefined);
+    renderViewer(undefined, payloadWithPhoto);
+
+    await screen.findByTestId('public-card-photo-error-0');
+    expect(screen.getByTestId('public-card-pdf-0')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('public-card-photo-retry-0'));
+
+    expect(reloadNodeImages).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByTestId('public-card-pdf-0')).not.toBeDisabled()
+    );
+  });
+
+  it('libera a geração quando o membro não tem foto', () => {
+    renderViewer();
+
+    expect(screen.getByTestId('public-card-pdf-0')).not.toBeDisabled();
+    expect(screen.getByTestId('public-card-png-0')).not.toBeDisabled();
+    expect(screen.getByTestId('public-card-print-0')).not.toBeDisabled();
+    expect(screen.getByTestId('public-card-download-all')).not.toBeDisabled();
+  });
+
+  it('mostra nova tentativa quando a captura falha depois da foto pronta', async () => {
+    downloadPdf.mockRejectedValueOnce(new Error('capture-failed'));
+    renderViewer(undefined, payloadWithPhoto);
+
+    const pdfButton = screen.getByTestId('public-card-pdf-0');
+    await waitFor(() => expect(pdfButton).not.toBeDisabled());
+    fireEvent.click(pdfButton);
+
+    await screen.findByTestId('public-card-photo-error-0');
+    expect(screen.getByTestId('public-card-photo-retry-0')).toBeTruthy();
   });
 });

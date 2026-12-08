@@ -31,6 +31,8 @@ import {
   exportMemberCardPairsPdf,
   memberCardFileName,
   printMemberCardPair,
+  reloadNodeImages,
+  waitForImages,
 } from '../../utils/memberCard';
 
 interface CardLinkViewerProps {
@@ -147,6 +149,8 @@ function ScaledMemberCard({ children }: { children: React.ReactNode }) {
   );
 }
 
+type PhotoState = 'loading' | 'ready' | 'error';
+
 export default function CardLinkViewer({
   payload,
   onCloseSession,
@@ -158,7 +162,66 @@ export default function CardLinkViewer({
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [downloadAllError, setDownloadAllError] = useState('');
   const [confirmingClose, setConfirmingClose] = useState(false);
+  const [photoStates, setPhotoStates] = useState<Record<number, PhotoState>>({});
+  const [retryNonce, setRetryNonce] = useState(0);
   const pairRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  const cardHasPhoto = (index: number): boolean =>
+    Boolean(payload.cards[index]?.member.photo);
+
+  const cardIsReady = (index: number): boolean =>
+    !cardHasPhoto(index) || photoStates[index] === 'ready';
+
+  const allCardsReady = payload.cards.every((_, index) => cardIsReady(index));
+  const photoSignature = payload.cards
+    .map((card) => card.member.photo || '')
+    .join('|');
+
+  useEffect(() => {
+    const next: Record<number, PhotoState> = {};
+    payload.cards.forEach((_card, index) => {
+      next[index] = cardHasPhoto(index) ? 'loading' : 'ready';
+    });
+    setPhotoStates(next);
+    // `photoSignature` e `retryNonce` definem uma nova rodada de carregamento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoSignature, retryNonce]);
+
+  useEffect(() => {
+    let active = true;
+    payload.cards.forEach((_card, index) => {
+      if (!cardHasPhoto(index)) return;
+      const node = pairRefs.current[index];
+      if (!node) {
+        setPhotoStates((prev) => ({ ...prev, [index]: 'error' }));
+        return;
+      }
+      waitForImages(node).then(
+        () => {
+          if (active) {
+            setPhotoStates((prev) => ({ ...prev, [index]: 'ready' }));
+          }
+        },
+        () => {
+          if (active) {
+            setPhotoStates((prev) => ({ ...prev, [index]: 'error' }));
+          }
+        },
+      );
+    });
+    return () => {
+      active = false;
+    };
+    // `photoSignature` e `retryNonce` definem uma nova rodada de carregamento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoSignature, retryNonce]);
+
+  const retryCard = (index: number) => {
+    const node = pairRefs.current[index];
+    if (node) reloadNodeImages(node);
+    setPhotoStates((prev) => ({ ...prev, [index]: 'loading' }));
+    setRetryNonce((value) => value + 1);
+  };
 
   const church = payload.church;
   const config: CardConfig = {
@@ -216,6 +279,7 @@ export default function CardLinkViewer({
       await action(node, member.name);
     } catch {
       // A pessoa pode tentar novamente; não expomos detalhes técnicos.
+      setPhotoStates((prev) => ({ ...prev, [index]: 'error' }));
     } finally {
       setBusyIndex(null);
     }
@@ -243,6 +307,7 @@ export default function CardLinkViewer({
               size="md"
               leftSection={<IconFileTypePdf size={18} />}
               loading={downloadingAll}
+              disabled={!allCardsReady}
               onClick={() => void downloadAll()}
               data-testid="public-card-download-all"
               styles={{ root: { minHeight: 48, width: '100%', maxWidth: 360 } }}
@@ -254,6 +319,17 @@ export default function CardLinkViewer({
             <Text size="sm" c="gray.7" ta="center">
               {t.cardLink.downloadAllHint}
             </Text>
+            {!allCardsReady && (
+              <Text
+                size="sm"
+                c="dimmed"
+                ta="center"
+                role="status"
+                data-testid="public-card-download-all-waiting"
+              >
+                {t.cardLink.preparingPhoto}
+              </Text>
+            )}
             {downloadAllError && (
               <Alert color="red" icon={<IconAlertCircle size={18} />} role="alert">
                 {downloadAllError}
@@ -293,6 +369,7 @@ export default function CardLinkViewer({
                     size="md"
                     leftSection={<IconPrinter size={16} />}
                     loading={busyIndex === index}
+                    disabled={!cardIsReady(index)}
                     onClick={() =>
                       runFor(
                         index,
@@ -310,6 +387,7 @@ export default function CardLinkViewer({
                     variant="default"
                     leftSection={<IconDownload size={16} />}
                     loading={busyIndex === index}
+                    disabled={!cardIsReady(index)}
                     onClick={() =>
                       runFor(
                         index,
@@ -327,6 +405,7 @@ export default function CardLinkViewer({
                     variant="default"
                     leftSection={<IconFileTypePdf size={16} />}
                     loading={busyIndex === index}
+                    disabled={!cardIsReady(index)}
                     onClick={() =>
                       runFor(
                         index,
@@ -340,6 +419,37 @@ export default function CardLinkViewer({
                     {t.cardLink.savePdf}
                   </Button>
                 </Group>
+                {photoStates[index] === 'loading' && (
+                  <Text
+                    size="sm"
+                    c="dimmed"
+                    ta="center"
+                    role="status"
+                    data-testid={`public-card-photo-loading-${index}`}
+                  >
+                    {t.cardLink.preparingPhoto}
+                  </Text>
+                )}
+                {photoStates[index] === 'error' && (
+                  <Alert
+                    color="yellow"
+                    icon={<IconAlertCircle size={18} />}
+                    role="alert"
+                    data-testid={`public-card-photo-error-${index}`}
+                  >
+                    <Group gap="xs" justify="center">
+                      <Text size="sm">{t.cardLink.photoLoadError}</Text>
+                      <Button
+                        size="sm"
+                        variant="light"
+                        onClick={() => retryCard(index)}
+                        data-testid={`public-card-photo-retry-${index}`}
+                      >
+                        {t.cardLink.photoRetry}
+                      </Button>
+                    </Group>
+                  </Alert>
+                )}
                 <div
                   style={{
                     position: 'fixed',

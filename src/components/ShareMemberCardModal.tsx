@@ -656,7 +656,7 @@ export default function ShareMemberCardModal({
                       ? t.shareCard.conjuge
                       : t.shareCard.titulo;
                   const photo =
-                    phone.photo || scopeItem?.photo || options.member.photo;
+                    phone.photo || scopeItem?.photo || null;
                   return (
                     <Radio.Card
                       key={`${phone.phone}-${phone.member_id}`}
