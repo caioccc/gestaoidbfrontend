@@ -11,7 +11,9 @@ export type Role =
   | 'INTERCESSAO'
   | 'LOUVOR'
   | 'MUSICO'
-  | 'PROFESSOR_EBD';
+  | 'PROFESSOR_EBD'
+  | 'LIDER_GERAL_GC'
+  | 'LIDER_GC';
 
 export interface Church {
   id: number;
@@ -1913,6 +1915,86 @@ export interface GrowthGroupPayload {
     total_members: number;
   }
 
+export type GCMediaType = 'PDF' | 'IMAGE' | 'VIDEO' | 'YOUTUBE';
+export type GCMaterialCategory = 'ESTUDO_SEMANAL' | 'QUEBRA_GELO' | 'TREINAMENTO_LIDERES' | 'DIVULGACAO' | 'PALAVRA_VIDEO_CURTO';
+
+export interface GrowthGroupMaterial {
+  id: number;
+  church: number;
+  title: string;
+  description: string;
+  category: GCMaterialCategory;
+  category_display: string;
+  media_type: GCMediaType;
+  media_type_display: string;
+  file: string | null;
+  file_url: string;
+  youtube_url: string;
+  youtube_id: string;
+  youtube_embed_url: string;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  publico: boolean;
+  public_code: string;
+  public_url: string;
+  is_active: boolean;
+  created_by: number | null;
+  created_by_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GrowthGroupMeetingAttendance {
+  id?: number;
+  member: number | null;
+  member_name?: string;
+  person_name: string;
+  is_visitor: boolean;
+  present: boolean;
+}
+
+export interface GrowthGroupMeetingReport {
+  id: number;
+  church: number;
+  group: number;
+  group_name: string;
+  meeting_date: string;
+  status: 'REALIZADO' | 'CANCELADO';
+  topic: string;
+  notes: string;
+  prayer_requests: string;
+  visitors_count: number;
+  photo: string | null;
+  photo_url: string;
+  leader_member: number | null;
+  leader_name: string;
+  attendances: GrowthGroupMeetingAttendance[];
+  present_count: number;
+  visitors_registered: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GCNotice {
+  id: number;
+  church: number;
+  title: string;
+  message: string;
+  priority: 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
+  pinned: boolean;
+  expires_at: string | null;
+  link_url: string;
+  link_label: string;
+  is_active: boolean;
+  created_by_name: string;
+  read_count: number;
+  my_read: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+
   export type MemberInviteStatus =
     | 'ACTIVE'
     | 'DISABLED'
@@ -1959,8 +2041,12 @@ export interface GrowthGroupPayload {
     id: number;
     group: number;
     group_name: string;
-    member: number;
+    member: number | null;
     member_name: string;
+    guest_name?: string;
+    guest_birth_date?: string | null;
+    is_guest?: boolean;
+    display_name?: string;
     status: GrowthGroupMembershipStatus;
     status_display: string;
     joined_at: string;

@@ -1343,6 +1343,18 @@ export const growthGroupsApi = {
         members: memberIds,
       })
       .then((r) => r.data),
+
+  addGuest: (groupId: number, payload: { guest_name: string; guest_birth_date?: string | null }): Promise<GrowthGroupMembership> =>
+    apiClient.post(`/api/accounts/growth-groups/${groupId}/guests/`, payload).then((r) => r.data),
+
+  updateGuest: (groupId: number, membershipId: number, payload: { guest_name: string; guest_birth_date?: string | null }): Promise<GrowthGroupMembership> =>
+    apiClient.patch(`/api/accounts/growth-groups/${groupId}/guests/${membershipId}/`, payload).then((r) => r.data),
+
+  removeGuest: (groupId: number, membershipId: number): Promise<void> =>
+    apiClient.delete(`/api/accounts/growth-groups/${groupId}/guests/${membershipId}/`).then(() => undefined),
+
+  removeMemberFromGroup: (groupId: number, memberId: number): Promise<void> =>
+    apiClient.post(`/api/accounts/growth-groups/${groupId}/members/${memberId}/leave/`).then(() => undefined),
 };
 
 export interface MemberInviteCreatePayload {
@@ -1350,6 +1362,35 @@ export interface MemberInviteCreatePayload {
   max_uses?: number | null;
   expires_at?: string | null;
 }
+
+
+export const gcMaterialsApi = {
+  list: (params?: Record<string, any>): Promise<any> =>
+    apiClient.get('/api/accounts/gc-materials/', { params }).then((r) => r.data),
+  create: (form: FormData): Promise<any> =>
+    apiClient.post('/api/accounts/gc-materials/', form, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  update: (id: number, form: FormData): Promise<any> =>
+    apiClient.patch(`/api/accounts/gc-materials/${id}/`, form, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  remove: (id: number): Promise<void> =>
+    apiClient.delete(`/api/accounts/gc-materials/${id}/`).then(() => undefined),
+};
+
+export const gcMeetingReportsApi = {
+  list: (params?: Record<string, any>) => apiClient.get('/api/accounts/gc-meeting-reports/', { params }).then(r=>r.data),
+  create: (payload: any) => apiClient.post('/api/accounts/gc-meeting-reports/', payload).then(r=>r.data),
+  update: (id: number, payload: any) => apiClient.patch(`/api/accounts/gc-meeting-reports/${id}/`, payload).then(r=>r.data),
+  remove: (id: number) => apiClient.delete(`/api/accounts/gc-meeting-reports/${id}/`).then(() => undefined),
+  summary: (params?: Record<string, any>) => apiClient.get('/api/accounts/gc-meeting-reports/summary/', { params }).then(r=>r.data),
+};
+
+export const gcNoticesApi = {
+  list: (params?: Record<string, any>) => apiClient.get('/api/accounts/gc-notices/', { params }).then(r=>r.data),
+  create: (payload: any) => apiClient.post('/api/accounts/gc-notices/', payload).then(r=>r.data),
+  update: (id: number, payload: any) => apiClient.patch(`/api/accounts/gc-notices/${id}/`, payload).then(r=>r.data),
+  remove: (id: number) => apiClient.delete(`/api/accounts/gc-notices/${id}/`).then(()=>undefined),
+  ack: (id: number) => apiClient.post(`/api/accounts/gc-notices/${id}/ack/`, {}).then(r=>r.data),
+  reads: (id: number) => apiClient.get(`/api/accounts/gc-notices/${id}/reads/`).then(r=>r.data),
+};
 
 export const memberInvitesApi = {
   list: (all = false): Promise<MemberInvite[]> =>

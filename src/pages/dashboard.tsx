@@ -8,6 +8,7 @@ import MemberHome from '../components/MemberHome';
 import AdminView from '../components/dashboard/AdminView';
 import PastorView from '../components/dashboard/PastorView';
 import TreasurerView from '../components/dashboard/TreasurerView';
+import GCDashboard from '../components/dashboard/GCDashboard';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useLanguage } from '../i18n';
@@ -77,7 +78,41 @@ export default function DashboardPage() {
 
   // O MEMBRO não é operação da secretaria: `secretary-actions` responde só a
   // PASTOR/SECRETARIA (403), então ele recebe um resumo dos próprios visitantes.
+  // O MEMBRO nǜo Ǹ opera��ǜo da secretaria: `secretary-actions` responde s�� a
+  // PASTOR/SECRETARIA (403), entǜo ele recebe um resumo dos pr��prios visitantes.
   if (!isAdmin && role === 'MEMBRO') return <MemberHome />;
+
+  const isGcOnly = !isAdmin && (role === 'LIDER_GC' || role === 'LIDER_GERAL_GC');
+  if (isGcOnly) {
+    const firstName = user?.name?.split(' ')[0] ?? '';
+    const greeting = hour === null
+      ? t.dashboard.greeting.replace('{name}', firstName)
+      : hour < 12
+        ? t.dashboardViews.greetingMorning.replace('{name}', firstName)
+        : hour < 18
+          ? t.dashboardViews.greetingAfternoon.replace('{name}', firstName)
+          : t.dashboardViews.greetingEvening.replace('{name}', firstName);
+    const competence = `${t.months[month - 1]} ${year}`;
+    return (
+      <>
+        <PageHeader
+          title={greeting || t.dashboard.title}
+          description={`Acompanhamento dos Grupos de Crescimento • ${competence}`}
+        >
+          <MonthYearPicker
+            data-testid="dashboard-period"
+            label={isMobile ? undefined : `${t.common.month}/${t.dashboard.yearLabel}`}
+            year={year}
+            month={month}
+            onChange={(nextYear, nextMonth) => { setYear(nextYear); setMonth(nextMonth); }}
+            size={isMobile ? 'sm' : 'md'}
+            w={isMobile ? 170 : 210}
+          />
+        </PageHeader>
+        <GCDashboard year={year} month={month} />
+      </>
+    );
+  }
 
   if (!view) return <SecretaryDashboard />;
 

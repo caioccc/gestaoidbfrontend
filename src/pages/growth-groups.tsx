@@ -1,26 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActionIcon,
   Alert,
   Badge,
   Box,
   Button,
   Group,
+  Menu,
   Modal,
   Paper,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
   ThemeIcon,
-  Tooltip,
+  Tabs,
 } from '@mantine/core';
 import {
   IconAlertTriangle,
   IconCalendarEvent,
+  IconDots,
   IconHomeHeart,
   IconLink,
+  IconList,
   IconMapPin,
   IconPlus,
+  IconSpeakerphone,
   IconUsersGroup,
 } from '@tabler/icons-react';
 import PageHeader from '../components/PageHeader';
@@ -32,6 +36,10 @@ import GrowthGroupMembersModal from '../components/GrowthGroupMembersModal';
 import { SkeletonKpiRow, SkeletonPanel } from '../components/LoadingSkeleton';
 import GrowthGroupFormModal from '../components/GrowthGroupFormModal';
 import { accountsApi, churchLinksApi, growthGroupsApi } from '../api/accounts';
+import GCMaterialsPanel from '../components/gc/GCMaterialsPanel';
+import GCCheckinPanel from '../components/gc/GCCheckinPanel';
+import GCNoticesPanel from '../components/gc/GCNoticesPanel';
+import GCReportsPanel from '../components/gc/GCReportsPanel';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
@@ -99,8 +107,15 @@ export default function GrowthGroupsPage() {
   const { t } = useLanguage();
   const fb = useFeedback();
 
-  const canEdit = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO');
-  const canDelete = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA');
+  const isAdmin = !!user?.is_staff;
+  const role = (user?.role || '') as string;
+  const canManageAll = isAdmin || ['PASTOR','ADMIN_TECNICO','SECRETARIA','LIDER_GERAL_GC'].includes(role);
+  const canEditAny = canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC';
+  const canDelete = canManageAll; // tesoureiro e líder de GC não excluem
+  const canDeleteMeeting = isAdmin || role === 'LIDER_GERAL_GC';
+  const canManageMaterials = canManageAll;
+  const isGcLeaderOnly = role === 'LIDER_GC';
+  const canEdit = canEditAny;
 
   const [groups, setGroups] = useState<GrowthGroup[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -122,7 +137,11 @@ export default function GrowthGroupsPage() {
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [simulation, setSimulation] = useState<SimulationPoint | null>(null);
   const [simResult, setSimResult] = useState<SimResult>({ covered: [], nearestId: null });
-  const [tab, setTab] = useState<'dashboard' | 'table'>('dashboard');
+
+  const [activeTab, setActiveTab] = useState<string | null>('dashboard');
+  const [materialOpenSignal, setMaterialOpenSignal] = useState(0);
+  const [noticeOpenSignal, setNoticeOpenSignal] = useState(0);
+  const [checkinOpenSignal, setCheckinOpenSignal] = useState(0);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -288,21 +307,25 @@ export default function GrowthGroupsPage() {
         >
           {canEdit && (
             <Group gap="sm">
-              <Button
-                variant="default"
-                leftSection={<IconLink size={18} />}
-                onClick={copyPublicLink}
-                data-testid="gc-copy-public-link"
-              >
-                {t.growthGroups.copyPublicLink}
+              <Button leftSection={<IconPlus size={18} />} onClick={() => { setActiveTab('checkin'); setCheckinOpenSignal((n) => n + 1); }}>
+                Registrar Encontro
               </Button>
-              <Button
-                leftSection={<IconPlus size={18} />}
-                onClick={openCreate}
-                data-testid="add-gc"
-              >
-                {t.growthGroups.newGroup}
-              </Button>
+              <Menu position="bottom-end" withArrow shadow="md">
+                <Menu.Target>
+                  <ActionIcon variant="default" size="lg" aria-label="Mais ações">
+                    <IconDots size={18} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item leftSection={<IconHomeHeart size={14} />} onClick={openCreate}>Novo GC</Menu.Item>
+                  {canManageMaterials && <Menu.Item leftSection={<IconPlus size={14} />} onClick={() => { setActiveTab('materials'); setMaterialOpenSignal((n) => n + 1); }}>Novo Material</Menu.Item>}
+                  {canManageAll && <Menu.Item leftSection={<IconSpeakerphone size={14} />} onClick={() => { setActiveTab('notices'); setNoticeOpenSignal((n) => n + 1); }}>Novo Aviso</Menu.Item>}
+                  <Menu.Divider />
+                  <Menu.Item leftSection={<IconLink size={14} />} onClick={copyPublicLink}>Copiar Link Público</Menu.Item>
+                  <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('table')}>Ver Lista de GC&apos;s</Menu.Item>
+                  <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('notices')}>Ver Lista de Avisos</Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
             </Group>
           )}
         </PageHeader>
@@ -360,111 +383,70 @@ export default function GrowthGroupsPage() {
             </Alert>
           )}
 
-          <SegmentedControl
-            value={tab}
-            onChange={(value) => setTab(value as 'dashboard' | 'table')}
-            size="sm"
-            radius="md"
-            data={[
-              { value: 'dashboard', label: t.growthGroups.dashboardTab },
-              { value: 'table', label: t.growthGroups.tableTab },
-            ]}
-          />
+          <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
+            <Tabs.List>
+              <Tabs.Tab value="dashboard">Mapa</Tabs.Tab>
+              <Tabs.Tab value="table">Lista de GC&apos;s</Tabs.Tab>
+              <Tabs.Tab value="materials">Materiais</Tabs.Tab>
+              <Tabs.Tab value="checkin">Check-in</Tabs.Tab>
+              <Tabs.Tab value="notices">Mural de Avisos</Tabs.Tab>
+              <Tabs.Tab value="reports">Relatórios</Tabs.Tab>
+            </Tabs.List>
 
-          {tab === 'dashboard' ? (
-            loading ? (
-              <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                <SkeletonPanel height={420} />
-              </Paper>
-            ) : (
-              <Stack gap="sm">
+            <Tabs.Panel value="dashboard" pt="md">
+              {loading ? (
                 <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                  <GrowthGroupsMap
-                    groups={groups}
-                    focusedId={focusedId}
-                    overlapIds={stats?.overlap_ids ?? []}
-                    simulation={simulation}
-                    onSimulationChange={setSimulation}
-                    onCoverageChange={handleCoverage}
-                  />
+                  <SkeletonPanel height={420} />
                 </Paper>
-                {simulation && (
-                  <Paper withBorder p="md">
-                    <Stack gap="xs">
-                      {coveredCount > 0 ? (
-                        <>
-                          <Text size="sm" fw={600}>
-                            {t.growthGroups.simulationCovered.replace(
-                              '{count}',
-                              String(coveredCount)
-                            )}
-                          </Text>
-                          <Group gap={6}>
-                            {simResult.covered
-                              .map((id) => groups.find((g) => g.id === id))
-                              .filter((g): g is GrowthGroup => g != null)
-                              .map((g) => (
-                                <Tooltip
-                                  key={g.id}
-                                  multiline
-                                  withArrow
-                                  position="right"
-                                  transitionProps={{ transition: 'pop' }}
-                                  label={
-                                    <Stack gap={2}>
-                                      <Text size="sm" fw={700}>
-                                        {g.name}
-                                      </Text>
-                                      <Text size="xs">
-                                        {t.growthGroups.leaderLabel}: {g.leader_name}
-                                      </Text>
-                                      <Text size="xs">
-                                        {g.weekday_display} às{' '}
-                                        {(g.time || '').slice(0, 5)}
-                                      </Text>
-                                      <Text size="xs">
-                                        {t.growthGroups.addressLabel}: {g.address}
-                                      </Text>
-                                      <Text size="xs">
-                                        {t.growthGroups.radiusLabel}: {g.radius_meters} m
-                                      </Text>
-                                    </Stack>
-                                  }
-                                >
-                                  <Badge
-                                    variant="light"
-                                    color="green"
-                                    leftSection={<IconMapPin size={12} />}
-                                    style={{ cursor: 'help' }}
-                                  >
-                                    {g.name}
-                                  </Badge>
-                                </Tooltip>
-                              ))}
-                          </Group>
-                        </>
-                      ) : (
-                        <Text size="sm" c="dimmed">
-                          {t.growthGroups.simulationNotCovered}
-                        </Text>
-                      )}
-                      {nearest && nearestDist != null && coveredCount === 0 && (
-                        <Text size="xs" c="dimmed">
-                          {t.growthGroups.simulationNearest
-                            .replace('{name}', nearest.name)
-                            .replace('{meters}', String(nearestDist))}
-                        </Text>
-                      )}
-                    </Stack>
+              ) : (
+                <Stack gap="sm">
+                  <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+                    <GrowthGroupsMap
+                      groups={groups}
+                      focusedId={focusedId}
+                      overlapIds={stats?.overlap_ids ?? []}
+                      simulation={simulation}
+                      onSimulationChange={setSimulation}
+                      onCoverageChange={handleCoverage}
+                    />
                   </Paper>
-                )}
-              </Stack>
-            )
-          ) : (
-            <GrowthGroupsTable
+                  {simulation && (
+                    <Paper withBorder p="md">
+                      <Stack gap="xs">
+                        {coveredCount > 0 ? (
+                          <>
+                            <Text size="sm" fw={600}>
+                              {t.growthGroups.simulationCovered.replace('{count}', String(coveredCount))}
+                            </Text>
+                            <Group gap={6}>
+                              {simResult.covered
+                                .map((id) => groups.find((g) => g.id === id))
+                                .filter((g): g is GrowthGroup => g != null)
+                                .map((g) => (
+                                  <Badge key={g.id} variant="light" color="green" leftSection={<IconMapPin size={12} />}>{g.name}</Badge>
+                                ))}
+                            </Group>
+                          </>
+                        ) : (
+                          <Text size="sm" c="dimmed">{t.growthGroups.simulationNotCovered}</Text>
+                        )}
+                        {nearest && nearestDist != null && coveredCount === 0 && (
+                          <Text size="xs" c="dimmed">
+                            {t.growthGroups.simulationNearest.replace('{name}', nearest.name).replace('{meters}', String(nearestDist))}
+                          </Text>
+                        )}
+                      </Stack>
+                    </Paper>
+                  )}
+                </Stack>
+              )}
+            </Tabs.Panel>
+
+            <Tabs.Panel value="table" pt="md">
+              <GrowthGroupsTable
                 groups={filtered}
                 loading={loading}
-                canEdit={canEdit}
+                canEdit={canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC'}
                 canDelete={canDelete}
                 search={search}
                 onSearchChange={setSearch}
@@ -474,13 +456,30 @@ export default function GrowthGroupsPage() {
                 onEdit={openEdit}
                 onDelete={setToDelete}
                 onManageMembers={setMembersGroup}
-                canJoin
+                canJoin={!isGcLeaderOnly}
                 isJoined={isJoined}
                 joiningId={joiningId}
                 onJoin={handleJoin}
                 onLeave={handleLeave}
               />
-            )}
+            </Tabs.Panel>
+
+            <Tabs.Panel value="materials" pt="md">
+              <GCMaterialsPanel canManage={canManageMaterials} openSignal={materialOpenSignal} />
+            </Tabs.Panel>
+
+            <Tabs.Panel value="checkin" pt="md">
+              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} />
+            </Tabs.Panel>
+
+            <Tabs.Panel value="notices" pt="md">
+              <GCNoticesPanel canManage={canManageAll} openSignal={noticeOpenSignal} />
+            </Tabs.Panel>
+
+            <Tabs.Panel value="reports" pt="md">
+              <GCReportsPanel groups={groups} canManageAll={canManageAll} />
+            </Tabs.Panel>
+          </Tabs>
         </Stack>
 
         <GrowthGroupFormModal

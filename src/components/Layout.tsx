@@ -181,6 +181,8 @@ function SidebarContent({
   const isEbdRole = user?.role === "PROFESSOR_EBD";
   const hideDashboard = isMusicRole || user?.role === "INTERCESSAO" || isEbdRole;
 
+  const isGcDashboardRole = !user?.is_staff && (user?.role === 'LIDER_GC' || user?.role === 'LIDER_GERAL_GC');
+
   // Congregações não possuem Relatório Regional: o menu é ocultado nos três
   // contextos possíveis (usuário de congregação, rota /churches/[id] e a
   // página admin quando a igreja aberta é uma congregação).
@@ -188,9 +190,11 @@ function SidebarContent({
     churchType === "CONGREGATION" ||
     user?.church?.church_type === "CONGREGATION";
 
-  const dashboardLabel = canFinance
-    ? t.nav.dashboard
-    : t.secretaryDashboard.title;
+  const dashboardLabel = isGcDashboardRole
+    ? 'Dashboard GC'
+    : canFinance
+      ? t.nav.dashboard
+      : t.secretaryDashboard.title;
 
   const [pendingApprovals, setPendingApprovals] = useState(0);
   useEffect(() => {
@@ -245,7 +249,7 @@ function SidebarContent({
       ],
     },
     ...(showChurchSections &&
-    (canSeeMembers || canSeeVisitation || isEbdRole || canSeeMemberTools)
+    (canSeeMembers || canSeeVisitation || isEbdRole || canSeeMemberTools || hasRole('LIDER_GERAL_GC', 'LIDER_GC'))
       ? [
           {
             title: t.section.secretaryMembership,
@@ -329,7 +333,8 @@ function SidebarContent({
                 label: t.nav.growthGroups,
                 icon: <IconHomeHeart size={18} />,
                 href: "/growth-groups",
-                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD"],
+                fixed: true,
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD", "LIDER_GERAL_GC", "LIDER_GC"],
               } as NavItem,
               {
                 label: t.nav.visitation,
@@ -507,10 +512,19 @@ function SidebarContent({
       : []),
   ];
 
+  const gcLeaderOnly = !user?.is_staff && hasRole('LIDER_GC') && !hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER_GERAL_GC', 'INTERCESSAO', 'PROFESSOR_EBD', 'MEMBRO', 'LOUVOR', 'MUSICO');
+  const gcGeneralOnly = !user?.is_staff && hasRole('LIDER_GERAL_GC') && !hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'MEMBRO', 'LOUVOR', 'MUSICO');
+  const allowedForGcLeader = new Set(['/dashboard', '/calendar', '/growth-groups']);
+  const effectiveSections = (gcLeaderOnly || gcGeneralOnly)
+    ? sections
+        .map((s) => ({ ...s, items: s.items.filter((i) => allowedForGcLeader.has(i.href)) }))
+        .filter((s) => s.items.length > 0)
+    : sections;
+
   return (
     <ScrollArea>
       <Flex direction="column" gap={4} p="xs">
-        {sections
+        {effectiveSections
           .filter((section) => !section.requiresChurch || showChurchSections)
           .map((section) => {
             const visibleItems = section.items.filter(

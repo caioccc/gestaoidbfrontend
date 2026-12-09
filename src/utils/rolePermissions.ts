@@ -11,6 +11,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   LOUVOR: 'Líder de Louvor & Música',
   MUSICO: 'Músico / Voluntário',
   PROFESSOR_EBD: 'Professor(a) de EBD',
+  LIDER_GERAL_GC: 'Líder Geral de GCs',
+  LIDER_GC: 'Líder de GC Específico',
 };
 
 export interface RoleOption {
@@ -88,6 +90,9 @@ export function layoutRoleVisibility(user: UserSession | null) {
       (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR')),
     canSeeMembers: hasRole(
       'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO',
+    ),
+    canSeeGrowthGroups: hasRole(
+      'MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER_GERAL_GC', 'LIDER_GC',
     ),
     canSeeVisitation: hasRole(
       'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'INTERCESSAO',

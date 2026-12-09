@@ -85,6 +85,7 @@ const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'];
 
 const PUBLIC_ROUTES = [
   '/p/[slug]',
+  '/p/materiais-gc/[codigo]',
   '/p/[slug]/visitante',
   '/gc/[slug]',
   '/convite/[token]',
@@ -115,7 +116,7 @@ const ALL_ROLES = [
 
 const ROUTE_ROLES: Record<string, string[]> = {
   '/sunday-school': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD'],
-  '/growth-groups': ['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD'],
+  '/growth-groups': ['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER_GERAL_GC', 'LIDER_GC'],
   // Módulos de secretaria/administrativa: PROFESSOR_EBD fica de fora.
   '/cultos': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
   '/atas': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
