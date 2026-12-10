@@ -4,10 +4,19 @@ import { useLanguage } from '../i18n';
 import type { CardConfig, CardTheme, Member } from '../types';
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
 import { DEFAULT_CARD_CONFIG } from '../hooks/useChurchCardConfig';
-import { cardValidityDate, formatCardDate, memberQrValidationUrl } from '../utils/memberCard';
+import {
+  CARD_MM_H,
+  CARD_MM_W,
+  cardValidityDate,
+  formatCardDate,
+  memberQrValidationUrl,
+} from '../utils/memberCard';
 
-const CARD_W = 400;
-const CARD_H = 250;
+export const MEMBER_CARD_DISPLAY_WIDTH = 400;
+export const MEMBER_CARD_DISPLAY_HEIGHT =
+  (MEMBER_CARD_DISPLAY_WIDTH * CARD_MM_H) / CARD_MM_W;
+const CARD_W = MEMBER_CARD_DISPLAY_WIDTH;
+const CARD_H = MEMBER_CARD_DISPLAY_HEIGHT;
 
 const BLACK_GOLD = '#d4af37';
 const BLACK_GOLD_SOFT = 'rgba(212, 175, 55, 0.35)';
@@ -168,7 +177,7 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
         <div style={{ fontSize: 22, fontWeight: 800, opacity: 0.9, lineHeight: 1, flexShrink: 0 }}>{validity.getFullYear()}</div>
       </div>
 
-      <div style={{ padding: '12px 14px 8px', display: 'flex', gap: 12, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 24 }}>
+      <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
         {member.photo && !photoFailed ? (
           <img src={member.photo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" onError={() => setPhotoFailed(true)}
             style={{ width: 82, height: 82, borderRadius: '50%', objectFit: 'cover', objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`, border: `2px solid ${primary}`, background: '#e9ecef', flexShrink: 0, marginTop: 2 }} />
@@ -179,17 +188,17 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
         )}
 
         <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.15, marginBottom: 10 }}>{member.name}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere', textOverflow: 'ellipsis', whiteSpace: 'normal', lineHeight: 1.15, marginBottom: 10 }}>{member.name}</div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.registration} value={member.card_number} labelStyle={labelStyle} valueStyle={valueStyle} />
                 <CardField label={t.memberCard.maritalStatus} value={member.marital_status_display || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
-                <CardField label={t.memberCard.birthDate} value={formatCardDateValue(member.birth_date)} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.cpf} value={formatCardCpf(member.cpf)} labelStyle={labelStyle} valueStyle={cpfStyle} />
-                <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.birthDate} value={formatCardDateValue(member.birth_date)} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
             </div>
             {validationUrl && (
@@ -209,7 +218,7 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8.5, color: '#475569', fontWeight: 600, letterSpacing: 0.2 }}>
+      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: '#475569', fontWeight: 600, letterSpacing: 0.2 }}>
         {site || '?'}
       </div>
     </div>
@@ -242,7 +251,7 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
         <div style={{ fontSize: 22, fontWeight: 800, color: BLACK_GOLD, lineHeight: 1, flexShrink: 0 }}>{validity.getFullYear()}</div>
       </div>
 
-      <div style={{ padding: '12px 14px 8px', display: 'flex', gap: 12, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 24 }}>
+      <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
         {member.photo && !photoFailed ? (
           <img src={member.photo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" onError={() => setPhotoFailed(true)}
             style={{ width: 82, height: 82, borderRadius: '50%', objectFit: 'cover', objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`, border: `2px solid ${BLACK_GOLD}`, background: '#23262d', flexShrink: 0, marginTop: 2 }} />
@@ -253,17 +262,17 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
         )}
 
         <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: BLACK_TEXT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.15, marginBottom: 10 }}>{member.name}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: BLACK_TEXT, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere', textOverflow: 'ellipsis', whiteSpace: 'normal', lineHeight: 1.15, marginBottom: 10 }}>{member.name}</div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.registration} value={member.card_number} labelStyle={labelStyle} valueStyle={goldValueStyle} />
                 <CardField label={t.memberCard.maritalStatus} value={member.marital_status_display || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
-                <CardField label={t.memberCard.birthDate} value={formatCardDateValue(member.birth_date)} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.cpf} value={formatCardCpf(member.cpf)} labelStyle={labelStyle} valueStyle={cpfStyle} />
-                <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.birthDate} value={formatCardDateValue(member.birth_date)} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
             </div>
             {validationUrl && (
@@ -283,7 +292,7 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8.5, color: BLACK_GOLD, fontWeight: 600, letterSpacing: 0.2 }}>
+      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: BLACK_GOLD, fontWeight: 600, letterSpacing: 0.2 }}>
         {site || '?'}
       </div>
     </div>
@@ -305,7 +314,6 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
   const secondary = cfg.card_secondary_color || DEFAULT_CARD_CONFIG.card_secondary_color;
   const logo = resolveChurchLogoUrl(logoUrl);
   const address = resolveChurchAddress(churchContact);
-  const site = resolveChurchSiteUrl();
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
 
@@ -316,12 +324,12 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
         <div style={{ fontSize: 10, opacity: 0.92, flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '8px 16px 6px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: '5px 16px 4px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
-          <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: '#1e293b', textAlign: 'center', lineHeight: 1.5, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
+          <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: '#1e293b', textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
 
-        <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, #cbd5e1, transparent)', margin: '5px 0' }} />
+        <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, #cbd5e1, transparent)', margin: '3px 0' }} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, textAlign: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
@@ -361,7 +369,6 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const logo = resolveChurchLogoUrl(logoUrl);
   const address = resolveChurchAddress(churchContact);
-  const site = resolveChurchSiteUrl();
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
 
@@ -372,12 +379,12 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
         <div style={{ fontSize: 10, color: BLACK_GOLD, letterSpacing: 1, textTransform: 'uppercase', flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '8px 16px 6px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: '5px 16px 4px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
-          <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: BLACK_TEXT, textAlign: 'center', lineHeight: 1.5, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
+          <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: BLACK_TEXT, textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
 
-        <div style={{ height: 1, background: `linear-gradient(90deg, transparent, ${BLACK_GOLD_SOFT}, transparent)`, margin: '5px 0' }} />
+        <div style={{ height: 1, background: `linear-gradient(90deg, transparent, ${BLACK_GOLD_SOFT}, transparent)`, margin: '3px 0' }} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, textAlign: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>

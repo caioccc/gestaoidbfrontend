@@ -7,7 +7,7 @@ import {
   IconQrcode,
   IconShare,
 } from '@tabler/icons-react';
-import MemberCard, { MemberCardPair } from './MemberCard';
+import MemberCard, { MemberCardBack, MemberCardFront, MemberCardPair } from './MemberCard';
 import MemberQrBadge from './MemberQrBadge';
 import ShareMemberCardModal from './ShareMemberCardModal';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
@@ -45,6 +45,8 @@ export default function MemberCardModal({
   const { user } = useAuth();
   const { hasRole } = useRoleHelpers(user);
   const ref = useRef<HTMLDivElement>(null);
+  const frontRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -127,6 +129,26 @@ export default function MemberCardModal({
               churchContact={churchContact}
               logoUrl={logoUrl}
             />
+            <div ref={frontRef}>
+              <MemberCardFront
+                member={member}
+                churchName={churchName}
+                config={config}
+                churchContact={churchContact}
+                qrHash={member.qr_hash}
+                logoUrl={logoUrl}
+              />
+            </div>
+            <div ref={backRef}>
+              <MemberCardBack
+                member={member}
+                churchName={churchName}
+                config={config}
+                churchContact={churchContact}
+                qrHash={member.qr_hash}
+                logoUrl={logoUrl}
+              />
+            </div>
             <div ref={badgeRef}>
               <MemberQrBadge member={member} churchName={churchName} />
             </div>
@@ -136,7 +158,12 @@ export default function MemberCardModal({
               size="xs"
               leftSection={<IconPrinter size={14} />}
               loading={busy}
-              onClick={() => run((el) => printMemberCardPair(el, t.memberCard.title))}
+              onClick={async () => {
+                const front = frontRef.current;
+                if (!front) return;
+                setBusy(true);
+                try { await printMemberCardPair(front, backRef.current, t.memberCard.title); } finally { setBusy(false); }
+              }}
               data-testid="membercard-print"
             >
               {t.memberCard.print}
@@ -167,7 +194,12 @@ export default function MemberCardModal({
               variant="default"
               leftSection={<IconFileExport size={14} />}
               loading={busy}
-              onClick={() => run((el) => downloadMemberCardPairPdf(el, member.name))}
+              onClick={async () => {
+                const front = frontRef.current;
+                if (!front) return;
+                setBusy(true);
+                try { await downloadMemberCardPairPdf(front, backRef.current, member.name); } finally { setBusy(false); }
+              }}
               data-testid="membercard-pdf"
             >
               {t.memberCard.downloadPdf}

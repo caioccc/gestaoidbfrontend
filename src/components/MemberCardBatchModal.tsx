@@ -72,8 +72,6 @@ export default function MemberCardBatchModal({
     }
   };
 
-  const collectPairs = () =>
-    members.map((m) => pairCells.current.get(m.id) ?? null);
   const collectFronts = () =>
     members.map((m) => frontCells.current.get(m.id) ?? null);
   const collectBacks = () => members.map(() => backCell.current);
@@ -139,7 +137,7 @@ export default function MemberCardBatchModal({
             disabled={members.length === 0}
             onClick={() =>
               run('one', () =>
-                exportMemberCardPairsPdf(collectPairs(), fileName())
+                exportMemberCardPairsPdf(collectFronts(), collectBacks(), fileName())
               )
             }
             data-testid="batch-pdf-one"
@@ -171,7 +169,7 @@ export default function MemberCardBatchModal({
             disabled={members.length === 0}
             onClick={() =>
               run('print', () =>
-                printMemberCards(collectPairs(), t.cardBatch.title)
+                printMemberCards(collectFronts(), collectBacks(), t.cardBatch.title)
               )
             }
             data-testid="batch-print"

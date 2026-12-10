@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../test/renderWithProviders';
 import type { Member } from '../types';
-import MemberCard from './MemberCard';
+import MemberCard, {
+  MEMBER_CARD_DISPLAY_HEIGHT,
+  MEMBER_CARD_DISPLAY_WIDTH,
+} from './MemberCard';
 
 const member: Member = {
   id: 1,
@@ -51,6 +54,26 @@ const member: Member = {
 };
 
 describe('MemberCard', () => {
+  it('keeps the original full-size on-screen card preview', () => {
+    renderWithProviders(<MemberCard member={member} churchName="Igreja Teste" />);
+
+    const preview = screen.getByTestId('member-card-flip');
+    expect(preview.style.width).toBe(`${MEMBER_CARD_DISPLAY_WIDTH}px`);
+    expect(preview.style.height).toBe(`${MEMBER_CARD_DISPLAY_HEIGHT}px`);
+  });
+
+  it('wraps long member names onto two lines before truncating', () => {
+    const longName = 'Maria Aparecida da Silva Santos de Oliveira';
+    renderWithProviders(
+      <MemberCard member={{ ...member, name: longName }} churchName="Igreja Teste" />,
+    );
+
+    const name = screen.getByText(longName);
+    expect(name.style.display).toBe('-webkit-box');
+    expect(name.style.webkitLineClamp).toBe('2');
+    expect(name.style.whiteSpace).toBe('normal');
+  });
+
   it('uses the saved photo position on the card', () => {
     const { container } = renderWithProviders(
       <MemberCard

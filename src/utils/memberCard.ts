@@ -278,7 +278,7 @@ export async function downloadMemberCardPairPng(
   node: HTMLElement,
   name: string
 ): Promise<void> {
-  const dataUrl = await captureNodeToPng(node, 2);
+  const dataUrl = await captureNodeToPng(node, 3);
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = `${memberCardFileName(name)}.png`;
@@ -286,39 +286,63 @@ export async function downloadMemberCardPairPng(
 }
 
 export async function downloadMemberCardPairPdf(
-  node: HTMLElement,
+  frontNode: HTMLElement,
+  backNode: HTMLElement | null,
   name: string
 ): Promise<void> {
-  const dataUrl = await captureNodeToPng(node, 2);
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const imgWidth = 120;
-  const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
-  const imgHeight = imgWidth * aspect;
-  pdf.addImage(dataUrl, 'PNG', (210 - imgWidth) / 2, (297 - imgHeight) / 2, imgWidth, imgHeight);
+  const frontUrl = await captureFace(frontNode);
+  const backUrl = await captureFace(backNode);
+  if (!frontUrl && !backUrl) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [CARD_MM_W, CARD_MM_H] });
+  let added = 0;
+  if (frontUrl) {
+    pdf.addImage(frontUrl, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
+    added += 1;
+  }
+  if (backUrl) {
+    if (added > 0) pdf.addPage([CARD_MM_W, CARD_MM_H], 'landscape');
+    pdf.addImage(backUrl, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
+    added += 1;
+  }
   pdf.save(`${memberCardFileName(name)}.pdf`);
 }
 
 export async function printMemberCardPair(
-  node: HTMLElement,
+  frontNode: HTMLElement,
+  backNode: HTMLElement | null,
   title: string
 ): Promise<void> {
-  const dataUrl = await captureNodeToPng(node, 2);
-  const printWindow = window.open('', '_blank', 'width=700,height=900');
+  const frontUrl = await captureFace(frontNode);
+  const backUrl = await captureFace(backNode);
+  const urls = [frontUrl, backUrl].filter((u): u is string => !!u);
+  if (!urls.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const printWindow = window.open('', '_blank', 'width=500,height=400');
   if (!printWindow) return;
+  const sheets = urls
+    .map((u) => `<div class="sheet"><img src="${u}" alt="" /></div>`)
+    .join('');
   printWindow.document.write(
-    `<html><head><title>${title}</title>` +
-      '<style>@page{margin:0}html,body{margin:0;padding:0}' +
-      'body{display:flex;align-items:center;justify-content:center;min-height:100vh;background:#e9ecef}' +
-      'img{width:100%;max-width:420px;height:auto;box-shadow:0 4px 12px rgba(0,0,0,.3)}' +
-      '</style></head><body onload="window.print()"><img src="' +
-      dataUrl +
-      '" /></body></html>'
+    `<!doctype html><html><head><meta charset="utf-8" /><title>${title}</title>` +
+      '<style>' +
+      `@page{size:${CARD_MM_W}mm ${CARD_MM_H}mm;margin:0}` +
+      'html,body{margin:0;padding:0;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}' +
+      `body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}` +
+      `.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;page-break-after:always;break-after:page;break-inside:avoid;overflow:hidden}` +
+      `@media print{html,body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}}` +
+      '.sheet:last-child{page-break-after:auto;break-after:auto}' +
+      `img{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;display:block;object-fit:contain;print-color-adjust:exact;-webkit-print-color-adjust:exact}` +
+      '</style></head><body onload="window.print()">' +
+      sheets +
+      '</body></html>'
   );
   printWindow.document.close();
 }
 
 const asElements = (nodes: (HTMLElement | null)[]): HTMLElement[] =>
   nodes.filter((n): n is HTMLElement => !!n);
+
+export const CARD_MM_W = 88;
+export const CARD_MM_H = 54;
 
 async function awaitCaptureReady(): Promise<void> {
   if (document.fonts?.ready) {
@@ -329,48 +353,73 @@ async function awaitCaptureReady(): Promise<void> {
   );
 }
 
+async function captureFace(node: HTMLElement | null | undefined): Promise<string | null> {
+  if (!node) return null;
+  try {
+    return await captureNodeToPng(node, 3);
+  } catch {
+    return null;
+  }
+}
+
 export async function exportMemberCardPairsPdf(
-  nodes: (HTMLElement | null)[],
-  fileName: string
+  frontNodes: (HTMLElement | null)[],
+  backNodesOrFileName: (HTMLElement | null)[] | string,
+  fileNameMaybe?: string
 ): Promise<void> {
-  const list = asElements(nodes);
-  if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  // Compat: (pairNodes, fileName) legacy call -> render each pair node as a single 88x54-ish face is not correct;
+  // instead treat as fronts-only when second arg is a string.
+  let fronts: (HTMLElement | null)[] = frontNodes;
+  let backs: (HTMLElement | null)[] = [];
+  let fileName = '';
+  if (typeof backNodesOrFileName === 'string') {
+    fileName = backNodesOrFileName;
+    backs = [];
+  } else {
+    backs = backNodesOrFileName;
+    fileName = fileNameMaybe || 'carteirinhas';
+  }
+  const total = Math.max(fronts.length, backs.length);
+  if (total === 0) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [CARD_MM_W, CARD_MM_H] });
   let added = 0;
-  for (let i = 0; i < list.length; i++) {
-    const node = list[i];
-    try {
-      const dataUrl = await captureNodeToPng(node, 2);
-      if (added > 0) pdf.addPage();
-      const imgWidth = 150;
-      const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
-      const imgHeight = imgWidth * aspect;
-      pdf.addImage(dataUrl, 'PNG', (210 - imgWidth) / 2, (297 - imgHeight) / 2, imgWidth, imgHeight);
+  for (let i = 0; i < total; i++) {
+    const frontUrl = await captureFace(fronts[i]);
+    const backUrl = await captureFace(backs[i]);
+    if (!frontUrl && !backUrl) continue;
+    if (frontUrl) {
+      if (added > 0) pdf.addPage([CARD_MM_W, CARD_MM_H], 'landscape');
+      pdf.addImage(frontUrl, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
       added += 1;
-    } catch {
-      // pula carteirinha com falha de captura para não abortar o lote
+    }
+    if (backUrl) {
+      if (added > 0) pdf.addPage([CARD_MM_W, CARD_MM_H], 'landscape');
+      pdf.addImage(backUrl, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
+      added += 1;
     }
   }
-  if (!added) throw new Error('Nenhuma carteirinha disponível para captura');
+  if (!added) throw new Error('Nenhuma carteirinha dispon?vel para captura');
   pdf.save(`${fileName}.pdf`);
 }
 
-const GRID_COLS = 3;
+const GRID_COLS = 2;
 const GRID_ROWS = 4;
-const FACE_ASPECT = 250 / 400;
 
 async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]): Promise<number> {
-  const margin = 10;
-  const gap = 3;
-  const cellW = (210 - margin * 2 - gap * (GRID_COLS - 1)) / GRID_COLS;
-  const cellH = cellW * FACE_ASPECT;
+  const gap = 4;
+  const cellW = CARD_MM_W;
+  const cellH = CARD_MM_H;
+  const gridW = GRID_COLS * cellW + gap * (GRID_COLS - 1);
+  const gridH = GRID_ROWS * cellH + gap * (GRID_ROWS - 1);
+  const offsetX = (210 - gridW) / 2;
+  const offsetY = (297 - gridH) / 2;
   let col = 0;
   let row = 0;
   let count = 0;
   let pageSlots = 0;
   for (let i = 0; i < nodes.length; i++) {
     try {
-      const dataUrl = await captureNodeToPng(nodes[i], 2);
+      const dataUrl = await captureNodeToPng(nodes[i], 3);
       if (count > 0 && pageSlots % (GRID_COLS * GRID_ROWS) === 0) {
         pdf.addPage();
         col = 0;
@@ -379,8 +428,8 @@ async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]): Promise<number>
       pdf.addImage(
         dataUrl,
         'PNG',
-        margin + col * (cellW + gap),
-        margin + row * (cellH + gap),
+        offsetX + col * (cellW + gap),
+        offsetY + row * (cellH + gap),
         cellW,
         cellH
       );
@@ -392,7 +441,7 @@ async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]): Promise<number>
         row += 1;
       }
     } catch {
-      // pula carteirinha com falha de captura para não abortar o lote
+      // pula carteirinha com falha de captura para n?o abortar o lote
     }
   }
   return count;
@@ -406,7 +455,7 @@ export async function exportMemberCardFacesGridPdf(
   const fronts = asElements(frontNodes);
   const backs = asElements(backNodes);
   if (!fronts.length && !backs.length) {
-    throw new Error('Nenhuma carteirinha disponível para captura');
+    throw new Error('Nenhuma carteirinha dispon?vel para captura');
   }
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const frontCount = await drawFacesPages(pdf, fronts);
@@ -414,40 +463,44 @@ export async function exportMemberCardFacesGridPdf(
     if (frontCount > 0) pdf.addPage();
     const backCount = await drawFacesPages(pdf, backs);
     if (frontCount === 0 && backCount === 0) {
-      throw new Error('Nenhuma carteirinha disponível para captura');
+      throw new Error('Nenhuma carteirinha dispon?vel para captura');
     }
   } else if (frontCount === 0) {
-    throw new Error('Nenhuma carteirinha disponível para captura');
+    throw new Error('Nenhuma carteirinha dispon?vel para captura');
   }
   pdf.save(`${fileName}.pdf`);
 }
 
 export async function printMemberCards(
-  nodes: (HTMLElement | null)[],
+  frontNodes: (HTMLElement | null)[],
+  backNodes: (HTMLElement | null)[],
   title: string
 ): Promise<void> {
-  const list = asElements(nodes);
-  if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
+  const total = Math.max(frontNodes.length, backNodes.length);
+  if (total === 0) throw new Error('Nenhuma carteirinha dispon?vel para captura');
   const urls: string[] = [];
-  for (const node of list) {
-    try {
-      urls.push(await captureNodeToPng(node, 2));
-    } catch {
-      // pula carteirinha com falha de captura para não abortar o lote
-    }
+  for (let i = 0; i < total; i++) {
+    const frontUrl = await captureFace(frontNodes[i]);
+    const backUrl = await captureFace(backNodes[i]);
+    if (frontUrl) urls.push(frontUrl);
+    if (backUrl) urls.push(backUrl);
   }
-  if (!urls.length) throw new Error('Nenhuma carteirinha disponível para captura');
-  const printWindow = window.open('', '_blank', 'width=700,height=900');
+  if (!urls.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const printWindow = window.open('', '_blank', 'width=500,height=400');
   if (!printWindow) return;
   const sheets = urls
     .map((u) => `<div class="sheet"><img src="${u}" alt="" /></div>`)
     .join('');
   printWindow.document.write(
-    `<html><head><title>${title}</title>` +
-      '<style>@page{margin:6mm}html,body{margin:0;padding:0;background:#e9ecef}' +
-      '.sheet{text-align:center;page-break-after:always}' +
-      '.sheet:last-child{page-break-after:auto}' +
-      'img{width:65mm;box-shadow:0 3px 10px rgba(0,0,0,.3)}' +
+    `<!doctype html><html><head><meta charset="utf-8" /><title>${title}</title>` +
+      '<style>' +
+      `@page{size:${CARD_MM_W}mm ${CARD_MM_H}mm;margin:0}` +
+      'html,body{margin:0;padding:0;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}' +
+      `body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}` +
+      `.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;page-break-after:always;break-after:page;break-inside:avoid;overflow:hidden}` +
+      `@media print{html,body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}}` +
+      '.sheet:last-child{page-break-after:auto;break-after:auto}' +
+      `img{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;display:block;object-fit:contain;print-color-adjust:exact;-webkit-print-color-adjust:exact}` +
       '</style></head><body onload="window.print()">' +
       sheets +
       '</body></html>'

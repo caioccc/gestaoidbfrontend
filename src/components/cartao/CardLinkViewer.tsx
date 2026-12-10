@@ -16,7 +16,11 @@ import {
   IconLogout,
   IconPrinter,
 } from '@tabler/icons-react';
-import MemberCard, { MemberCardPair } from '../MemberCard';
+import MemberCard, {
+  MEMBER_CARD_DISPLAY_HEIGHT,
+  MEMBER_CARD_DISPLAY_WIDTH,
+  MemberCardPair,
+} from '../MemberCard';
 import { useLanguage } from '../../i18n';
 import type {
   CardConfig,
@@ -108,7 +112,7 @@ function ScaledMemberCard({ children }: { children: React.ReactNode }) {
     if (!host) return;
     const update = () => {
       if (host.clientWidth > 0) {
-        setScale(Math.min(1, host.clientWidth / 400));
+        setScale(Math.min(1, host.clientWidth / MEMBER_CARD_DISPLAY_WIDTH));
       }
     };
     update();
@@ -126,16 +130,16 @@ function ScaledMemberCard({ children }: { children: React.ReactNode }) {
       ref={hostRef}
       style={{
         width: '100%',
-        maxWidth: 400,
-        height: 250 * scale,
+        maxWidth: MEMBER_CARD_DISPLAY_WIDTH,
+        height: MEMBER_CARD_DISPLAY_HEIGHT * scale,
         position: 'relative',
         overflow: 'hidden',
       }}
     >
       <div
         style={{
-          width: 400,
-          height: 250,
+          width: MEMBER_CARD_DISPLAY_WIDTH,
+          height: MEMBER_CARD_DISPLAY_HEIGHT,
           position: 'absolute',
           top: 0,
           left: '50%',
