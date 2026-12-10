@@ -128,12 +128,14 @@ function MembersTab({
   churchName,
   cardConfig,
   churchContact,
+  logoUrl,
   onRenewValidity,
   onGoToImport,
 }: {
   churchName: string;
   cardConfig?: CardConfig;
   churchContact?: ChurchContact;
+  logoUrl?: string | null;
   onRenewValidity?: (date: string | null) => Promise<void>;
   onGoToImport?: () => void;
 }) {
@@ -1559,6 +1561,7 @@ function MembersTab({
         churchName={churchName}
         config={cardConfig}
         churchContact={churchContact}
+        logoUrl={logoUrl}
         onClose={() => setCardMember(null)}
       />
 
@@ -1578,6 +1581,7 @@ function MembersTab({
         churchName={churchName}
         config={cardConfig}
         churchContact={churchContact}
+        logoUrl={logoUrl}
       />
 
       <SendWhatsAppModal
@@ -2009,6 +2013,7 @@ export default function MembersPage() {
             churchName={church?.name || ''}
             cardConfig={cardData.config}
             churchContact={cardData.contact}
+            logoUrl={cardData.profile?.logo ?? null}
             onRenewValidity={handleRenewValidity}
             onGoToImport={() => handleTabChange('import')}
           />

@@ -29,6 +29,7 @@ interface MemberCardModalProps {
   churchName: string;
   config?: CardConfig;
   churchContact?: ChurchContact;
+  logoUrl?: string | null;
 }
 
 export default function MemberCardModal({
@@ -38,6 +39,7 @@ export default function MemberCardModal({
   churchName,
   config,
   churchContact,
+  logoUrl,
 }: MemberCardModalProps) {
   const { t } = useLanguage();
   const { user } = useAuth();
@@ -105,6 +107,7 @@ export default function MemberCardModal({
             churchName={churchName}
             config={config}
             churchContact={churchContact}
+            logoUrl={logoUrl}
           />
           <div
             style={{
@@ -122,6 +125,7 @@ export default function MemberCardModal({
               churchName={churchName}
               config={config}
               churchContact={churchContact}
+              logoUrl={logoUrl}
             />
             <div ref={badgeRef}>
               <MemberQrBadge member={member} churchName={churchName} />

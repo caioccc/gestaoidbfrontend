@@ -27,6 +27,7 @@ interface MemberCardBatchModalProps {
   churchName: string;
   config?: CardConfig;
   churchContact?: ChurchContact;
+  logoUrl?: string | null;
 }
 
 export default function MemberCardBatchModal({
@@ -36,13 +37,14 @@ export default function MemberCardBatchModal({
   churchName,
   config,
   churchContact,
+  logoUrl,
 }: MemberCardBatchModalProps) {
   const { t } = useLanguage();
   const fb = useFeedback();
   const [busy, setBusy] = useState<'one' | 'grid' | 'print' | null>(null);
   const pairCells = useRef(new Map<number, HTMLDivElement>());
   const frontCells = useRef(new Map<number, HTMLDivElement>());
-  const backCells = useRef(new Map<number, HTMLDivElement>());
+  const backCell = useRef<HTMLDivElement | null>(null);
 
   const pairRef = (id: number) => (el: HTMLDivElement | null) => {
     if (el) pairCells.current.set(id, el);
@@ -51,10 +53,6 @@ export default function MemberCardBatchModal({
   const frontRef = (id: number) => (el: HTMLDivElement | null) => {
     if (el) frontCells.current.set(id, el);
     else frontCells.current.delete(id);
-  };
-  const backRef = (id: number) => (el: HTMLDivElement | null) => {
-    if (el) backCells.current.set(id, el);
-    else backCells.current.delete(id);
   };
 
   const fileName = () =>
@@ -78,8 +76,7 @@ export default function MemberCardBatchModal({
     members.map((m) => pairCells.current.get(m.id) ?? null);
   const collectFronts = () =>
     members.map((m) => frontCells.current.get(m.id) ?? null);
-  const collectBacks = () =>
-    members.map((m) => backCells.current.get(m.id) ?? null);
+  const collectBacks = () => members.map(() => backCell.current);
 
   return (
     <Modal
@@ -107,6 +104,7 @@ export default function MemberCardBatchModal({
                 churchName={churchName}
                 config={config}
                 churchContact={churchContact}
+                logoUrl={logoUrl}
               />
             </div>
             <div ref={frontRef(m.id)}>
@@ -114,18 +112,20 @@ export default function MemberCardBatchModal({
                 member={m}
                 churchName={churchName}
                 config={config}
-              />
-            </div>
-            <div ref={backRef(m.id)}>
-              <MemberCardBack
-                member={m}
-                churchName={churchName}
-                config={config}
-                churchContact={churchContact}
+                qrHash={m.qr_hash}
               />
             </div>
           </React.Fragment>
         ))}
+        <div ref={backCell}>
+          <MemberCardBack
+            member={(members[0] ?? ({} as Member))}
+            churchName={churchName}
+            config={config}
+            churchContact={churchContact}
+            logoUrl={logoUrl}
+          />
+        </div>
       </div>
 
       <Stack gap="md">
