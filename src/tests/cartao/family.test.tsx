@@ -82,9 +82,11 @@ describe('CardLinkViewer', () => {
     await waitFor(() =>
       expect(downloadPdf).toHaveBeenCalledWith(
         expect.any(HTMLElement),
+        expect.any(HTMLElement),
         'Maria Clara de Souza',
       ),
     );
+    expect(downloadPdf.mock.calls[0][0]).not.toBe(downloadPdf.mock.calls[0][1]);
 
     fireEvent.click(screen.getByTestId('public-card-png-1'));
     await waitFor(() =>
@@ -98,9 +100,11 @@ describe('CardLinkViewer', () => {
     await waitFor(() =>
       expect(printCard).toHaveBeenCalledWith(
         expect.any(HTMLElement),
+        expect.any(HTMLElement),
         'Ana Beatriz de Souza',
       ),
     );
+    expect(printCard.mock.calls[0][0]).not.toBe(printCard.mock.calls[0][1]);
   });
 
   it('baixa todas as carteirinhas da família em um único PDF', async () => {

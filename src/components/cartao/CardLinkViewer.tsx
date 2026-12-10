@@ -102,6 +102,14 @@ function toCardMember(member: PublicCardEntry['member']): Member {
   } as Member;
 }
 
+function getPairFaces(pair: HTMLElement): [HTMLElement, HTMLElement] {
+  const front = pair.children.item(0);
+  const back = pair.children.item(1);
+  if (!(front instanceof HTMLElement) || !(back instanceof HTMLElement)) {
+    throw new Error('Não foi possível localizar frente e verso da carteirinha');
+  }
+  return [front, back];
+}
 
 function ScaledMemberCard({ children }: { children: React.ReactNode }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -377,7 +385,10 @@ export default function CardLinkViewer({
                     onClick={() =>
                       runFor(
                         index,
-                        (node, name) => printMemberCardPair(node, name),
+                        (node, name) => {
+                          const [front, back] = getPairFaces(node);
+                          return printMemberCardPair(front, back, name);
+                        },
                         member,
                       )
                     }
@@ -413,7 +424,10 @@ export default function CardLinkViewer({
                     onClick={() =>
                       runFor(
                         index,
-                        (node, name) => downloadMemberCardPairPdf(node, name),
+                        (node, name) => {
+                          const [front, back] = getPairFaces(node);
+                          return downloadMemberCardPairPdf(front, back, name);
+                        },
                         member,
                       )
                     }
