@@ -6,6 +6,8 @@ import type { Member } from '../types';
 import MemberCard, {
   MEMBER_CARD_DISPLAY_HEIGHT,
   MEMBER_CARD_DISPLAY_WIDTH,
+  MemberCardBack,
+  MemberCardFront,
 } from './MemberCard';
 
 const member: Member = {
@@ -106,7 +108,7 @@ describe('MemberCard', () => {
     expect(screen.queryByText('Nascimento')).toBeNull();
     expect(screen.queryByText('Estado Civil')).toBeNull();
     expect(screen.queryByText('CPF')).toBeNull();
-    expect(screen.getByText('Batismo')).toBeTruthy();
+    expect(screen.queryByText('Batismo')).toBeNull();
 
     fireEvent.click(screen.getByTestId('member-card-flip'));
 
@@ -136,6 +138,61 @@ describe('MemberCard', () => {
     expect(screen.getByText('10/05/1990')).toBeTruthy();
     expect(screen.getByText('123.456.789-09')).toBeTruthy();
     expect(screen.queryByText('Estado Civil')).toBeNull();
+  });
+
+  it('hides optional fields with placeholder, malformed, or invalid values', () => {
+    renderWithProviders(
+      <MemberCardFront
+        member={{
+          ...member,
+          card_number: 'null',
+          birth_date: '2024-02-30',
+          baptism_date: '?',
+          cpf: '123.456.789-00',
+          marital_status_display: 'undefined',
+        }}
+        churchName="Igreja Teste"
+      />,
+    );
+
+    expect(screen.queryByText('Matrícula')).toBeNull();
+    expect(screen.queryByText('Nascimento')).toBeNull();
+    expect(screen.queryByText('Batismo')).toBeNull();
+    expect(screen.queryByText('CPF')).toBeNull();
+    expect(screen.queryByText('Estado Civil')).toBeNull();
+    expect(screen.queryByText('?')).toBeNull();
+  });
+
+  it('centers the church identity block on both card back themes', () => {
+    for (const cardTheme of ['CLASSIC', 'BLACK_PREMIUM'] as const) {
+      const { unmount } = renderWithProviders(
+        <MemberCardBack
+          member={member}
+          churchName="Igreja De Deus No Brasil - Centenário"
+          cardTheme={cardTheme}
+        />,
+      );
+
+      const churchNames = screen.getAllByText('Igreja De Deus No Brasil - Centenário');
+      const identityName = churchNames[churchNames.length - 1];
+      const identityBlock = identityName.parentElement;
+      const identityStack = identityBlock?.parentElement;
+
+      expect(identityName.style.textAlign).toBe('center');
+      expect(identityBlock?.style.display).toBe('flex');
+      expect(identityBlock?.style.flexDirection).toBe('column');
+      expect(identityBlock?.style.alignItems).toBe('center');
+      expect(identityBlock?.style.justifyContent).toBe('center');
+      expect(identityBlock?.style.width).toBe('100%');
+      expect(identityStack?.style.alignItems).toBe('center');
+      expect(identityStack?.style.textAlign).toBe('center');
+      expect(identityStack?.parentElement?.style.padding).toBe('5px 16px 10px');
+      expect(screen.getByText(/vocês já não são estrangeiros nem forasteiros/)).toBeTruthy();
+      expect(
+        screen.getByText('Válida em todo território nacional').style.justifyContent,
+      ).toBe('center');
+      unmount();
+    }
   });
 
   it('uses the real QR code when one is available', () => {

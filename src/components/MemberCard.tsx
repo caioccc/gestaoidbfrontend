@@ -47,19 +47,61 @@ function cleanCardValue(value?: string | null): string {
   return v;
 }
 
-function formatCardDateValue(value?: string | null): string {
+function cleanOptionalCardValue(value?: string | null): string {
   const text = cleanCardValue(value);
+  return /^(?:\?|null|undefined)$/i.test(text) ? '' : text;
+}
+
+function isValidCardDateParts(year: number, month: number, day: number): boolean {
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= daysInMonth[month - 1];
+}
+
+function formatCardDateValue(value?: string | null): string {
+  const text = cleanOptionalCardValue(value);
   if (!text) return '';
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
-  return text;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(text);
+  if (iso) {
+    const [, yearText, monthText, dayText] = iso;
+    if (
+      !isValidCardDateParts(Number(yearText), Number(monthText), Number(dayText)) ||
+      (text.includes('T') && Number.isNaN(Date.parse(text)))
+    ) {
+      return '';
+    }
+    return `${dayText}/${monthText}/${yearText}`;
+  }
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  if (!br) return '';
+  const [, dayText, monthText, yearText] = br;
+  if (!isValidCardDateParts(Number(yearText), Number(monthText), Number(dayText))) {
+    return '';
+  }
+  return `${dayText}/${monthText}/${yearText}`;
+}
+
+function isValidCpf(digits: string): boolean {
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+  const checkDigit = (length: number) => {
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) {
+      sum += Number(digits[index]) * (length + 1 - index);
+    }
+    const remainder = (sum * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+  return checkDigit(9) === Number(digits[9]) &&
+    checkDigit(10) === Number(digits[10]);
 }
 
 function formatCardCpf(value?: string | null): string {
-  const text = cleanCardValue(value);
+  const text = cleanOptionalCardValue(value);
   if (!text) return '';
+  if (!/^[\d.\-\s]+$/.test(text)) return '';
   const digits = text.replace(/\D/g, '');
-  if (digits.length !== 11) return text;
+  if (!isValidCpf(digits)) return '';
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
 }
 
@@ -72,7 +114,7 @@ interface CardFieldProps {
 }
 
 function CardField({ label, value, labelStyle, valueStyle, containerStyle }: CardFieldProps) {
-  const displayValue = cleanCardValue(value);
+  const displayValue = cleanOptionalCardValue(value);
   if (!displayValue) return null;
   return (
     <div style={containerStyle}>
@@ -160,7 +202,7 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
   useEffect(() => { setPhotoFailed(false); }, [member.photo]);
   const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
   const validationUrl = qrPreview ? PREVIEW_QR_URL : qrCode ? memberQrValidationUrl(qrCode) : '';
-  const baptism = formatCardDateValue(member.baptism_date) || '?';
+  const baptism = formatCardDateValue(member.baptism_date);
   const site = resolveChurchSiteUrl();
 
   const labelStyle: React.CSSProperties = { fontSize: 9.5, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.35, lineHeight: 1.1 };
@@ -193,7 +235,7 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
             <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.registration} value={member.card_number} labelStyle={labelStyle} valueStyle={valueStyle} />
-                <CardField label={t.memberCard.maritalStatus} value={member.marital_status_display || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.maritalStatus} value={cleanOptionalCardValue(member.marital_status_display) || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
                 <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -233,7 +275,7 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
   useEffect(() => { setPhotoFailed(false); }, [member.photo]);
   const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
   const validationUrl = qrPreview ? PREVIEW_QR_URL : qrCode ? memberQrValidationUrl(qrCode) : '';
-  const baptism = formatCardDateValue(member.baptism_date) || '?';
+  const baptism = formatCardDateValue(member.baptism_date);
   const site = resolveChurchSiteUrl();
 
   const labelStyle: React.CSSProperties = { fontSize: 9.5, color: BLACK_MUTED, textTransform: 'uppercase', letterSpacing: 0.35, lineHeight: 1.1 };
@@ -267,7 +309,7 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
             <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <CardField label={t.memberCard.registration} value={member.card_number} labelStyle={labelStyle} valueStyle={goldValueStyle} />
-                <CardField label={t.memberCard.maritalStatus} value={member.marital_status_display || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
+                <CardField label={t.memberCard.maritalStatus} value={cleanOptionalCardValue(member.marital_status_display) || member.marital_status} labelStyle={labelStyle} valueStyle={valueStyle} />
                 <CardField label={t.memberCard.baptismDate} value={baptism} labelStyle={labelStyle} valueStyle={valueStyle} />
               </div>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -324,7 +366,7 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
         <div style={{ fontSize: 10, opacity: 0.92, flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '5px 16px 4px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
           <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: '#1e293b', textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
@@ -332,9 +374,9 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
         <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, #cbd5e1, transparent)', margin: '3px 0' }} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, textAlign: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
-            <img src={logo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" style={{ width: 62, height: 62, objectFit: 'contain', flexShrink: 0, borderRadius: 6 }} />
-            <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', lineHeight: 1.2, textAlign: 'left', maxWidth: 240 }}>{displayName}</div>
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, margin: '0 auto', textAlign: 'center' }}>
+            <img src={logo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" style={{ width: 44, height: 44, objectFit: 'contain', flexShrink: 0, borderRadius: 6 }} />
+            <div style={{ width: '100%', maxWidth: '100%', fontSize: 13, fontWeight: 800, color: '#0f172a', lineHeight: 1.15, textAlign: 'center', overflowWrap: 'anywhere', boxSizing: 'border-box' }}>{displayName}</div>
           </div>
           <div>
             <div style={{ fontSize: 7, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.6, fontWeight: 700 }}>Sede / Local</div>
@@ -379,7 +421,7 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
         <div style={{ fontSize: 10, color: BLACK_GOLD, letterSpacing: 1, textTransform: 'uppercase', flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '5px 16px 4px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
           <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: BLACK_TEXT, textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
@@ -387,11 +429,11 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
         <div style={{ height: 1, background: `linear-gradient(90deg, transparent, ${BLACK_GOLD_SOFT}, transparent)`, margin: '3px 0' }} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, textAlign: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
-            <div style={{ width: 62, height: 62, borderRadius: 8, background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 4, boxSizing: 'border-box' }}>
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, margin: '0 auto', textAlign: 'center' }}>
+            <div style={{ width: 44, height: 44, borderRadius: 8, background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 4, boxSizing: 'border-box' }}>
               <img src={logo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
-            <div style={{ fontSize: 14, fontWeight: 800, color: BLACK_TEXT, lineHeight: 1.2, textAlign: 'left', maxWidth: 240 }}>{displayName}</div>
+            <div style={{ width: '100%', maxWidth: '100%', fontSize: 13, fontWeight: 800, color: BLACK_TEXT, lineHeight: 1.15, textAlign: 'center', overflowWrap: 'anywhere', boxSizing: 'border-box' }}>{displayName}</div>
           </div>
           <div>
             <div style={{ fontSize: 7, color: BLACK_MUTED, textTransform: 'uppercase', letterSpacing: 0.6, fontWeight: 700 }}>Sede / Local</div>
