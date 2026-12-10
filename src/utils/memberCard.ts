@@ -113,31 +113,33 @@ function settleImage(
 ): Promise<void> {
   const decode = () =>
     img.decode ? img.decode().catch(() => undefined) : Promise.resolve();
+  const failed = () => {
+    img.dataset.captureFailed = '1';
+    return Promise.resolve();
+  };
   if (img.complete) {
     if (img.naturalWidth > 0) return decode();
-    return Promise.reject(new Error('image-error'));
+    return failed();
   }
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<void>((resolve) => {
     let settled = false;
     let timer: number | undefined;
-    function finish(callback: () => void) {
+    function finish(ok: boolean) {
       if (settled) return;
       settled = true;
       if (timer !== undefined) window.clearTimeout(timer);
       img.removeEventListener('load', onLoad);
       img.removeEventListener('error', onError);
-      callback();
+      if (!ok) img.dataset.captureFailed = '1';
+      resolve();
     }
     function onLoad() {
-      finish(resolve);
+      finish(true);
     }
     function onError() {
-      finish(() => reject(new Error('image-error')));
+      finish(false);
     }
-    timer = window.setTimeout(
-      () => finish(() => reject(new Error('image-timeout'))),
-      timeoutMs
-    );
+    timer = window.setTimeout(() => finish(false), timeoutMs);
     img.addEventListener('load', onLoad);
     img.addEventListener('error', onError);
   }).then(decode);
@@ -192,17 +194,30 @@ export async function prepareImagesForCapture(
   const restore = () => {
     while (restores.length) restores.pop()?.();
   };
-  try {
-    for (const img of captureImages(node)) {
-      const original = img.getAttribute('src') || '';
-      if (!original || original.startsWith('data:')) continue;
+  let needsRerender = false;
+  for (const img of captureImages(node)) {
+    const original = img.getAttribute('src') || '';
+    if (!original || original.startsWith('data:')) continue;
+    if (img.dataset.captureFailed === '1' || img.naturalWidth === 0) {
+      img.dataset.captureFailed = '1';
+      img.dispatchEvent(new Event('error'));
+      needsRerender = true;
+      continue;
+    }
+    try {
       const dataUrl = await imageSrcToDataUrl(original);
       restores.push(() => img.setAttribute('src', original));
       img.setAttribute('src', dataUrl);
+    } catch {
+      img.dataset.captureFailed = '1';
+      img.dispatchEvent(new Event('error'));
+      needsRerender = true;
     }
-  } catch (error) {
-    restore();
-    throw error;
+  }
+  if (needsRerender) {
+    await new Promise((resolve) =>
+      window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))
+    );
   }
   return restore;
 }
@@ -321,15 +336,22 @@ export async function exportMemberCardPairsPdf(
   const list = asElements(nodes);
   if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  let added = 0;
   for (let i = 0; i < list.length; i++) {
     const node = list[i];
-    const dataUrl = await captureNodeToPng(node, 2);
-    if (i > 0) pdf.addPage();
-    const imgWidth = 150;
-    const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
-    const imgHeight = imgWidth * aspect;
-    pdf.addImage(dataUrl, 'PNG', (210 - imgWidth) / 2, (297 - imgHeight) / 2, imgWidth, imgHeight);
+    try {
+      const dataUrl = await captureNodeToPng(node, 2);
+      if (added > 0) pdf.addPage();
+      const imgWidth = 150;
+      const aspect = node.offsetHeight / node.offsetWidth || 514 / 400;
+      const imgHeight = imgWidth * aspect;
+      pdf.addImage(dataUrl, 'PNG', (210 - imgWidth) / 2, (297 - imgHeight) / 2, imgWidth, imgHeight);
+      added += 1;
+    } catch {
+      // pula carteirinha com falha de captura para não abortar o lote
+    }
   }
+  if (!added) throw new Error('Nenhuma carteirinha disponível para captura');
   pdf.save(`${fileName}.pdf`);
 }
 
@@ -337,34 +359,43 @@ const GRID_COLS = 3;
 const GRID_ROWS = 4;
 const FACE_ASPECT = 250 / 400;
 
-async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]) {
+async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]): Promise<number> {
   const margin = 10;
   const gap = 3;
   const cellW = (210 - margin * 2 - gap * (GRID_COLS - 1)) / GRID_COLS;
   const cellH = cellW * FACE_ASPECT;
   let col = 0;
   let row = 0;
+  let count = 0;
+  let pageSlots = 0;
   for (let i = 0; i < nodes.length; i++) {
-    if (i > 0 && i % (GRID_COLS * GRID_ROWS) === 0) {
-      pdf.addPage();
-      col = 0;
-      row = 0;
-    }
-    const dataUrl = await captureNodeToPng(nodes[i], 2);
-    pdf.addImage(
-      dataUrl,
-      'PNG',
-      margin + col * (cellW + gap),
-      margin + row * (cellH + gap),
-      cellW,
-      cellH
-    );
-    col += 1;
-    if (col === GRID_COLS) {
-      col = 0;
-      row += 1;
+    try {
+      const dataUrl = await captureNodeToPng(nodes[i], 2);
+      if (count > 0 && pageSlots % (GRID_COLS * GRID_ROWS) === 0) {
+        pdf.addPage();
+        col = 0;
+        row = 0;
+      }
+      pdf.addImage(
+        dataUrl,
+        'PNG',
+        margin + col * (cellW + gap),
+        margin + row * (cellH + gap),
+        cellW,
+        cellH
+      );
+      count += 1;
+      pageSlots += 1;
+      col += 1;
+      if (col === GRID_COLS) {
+        col = 0;
+        row += 1;
+      }
+    } catch {
+      // pula carteirinha com falha de captura para não abortar o lote
     }
   }
+  return count;
 }
 
 export async function exportMemberCardFacesGridPdf(
@@ -378,10 +409,15 @@ export async function exportMemberCardFacesGridPdf(
     throw new Error('Nenhuma carteirinha disponível para captura');
   }
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  await drawFacesPages(pdf, fronts);
-  if (backs.length && fronts.length) {
-    pdf.addPage();
-    await drawFacesPages(pdf, backs);
+  const frontCount = await drawFacesPages(pdf, fronts);
+  if (backs.length) {
+    if (frontCount > 0) pdf.addPage();
+    const backCount = await drawFacesPages(pdf, backs);
+    if (frontCount === 0 && backCount === 0) {
+      throw new Error('Nenhuma carteirinha disponível para captura');
+    }
+  } else if (frontCount === 0) {
+    throw new Error('Nenhuma carteirinha disponível para captura');
   }
   pdf.save(`${fileName}.pdf`);
 }
@@ -394,8 +430,13 @@ export async function printMemberCards(
   if (!list.length) throw new Error('Nenhuma carteirinha disponível para captura');
   const urls: string[] = [];
   for (const node of list) {
-    urls.push(await captureNodeToPng(node, 2));
+    try {
+      urls.push(await captureNodeToPng(node, 2));
+    } catch {
+      // pula carteirinha com falha de captura para não abortar o lote
+    }
   }
+  if (!urls.length) throw new Error('Nenhuma carteirinha disponível para captura');
   const printWindow = window.open('', '_blank', 'width=700,height=900');
   if (!printWindow) return;
   const sheets = urls

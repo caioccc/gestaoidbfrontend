@@ -1,4 +1,4 @@
-import React, { forwardRef, useState } from 'react';
+import React, { forwardRef, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useLanguage } from '../i18n';
 import type { CardConfig, CardTheme, Member } from '../types';
@@ -132,6 +132,8 @@ function ClassicCardFront({ member, churchName, config }: MemberCardFacesProps) 
   const primary = cfg.card_primary_color || DEFAULT_CARD_CONFIG.card_primary_color;
   const secondary = cfg.card_secondary_color || DEFAULT_CARD_CONFIG.card_secondary_color;
   const validity = cardValidityDate(cfg);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => { setPhotoFailed(false); }, [member.photo]);
 
   const labelStyle: React.CSSProperties = {
     fontSize: 10,
@@ -186,10 +188,14 @@ function ClassicCardFront({ member, churchName, config }: MemberCardFacesProps) 
       </div>
 
       <div style={{ padding: '14px 18px', display: 'flex', gap: 16 }}>
-        {member.photo ? (
+        {member.photo && !photoFailed ? (
           <img
             src={member.photo}
             alt=""
+            crossOrigin="anonymous"
+            loading="eager"
+            decoding="sync"
+            onError={() => setPhotoFailed(true)}
             style={{
               width: 78,
               height: 78,
@@ -300,6 +306,8 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const validity = cardValidityDate(cfg);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => { setPhotoFailed(false); }, [member.photo]);
 
   const labelStyle: React.CSSProperties = {
     fontSize: 10,
@@ -358,10 +366,14 @@ function BlackPremiumCardFront({ member, churchName, config }: MemberCardFacesPr
       </div>
 
       <div style={{ padding: '14px 18px', display: 'flex', gap: 16 }}>
-        {member.photo ? (
+        {member.photo && !photoFailed ? (
           <img
             src={member.photo}
             alt=""
+            crossOrigin="anonymous"
+            loading="eager"
+            decoding="sync"
+            onError={() => setPhotoFailed(true)}
             style={{
               width: 78,
               height: 78,
