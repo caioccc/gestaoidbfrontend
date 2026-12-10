@@ -113,25 +113,33 @@ function settleImage(
 ): Promise<void> {
   const decode = () =>
     img.decode ? img.decode().catch(() => undefined) : Promise.resolve();
-  const failed = () => {
+  const failed = (reason = 'image-error') => {
     img.dataset.captureFailed = '1';
-    return Promise.resolve();
+    return Promise.reject(new Error(reason));
   };
   if (img.complete) {
-    if (img.naturalWidth > 0) return decode();
+    if (img.naturalWidth > 0) {
+      delete img.dataset.captureFailed;
+      return decode();
+    }
     return failed();
   }
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
     let settled = false;
     let timer: number | undefined;
-    function finish(ok: boolean) {
+    function finish(ok: boolean, reason = 'image-error') {
       if (settled) return;
       settled = true;
       if (timer !== undefined) window.clearTimeout(timer);
       img.removeEventListener('load', onLoad);
       img.removeEventListener('error', onError);
-      if (!ok) img.dataset.captureFailed = '1';
-      resolve();
+      if (ok) {
+        delete img.dataset.captureFailed;
+        resolve();
+      } else {
+        img.dataset.captureFailed = '1';
+        reject(new Error(reason));
+      }
     }
     function onLoad() {
       finish(true);
@@ -139,7 +147,7 @@ function settleImage(
     function onError() {
       finish(false);
     }
-    timer = window.setTimeout(() => finish(false), timeoutMs);
+    timer = window.setTimeout(() => finish(false, 'image-timeout'), timeoutMs);
     img.addEventListener('load', onLoad);
     img.addEventListener('error', onError);
   }).then(decode);
@@ -151,7 +159,11 @@ export async function waitForImages(
   timeoutMs: number = IMAGE_WAIT_TIMEOUT_MS
 ): Promise<void> {
   const images = captureImages(node);
-  await Promise.all(images.map((img) => settleImage(img, timeoutMs)));
+  const results = await Promise.allSettled(
+    images.map((img) => settleImage(img, timeoutMs))
+  );
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure?.status === 'rejected') throw failure.reason;
 }
 
 /** Força uma nova tentativa de carregamento das imagens do nó. */
@@ -189,37 +201,27 @@ export async function prepareImagesForCapture(
   node: HTMLElement,
   timeoutMs: number = IMAGE_WAIT_TIMEOUT_MS
 ): Promise<() => void> {
-  await waitForImages(node, timeoutMs);
   const restores: (() => void)[] = [];
   const restore = () => {
     while (restores.length) restores.pop()?.();
   };
-  let needsRerender = false;
-  for (const img of captureImages(node)) {
-    const original = img.getAttribute('src') || '';
-    if (!original || original.startsWith('data:')) continue;
-    if (img.dataset.captureFailed === '1' || img.naturalWidth === 0) {
-      img.dataset.captureFailed = '1';
-      img.dispatchEvent(new Event('error'));
-      needsRerender = true;
-      continue;
-    }
-    try {
+  try {
+    await waitForImages(node, timeoutMs);
+    for (const img of captureImages(node)) {
+      const original = img.getAttribute('src') || '';
+      if (!original || original.startsWith('data:')) continue;
+      if (img.dataset.captureFailed === '1' || img.naturalWidth === 0) {
+        throw new Error('image-error');
+      }
       const dataUrl = await imageSrcToDataUrl(original);
       restores.push(() => img.setAttribute('src', original));
       img.setAttribute('src', dataUrl);
-    } catch {
-      img.dataset.captureFailed = '1';
-      img.dispatchEvent(new Event('error'));
-      needsRerender = true;
     }
+    return restore;
+  } catch (error) {
+    restore();
+    throw error;
   }
-  if (needsRerender) {
-    await new Promise((resolve) =>
-      window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))
-    );
-  }
-  return restore;
 }
 
 async function captureNodeToPng(

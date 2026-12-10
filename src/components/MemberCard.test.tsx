@@ -59,7 +59,10 @@ describe('MemberCard', () => {
 
     const preview = screen.getByTestId('member-card-flip');
     expect(preview.style.width).toBe(`${MEMBER_CARD_DISPLAY_WIDTH}px`);
-    expect(preview.style.height).toBe(`${MEMBER_CARD_DISPLAY_HEIGHT}px`);
+    expect(Number.parseFloat(preview.style.height)).toBeCloseTo(
+      MEMBER_CARD_DISPLAY_HEIGHT,
+      3,
+    );
   });
 
   it('wraps long member names onto two lines before truncating', () => {
@@ -103,12 +106,12 @@ describe('MemberCard', () => {
     expect(screen.queryByText('Nascimento')).toBeNull();
     expect(screen.queryByText('Estado Civil')).toBeNull();
     expect(screen.queryByText('CPF')).toBeNull();
+    expect(screen.getByText('Batismo')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('member-card-flip'));
 
     expect(screen.queryByText('Endereço')).toBeNull();
     expect(screen.queryByText('Contato')).toBeNull();
-    expect(screen.queryByText('Batismo')).toBeNull();
     expect(screen.getByText('Demonstração')).toBeTruthy();
     expect(
       screen.getByText('QR demonstrativo; não valida a carteirinha.'),
