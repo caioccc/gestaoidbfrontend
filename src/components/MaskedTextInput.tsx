@@ -4,11 +4,13 @@ import { IMaskInput } from 'react-imask';
 
 export interface MaskedTextInputProps extends TextInputProps {
   mask: string;
+  definitions?: Record<string, RegExp>;
   onAccept?: (value: string) => void;
 }
 
 export default function MaskedTextInput({
   mask,
+  definitions,
   onAccept,
   ...rest
 }: MaskedTextInputProps) {
@@ -16,7 +18,7 @@ export default function MaskedTextInput({
     <TextInput
       component={IMaskInput}
       {...rest}
-      {...({ mask, onAccept } as any)}
+      {...({ mask, definitions, onAccept } as any)}
     />
   );
 }

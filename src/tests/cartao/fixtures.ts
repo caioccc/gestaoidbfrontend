@@ -6,6 +6,7 @@ export const publicCardPayload: PublicCardPayload = {
     name: 'Igreja Exemplo',
     city: 'Campina Grande',
     state: 'PB',
+    cnpj: '',
     phone: '(83) 4000-0000',
     street: 'Rua das Flores',
     number: '123',

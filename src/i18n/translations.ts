@@ -1719,6 +1719,8 @@ const pt = {
     readOnlyHint:
       'Apenas supervisão: este perfil é gerenciado pela secretaria, tesouraria ou pastor.',
     churchData: 'Dados da Igreja',
+    cnpj: 'CNPJ',
+    cnpjHint: 'Opcional; aparece no verso da carteirinha quando preenchido.',
     registrationData: 'Dados do Cadastro',
     churchLogo: 'Logo da Igreja',
     registrationDataHint:
@@ -5604,6 +5606,8 @@ newSetlist: 'New Setlist',
     readOnlyHint:
       'Read-only view: this profile is managed by the secretary, treasurer or pastor.',
     churchData: 'Church Data',
+    cnpj: 'CNPJ',
+    cnpjHint: 'Optional; shown on the back of the membership card when provided.',
     registrationData: 'Registration Data',
     churchLogo: 'Church Logo',
     registrationDataHint:
@@ -9490,6 +9494,8 @@ newSetlist: 'Nueva Setlist',
     readOnlyHint:
       'Solo lectura: este perfil es gestionado por la secretaría, tesorería o el pastor.',
     churchData: 'Datos de la Iglesia',
+    cnpj: 'CNPJ',
+    cnpjHint: 'Opcional; aparece en el reverso de la tarjeta de miembro cuando se completa.',
     registrationData: 'Datos del Registro',
     churchLogo: 'Logo de la Iglesia',
     registrationDataHint:

@@ -185,6 +185,12 @@ function resolveChurchAddress(churchContact?: ChurchContact): string {
   return formatCardAddress(churchContact) || DEFAULT_CHURCH_ADDRESS;
 }
 
+function formatCardCnpj(value?: string | null): string {
+  const cnpj = cleanOptionalCardValue(value).replace(/[^a-z\d]/gi, '').toUpperCase();
+  if (!/^[A-Z\d]{12}\d{2}$/.test(cnpj)) return '';
+  return `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12)}`;
+}
+
 export function MemberCardFront({ member, churchName, config, cardTheme, qrHash, qrPreview }: MemberCardFacesProps) {
   const theme = resolveCardTheme(cardTheme, config);
   if (theme === 'BLACK_PREMIUM') {
@@ -356,13 +362,17 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
   const secondary = cfg.card_secondary_color || DEFAULT_CARD_CONFIG.card_secondary_color;
   const logo = resolveChurchLogoUrl(logoUrl);
   const address = resolveChurchAddress(churchContact);
+  const cnpj = formatCardCnpj(churchContact?.cnpj);
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
 
   return (
     <div style={{ width: CARD_W, height: CARD_H, background: '#ffffff', borderRadius: 12, overflow: 'hidden', border: '1px solid #dee2e6', boxShadow: '0 8px 20px rgba(0,0,0,0.18)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
       <div style={{ height: 44, background: `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`, padding: '0 16px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxSizing: 'border-box' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 10 }}>{displayName}</div>
+        <div style={{ minWidth: 0, paddingRight: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+          {cnpj && <div style={{ fontSize: 8, lineHeight: 1.2, opacity: 0.92 }}>CNPJ: {cnpj}</div>}
+        </div>
         <div style={{ fontSize: 10, opacity: 0.92, flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
@@ -411,13 +421,17 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const logo = resolveChurchLogoUrl(logoUrl);
   const address = resolveChurchAddress(churchContact);
+  const cnpj = formatCardCnpj(churchContact?.cnpj);
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
 
   return (
     <div style={{ width: CARD_W, height: CARD_H, background: `linear-gradient(135deg, ${BLACK_BG_TOP} 0%, ${BLACK_BG_BOTTOM} 100%)`, borderRadius: 12, overflow: 'hidden', border: `1px solid ${BLACK_GOLD_SOFT}`, boxShadow: '0 8px 20px rgba(0,0,0,0.55)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
       <div style={{ height: 44, padding: '0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${BLACK_GOLD_SOFT}`, boxSizing: 'border-box' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: BLACK_TEXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 10 }}>{displayName}</div>
+        <div style={{ minWidth: 0, paddingRight: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: BLACK_TEXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+          {cnpj && <div style={{ fontSize: 8, lineHeight: 1.2, color: BLACK_GOLD }}>CNPJ: {cnpj}</div>}
+        </div>
         <div style={{ fontSize: 10, color: BLACK_GOLD, letterSpacing: 1, textTransform: 'uppercase', flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 

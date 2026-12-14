@@ -67,12 +67,26 @@ describe('CardLinkViewer', () => {
     expect(screen.getAllByText('Titular').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Cônjuge').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Dependente').length).toBeGreaterThan(0);
+    expect(container.textContent).not.toContain('CNPJ:');
 
     const text = container.textContent || '';
     expect(text).not.toContain('TOKEN_SECRETO');
     expect(text).not.toContain('public_hash');
     expect(text).not.toContain('email');
     expect(text).not.toContain('notes');
+  });
+
+  it('mostra o CNPJ da igreja no verso de cada cartão quando preenchido', () => {
+    const payload = {
+      ...publicCardPayload,
+      church: { ...publicCardPayload.church, cnpj: '26179257000146' },
+    };
+
+    renderViewer(undefined, payload);
+
+    expect(
+      screen.getAllByText('CNPJ: 26.179.257/0001-46').length,
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it('exporta e imprime cada cartão pelo botão correspondente', async () => {

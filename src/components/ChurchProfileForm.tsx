@@ -37,6 +37,7 @@ const UF_LIST = [
 
 export interface ProfileFormValues {
   name: string;
+  cnpj: string;
   phone: string;
   cep: string;
   street: string;
@@ -88,6 +89,7 @@ export default function ChurchProfileForm({
   const form = useForm<ProfileFormValues>({
     initialValues: {
       name: '',
+      cnpj: '',
       phone: '',
       cep: '',
       street: '',
@@ -114,6 +116,7 @@ export default function ChurchProfileForm({
     if (initialValues) {
       form.setValues({
         name: initialValues.name ?? '',
+        cnpj: initialValues.cnpj ?? '',
         phone: initialValues.phone ?? '',
         cep: initialValues.cep ?? '',
         street: initialValues.street ?? '',
@@ -322,6 +325,17 @@ export default function ChurchProfileForm({
               label={t.registerPage.churchName}
               required
               {...form.getInputProps('name')}
+            />
+            <MaskedTextInput
+              data-testid="settings-cnpj"
+              label={t.settingsPage.cnpj}
+              description={t.settingsPage.cnpjHint}
+              placeholder="00.000.000/0000-00"
+              mask="XX.XXX.XXX/XXXX-00"
+              definitions={{ X: /[A-Za-z0-9]/ }}
+              value={form.values.cnpj}
+              error={form.errors.cnpj}
+              onAccept={(value: string) => form.setFieldValue('cnpj', value)}
             />
             <MaskedTextInput
               data-testid="settings-phone"

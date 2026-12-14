@@ -12,6 +12,7 @@ export const DEFAULT_CARD_CONFIG: CardConfig = {
 };
 
 export interface ChurchContact {
+  cnpj?: string;
   pastor_name: string;
   phone: string;
   street: string;
@@ -22,6 +23,7 @@ export interface ChurchContact {
 }
 
 const EMPTY_CONTACT: ChurchContact = {
+  cnpj: '',
   pastor_name: '',
   phone: '',
   street: '',
@@ -50,6 +52,7 @@ function fromChurch(data: Record<string, any> | null | undefined): CardConfig {
 function toContact(data: Record<string, any> | null | undefined): ChurchContact {
   if (!data) return EMPTY_CONTACT;
   return {
+    cnpj: data.cnpj || '',
     pastor_name: data.pastor_name || '',
     phone: data.phone || '',
     street: data.street || '',

@@ -43,6 +43,7 @@ export default function SettingsPage() {
         err,
         firstFieldError(err?.response?.data, [
           'name',
+          'cnpj',
           'logo',
           'state',
           'card_primary_color',
