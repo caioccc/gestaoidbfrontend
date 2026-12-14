@@ -29,6 +29,7 @@ import { MantineProvider, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { Notifications } from '@mantine/notifications';
 import { AuthProvider } from '../contexts/AuthContext';
+import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { LanguageProvider, useLanguage, SupportedLocale } from '../i18n';
 import Layout from '../components/Layout';
 import AuthGuard from '../components/AuthGuard';
@@ -66,6 +67,17 @@ const APP_ROUTES = [
   '/prayer-requests',
   '/settings',
   '/validation',
+  '/cfo',
+  '/cfo/academico',
+  '/cfo/matriculas',
+  '/cfo/chamada',
+  '/cfo/avaliacoes',
+  '/cfo/materiais',
+  '/cfo/avisos',
+  '/cfo/certificados',
+  '/cfo/relatorios',
+  '/cfo/equipe',
+  '/cfo/aluno',
 ];
 
 const FINANCE_ROUTES = [
@@ -95,9 +107,11 @@ const PUBLIC_ROUTES = [
   '/folder/[hash]',
   '/check-in/[token]',
   '/inscricao/[token]',
+  '/cfo/requerimento/[token]',
   '/cartao',
   '/cartao/[token]',
   '/midias',
+  '/validar-cfo/[code]',
 ];
 
 // Registro central de papéis por rota (item "Gestão de Acessos"/PROFESSOR_EBD).
@@ -150,10 +164,13 @@ function RouteGate({
   pageProps: AppProps['pageProps'];
 }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const { canAccessCfo } = useRoleHelpers(user);
   const isAppRoute = APP_ROUTES.includes(router.pathname);
   const isPublicRoute = PUBLIC_ROUTES.includes(router.pathname);
   const isAdminRoute = ADMIN_ONLY.includes(router.pathname);
   const isFinanceRoute = FINANCE_ROUTES.includes(router.pathname);
+  const isCfoRoute = router.pathname === '/cfo' || router.pathname.startsWith('/cfo/');
 
   if (!isAppRoute) {
     if (isPublicRoute) {
@@ -181,7 +198,11 @@ function RouteGate({
   }
 
   return (
-    <AuthGuard adminOnly={isAdminRoute} roles={isFinanceRoute ? FINANCE_ROLES : undefined}>
+    <AuthGuard
+      adminOnly={isAdminRoute}
+      roles={isFinanceRoute ? FINANCE_ROLES : undefined}
+      allow={isCfoRoute ? canAccessCfo : undefined}
+    >
       <Layout>
         <Component {...pageProps} />
       </Layout>

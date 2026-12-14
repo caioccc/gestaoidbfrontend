@@ -56,6 +56,9 @@ import {
   IconSchool,
   IconListCheck,
   IconMusic,
+  IconBooks,
+  IconSpeakerphone,
+  IconUserCircle,
     IconChartFunnel,
     IconQrcode,
   } from "@tabler/icons-react";
@@ -80,6 +83,7 @@ interface NavItem {
   adminOnly?: boolean;
   keepAbsolute?: boolean;
   fixed?: boolean;
+  exact?: boolean;
   roles?: string[];
   badge?: number;
   children?: NavItem[];
@@ -114,6 +118,11 @@ function SidebarContent({
     canApproveCongregations,
     canManageMusic,
     canViewMusic,
+    canAccessCfo,
+    isCfoStaff,
+    canManageCfo,
+    isCfoStudent,
+    cfoOnly,
   } = useRoleHelpers(user);
 
   // Usar router.query.churchId (valor resolvido, ex.: "7") em vez de
@@ -146,16 +155,15 @@ function SidebarContent({
       ? item.href
       : nav(item.href);
   const isActive = (item: NavItem) => {
-    const href = resolveHref(item);
+    const href = resolveHref(item).replace(/\/$/, "") || "/";
     if (adminChurchId || congregationId) {
-      return router.asPath.replace(/\/$/, "") === href.replace(/\/$/, "");
+      return router.asPath.replace(/\/$/, "") === href;
     }
+    const pathname = router.pathname.replace(/\/$/, "") || "/";
+    if (item.exact) return pathname === href;
     // Correspondência por prefixo: subpáginas de música (ex.: player de setlist
     // /setlists/[id]/play ou detalhe /songs/[id]) mantêm o item do menu ativo.
-    return (
-      router.pathname === item.href ||
-      router.pathname.startsWith(item.href + "/")
-    );
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   const hasChurch = !!user?.church;
@@ -378,6 +386,99 @@ function SidebarContent({
           },
         ]
       : []),
+    ...(showChurchSections && canAccessCfo
+      ? [
+          {
+            title: t.section.cfo,
+            requiresChurch: true,
+            items: [
+              {
+                label: t.nav.cfo,
+                icon: <IconSchool size={18} />,
+                href: "/cfo",
+                keepAbsolute: true,
+                exact: true,
+              } as NavItem,
+              ...(isCfoStaff
+                ? [
+                    {
+                      label: t.nav.cfoAcademic,
+                      icon: <IconBooks size={18} />,
+                      href: "/cfo/academico",
+                      keepAbsolute: true,
+                    } as NavItem,
+                    {
+                      label: t.nav.cfoEnrollments,
+                      icon: <IconUsersGroup size={18} />,
+                      href: "/cfo/matriculas",
+                      keepAbsolute: true,
+                    } as NavItem,
+                    {
+                      label: t.nav.cfoAttendance,
+                      icon: <IconClipboardCheck size={18} />,
+                      href: "/cfo/chamada",
+                      keepAbsolute: true,
+                    } as NavItem,
+                    {
+                      label: t.nav.cfoAssessments,
+                      icon: <IconChartBar size={18} />,
+                      href: "/cfo/avaliacoes",
+                      keepAbsolute: true,
+                    } as NavItem,
+                  ]
+                : []),
+              {
+                label: t.nav.cfoMaterials,
+                icon: <IconFileText size={18} />,
+                href: "/cfo/materiais",
+                keepAbsolute: true,
+              } as NavItem,
+              {
+                label: t.nav.cfoNotices,
+                icon: <IconSpeakerphone size={18} />,
+                href: "/cfo/avisos",
+                keepAbsolute: true,
+              } as NavItem,
+              {
+                label: t.nav.cfoCertificates,
+                icon: <IconCertificate size={18} />,
+                href: "/cfo/certificados",
+                keepAbsolute: true,
+              } as NavItem,
+              ...(isCfoStaff
+                ? [
+                    {
+                      label: t.nav.cfoReports,
+                      icon: <IconChartPie size={18} />,
+                      href: "/cfo/relatorios",
+                      keepAbsolute: true,
+                    } as NavItem,
+                  ]
+                : []),
+              ...(canManageCfo
+                ? [
+                    {
+                      label: t.nav.cfoTeam,
+                      icon: <IconUserCircle size={18} />,
+                      href: "/cfo/equipe",
+                      keepAbsolute: true,
+                    } as NavItem,
+                  ]
+                : []),
+              ...(isCfoStudent
+                ? [
+                    {
+                      label: t.nav.cfoStudent,
+                      icon: <IconSchool size={18} />,
+                      href: "/cfo/aluno",
+                      keepAbsolute: true,
+                    } as NavItem,
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
     ...(canFinance
       ? [
           {
@@ -515,11 +616,29 @@ function SidebarContent({
   const gcLeaderOnly = !user?.is_staff && hasRole('LIDER_GC') && !hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER_GERAL_GC', 'INTERCESSAO', 'PROFESSOR_EBD', 'MEMBRO', 'LOUVOR', 'MUSICO');
   const gcGeneralOnly = !user?.is_staff && hasRole('LIDER_GERAL_GC') && !hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'MEMBRO', 'LOUVOR', 'MUSICO');
   const allowedForGcLeader = new Set(['/dashboard', '/calendar', '/growth-groups']);
-  const effectiveSections = (gcLeaderOnly || gcGeneralOnly)
+  const allowedForCfo = new Set([
+    '/cfo',
+    '/cfo/academico',
+    '/cfo/matriculas',
+    '/cfo/chamada',
+    '/cfo/avaliacoes',
+    '/cfo/materiais',
+    '/cfo/avisos',
+    '/cfo/certificados',
+    '/cfo/relatorios',
+    '/cfo/equipe',
+    '/cfo/aluno',
+  ]);
+  const allowedForCfoOnly = cfoOnly;
+  const effectiveSections = allowedForCfoOnly
     ? sections
-        .map((s) => ({ ...s, items: s.items.filter((i) => allowedForGcLeader.has(i.href)) }))
+        .map((s) => ({ ...s, items: s.items.filter((i) => allowedForCfo.has(i.href)) }))
         .filter((s) => s.items.length > 0)
-    : sections;
+    : (gcLeaderOnly || gcGeneralOnly)
+      ? sections
+          .map((s) => ({ ...s, items: s.items.filter((i) => allowedForGcLeader.has(i.href)) }))
+          .filter((s) => s.items.length > 0)
+      : sections;
 
   return (
     <ScrollArea>

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Box,
-  Card,
   Group,
   Text,
   Stack,
@@ -13,7 +12,6 @@ import {
   TextInput,
   PasswordInput,
   Select,
-  Table,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import {
@@ -30,6 +28,7 @@ import Layout from '../components/Layout';
 import MobileItemCard from '../components/MobileItemCard';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, useListPagination } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import { useLanguage } from '../i18n';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { accountsApi } from '../api/accounts';
@@ -229,8 +228,8 @@ export default function UsersPage() {
     ) : null;
 
   const rows = pagination.pageItems.map((u) => (
-    <Table.Tr key={u.id} data-testid={`user-row-${u.id}`}>
-      <Table.Td>
+    <ListTable.Tr key={u.id} data-testid={`user-row-${u.id}`}>
+      <ListTable.Td>
         <Text fw={600}>
           {u.user_name}
           {u.user_id === user?.id && (
@@ -239,11 +238,11 @@ export default function UsersPage() {
             </Badge>
           )}
         </Text>
-      </Table.Td>
-      <Table.Td>{u.user_email}</Table.Td>
-      <Table.Td>{roleSelect(u)}</Table.Td>
-      <Table.Td>{deleteAction(u)}</Table.Td>
-    </Table.Tr>
+      </ListTable.Td>
+      <ListTable.Td>{u.user_email}</ListTable.Td>
+      <ListTable.Td>{roleSelect(u)}</ListTable.Td>
+      <ListTable.Td>{deleteAction(u)}</ListTable.Td>
+    </ListTable.Tr>
   ));
 
   const mobileCards = pagination.pageItems.map((u) => (
@@ -302,10 +301,24 @@ export default function UsersPage() {
           </Group>
         </PageHeader>
 
-        <Card withBorder shadow="sm" p={0}>
-            {loading ? (
-              <SkeletonResponsiveTable rows={10} columns={4} breakpoint="sm" inCard={false} />
-            ) : users.length === 0 ? (
+        <ListCard
+          pagination={
+            <ListPagination
+              page={pagination.page}
+              onPageChange={pagination.setPage}
+              pageSize={pagination.pageSize}
+              onPageSizeChange={pagination.changePageSize}
+              total={pagination.total}
+              totalPages={pagination.totalPages}
+              rangeStart={pagination.rangeStart}
+              rangeEnd={pagination.rangeEnd}
+              testId="users-pagination"
+            />
+          }
+        >
+          {loading ? (
+            <SkeletonResponsiveTable rows={10} columns={4} breakpoint="sm" inCard={false} />
+          ) : users.length === 0 ? (
             <EmptyState
               variant="center"
               icon={<IconUserShield size={24} />}
@@ -314,36 +327,24 @@ export default function UsersPage() {
           ) : (
             <>
               <Box visibleFrom="sm">
-                <Table striped highlightOnHover>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t.common.name}</Table.Th>
-                      <Table.Th>{t.email}</Table.Th>
-                      <Table.Th>{t.usersPage.userRole}</Table.Th>
-                      <Table.Th>{t.common.actions}</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>{rows}</Table.Tbody>
-                </Table>
+                <ListTable>
+                  <ListTable.Thead>
+                    <ListTable.Tr>
+                      <ListTable.Th>{t.common.name}</ListTable.Th>
+                      <ListTable.Th>{t.email}</ListTable.Th>
+                      <ListTable.Th>{t.usersPage.userRole}</ListTable.Th>
+                      <ListTable.Th>{t.common.actions}</ListTable.Th>
+                    </ListTable.Tr>
+                  </ListTable.Thead>
+                  <ListTable.Tbody>{rows}</ListTable.Tbody>
+                </ListTable>
               </Box>
               <Stack hiddenFrom="sm" gap="xs" p="sm">
                 {mobileCards}
               </Stack>
             </>
           )}
-        </Card>
-
-        <ListPagination
-          page={pagination.page}
-          onPageChange={pagination.setPage}
-          pageSize={pagination.pageSize}
-          onPageSizeChange={pagination.changePageSize}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          rangeStart={pagination.rangeStart}
-          rangeEnd={pagination.rangeEnd}
-          testId="users-pagination"
-        />
+        </ListCard>
 
         <Modal
           opened={opened}

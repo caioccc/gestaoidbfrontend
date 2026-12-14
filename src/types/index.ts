@@ -3057,3 +3057,552 @@ export interface MediaListResponse {
   results: MediaAsset[];
   sources: Record<string, string>;
 }
+
+// ---------------------------------------------------------------------------
+// CFO - Curso de Forma��o de Obreiros
+// ---------------------------------------------------------------------------
+
+export type CFORole = 'DIRETOR_CFO' | 'LIDER_CFO' | 'PROFESSOR_CFO' | 'ALUNO_CFO';
+
+export interface CFOCapabilities {
+  access: boolean;
+  staff: boolean;
+  manage: boolean;
+  student: boolean;
+}
+
+export type CFOTurmaStatus =
+  | 'PLANEJADA'
+  | 'ABERTA'
+  | 'EM_ANDAMENTO'
+  | 'CONCLUIDA'
+  | 'CANCELADA';
+
+export type CFOEnrollmentStatus =
+  | 'PENDENTE'
+  | 'DEFERIDO'
+  | 'INDEFERIDO'
+  | 'TRANCADO'
+  | 'CONCLUIDO'
+  | 'CANCELADO';
+
+export type CFOAttendanceStatus =
+  | 'PRESENTE'
+  | 'FALTA'
+  | 'FALTA_JUSTIFICADA'
+  | 'ATRASO';
+
+export type CFONoticeAudience = 'GERAL' | 'POLO' | 'TURMA' | 'EQUIPE';
+export type CFONoticePriority = 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
+
+export interface CFOPolo {
+  id: number;
+  church: number;
+  name: string;
+  cep: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  phone: string;
+  notes: string;
+  is_active: boolean;
+  turma_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CFOCursoLevel =
+  | 'BASICO'
+  | 'EDUCACAO_CRISTA'
+  | 'MINISTERIO_CRISTAO'
+  | 'GRADUACAO_LIVRE'
+  | 'OUTRO';
+
+export interface CFOCurso {
+  id: number;
+  church: number;
+  name: string;
+  level: CFOCursoLevel;
+  level_display?: string;
+  description: string;
+  duration_months: number | null;
+  workload_hours: number | null;
+  is_active: boolean;
+  turma_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOTurma {
+  id: number;
+  church: number;
+  polo: number;
+  polo_name?: string;
+  curso: number;
+  curso_name?: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  weekdays: number[];
+  start_time: string | null;
+  end_time: string | null;
+  min_attendance_percent: number;
+  status: CFOTurmaStatus;
+  status_display?: string;
+  notes: string;
+  schedule_label?: string;
+  enrollment_count?: number;
+  lesson_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOMembership {
+  id: number;
+  church: number;
+  user: number | null;
+  user_name?: string;
+  member: number | null;
+  member_name?: string;
+  role: CFORole;
+  role_display?: string;
+  scope_polos: number[];
+  scope_turmas: number[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CFOCalculationMethod = 'MEDIA_SIMPLES' | 'MEDIA_PONDERADA';
+
+export interface CFODisciplina {
+  id: number;
+  church: number;
+  curso: number;
+  curso_name?: string;
+  name: string;
+  description: string;
+  workload_hours: number | null;
+  is_active: boolean;
+  offering_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOTurmaDisciplina {
+  id: number;
+  church: number;
+  turma: number;
+  turma_name?: string;
+  polo_name?: string;
+  curso_name?: string;
+  disciplina: number;
+  disciplina_name?: string;
+  disciplina_workload_hours?: number | null;
+  professor: number | null;
+  professor_name?: string;
+  calculation_method: CFOCalculationMethod;
+  calculation_method_display?: string;
+  passing_grade: number | string;
+  is_active: boolean;
+  assessment_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CFOAssessmentType =
+  | 'PROVA'
+  | 'TRABALHO'
+  | 'SEMINARIO'
+  | 'PARTICIPACAO'
+  | 'OUTRO';
+
+export interface CFOAvaliacao {
+  id: number;
+  church: number;
+  turma_disciplina: number;
+  turma?: number;
+  turma_name?: string;
+  curso_name?: string;
+  disciplina?: number;
+  disciplina_name?: string;
+  professor_name?: string;
+  title: string;
+  type: CFOAssessmentType;
+  type_display?: string;
+  date: string | null;
+  weight: number | string;
+  is_published: boolean;
+  published_at: string | null;
+  grade_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOGradeRecord {
+  enrollment: number;
+  enrollment_name: string;
+  value: string | null;
+  has_grade: boolean;
+  updated_at: string | null;
+}
+
+export interface CFOAssessmentGrades {
+  assessment: CFOAvaliacao;
+  records: CFOGradeRecord[];
+}
+
+export type CFODisciplineStatus =
+  | 'SEM_NOTA'
+  | 'EM_ANDAMENTO'
+  | 'APROVADO'
+  | 'REPROVADO';
+
+export interface CFOStudentBulletinAssessment {
+  id: number;
+  title: string;
+  type: CFOAssessmentType;
+  type_display: string;
+  date: string | null;
+  weight: number | string;
+  value: number | string | null;
+  is_published: boolean;
+  has_grade: boolean;
+}
+
+export interface CFOStudentBulletinDiscipline {
+  offering_id: number;
+  disciplina_id: number;
+  disciplina_name: string;
+  professor_name: string;
+  workload_hours: number | null;
+  calculation_method: CFOCalculationMethod;
+  calculation_method_display: string;
+  passing_grade: number | string;
+  average: number | string | null;
+  status: CFODisciplineStatus;
+  status_display: string;
+  has_pending_assessments: boolean;
+  assessments_count: number;
+  graded_count: number;
+  assessments: CFOStudentBulletinAssessment[];
+}
+
+export interface CFOStudentBulletin {
+  enrollment: CFOEnrollment;
+  summary: {
+    cra: number | string | null;
+    total_disciplines: number;
+    disciplines_with_grades: number;
+    pending_disciplines: number;
+  };
+  disciplines: CFOStudentBulletinDiscipline[];
+}
+
+export type CFOEnrollmentDocumentType =
+  | 'rg'
+  | 'cpf'
+  | 'photo'
+  | 'address'
+  | 'baptism'
+  | 'recommendation';
+
+export interface CFOEnrollmentAttachment {
+  id: number;
+  doc_type: CFOEnrollmentDocumentType;
+  doc_type_display?: string;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  created_at: string;
+}
+
+export interface CFOPublicTurma {
+  id: number;
+  name: string;
+  polo_name?: string;
+  curso_name?: string;
+  schedule_label?: string;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface CFOPublicEnrollmentMeta {
+  church_name: string;
+  church_city: string;
+  church_state: string;
+  church_phone: string;
+  turmas: CFOPublicTurma[];
+  documents: CFOEnrollmentDocumentType[];
+}
+
+export interface CFOPublicEnrollmentResult {
+  id: number;
+  status: CFOEnrollmentStatus;
+}
+
+export interface CFOEnrollmentLinkInfo {
+  token: string;
+  url: string;
+}
+
+export interface CFOEnrollment {
+  id: number;
+  church: number;
+  turma: number;
+  turma_name?: string;
+  polo_name?: string;
+  curso_name?: string;
+  member: number | null;
+  member_name?: string;
+  status: CFOEnrollmentStatus;
+  status_display?: string;
+  full_name: string;
+  cpf: string;
+  rg: string;
+  birth_date: string | null;
+  marital_status: string;
+  education_level: string;
+  profession: string;
+  phone: string;
+  email: string;
+  father_name: string;
+  mother_name: string;
+  born_in_city: string;
+  born_in_state: string;
+  cep: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  conversion_date: string | null;
+  baptism_date: string | null;
+  holy_spirit_baptism: boolean;
+  previous_cfo: boolean;
+  previous_cfo_course: string;
+  church_roles: string;
+  ministry: string;
+  testimony: string;
+  documents: Record<string, boolean>;
+  notes: string;
+  status_reason: string;
+  enrolled_at: string;
+  approved_at: string | null;
+  approved_by: number | null;
+  total_lessons: number;
+  present_count: number;
+  attendance_percent: number;
+  is_eligible_for_certificate: boolean;
+  attachments?: CFOEnrollmentAttachment[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOStudentReportLesson {
+  id: number;
+  date: string;
+  title: string;
+  topic: string;
+  start_time: string | null;
+  end_time: string | null;
+  status: CFOAttendanceStatus | null;
+  status_display: string;
+  justification: string;
+}
+
+export interface CFOStudentReportSummary {
+  total_lessons: number;
+  presence_count: number;
+  late_count: number;
+  justified_count: number;
+  absence_count: number;
+  unrecorded_count: number;
+  attended_count: number;
+  attendance_percent: number;
+  min_attendance_percent: number;
+  is_below_minimum: boolean;
+  consecutive_absences: number;
+  is_eligible_for_certificate: boolean;
+}
+
+export interface CFOStudentReport {
+  enrollment: CFOEnrollment;
+  report: {
+    summary: CFOStudentReportSummary;
+    lessons: CFOStudentReportLesson[];
+  };
+  certificates: CFOCertificate[];
+  generated_at: string;
+}
+
+export interface CFOLesson {
+  id: number;
+  church: number;
+  turma: number;
+  turma_name?: string;
+  title: string;
+  topic: string;
+  description: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  teacher: number | null;
+  teacher_name?: string;
+  is_cancelled: boolean;
+  attendance_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOAttendanceRecord {
+  enrollment: number;
+  enrollment_name?: string;
+  phone?: string;
+  status: CFOAttendanceStatus;
+  status_display?: string;
+  justification?: string;
+}
+
+export interface CFOLessonAttendance {
+  lesson: CFOLesson;
+  records: CFOAttendanceRecord[];
+}
+
+export interface CFOLessonRoster {
+  records: CFOAttendanceRecord[];
+}
+
+export interface CFOMaterial {
+  id: number;
+  church: number;
+  curso: number | null;
+  curso_name?: string;
+  turma: number | null;
+  turma_name?: string;
+  lesson: number | null;
+  lesson_title?: string;
+  title: string;
+  description: string;
+  file_url: string | null;
+  file_size: number;
+  mime_type: string;
+  is_published: boolean;
+  created_by: number | null;
+  created_by_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFONotice {
+  id: number;
+  church: number;
+  author: number | null;
+  author_name?: string;
+  title: string;
+  body: string;
+  audience: CFONoticeAudience;
+  audience_display?: string;
+  priority: CFONoticePriority;
+  priority_display?: string;
+  polo: number | null;
+  polo_name?: string;
+  turma: number | null;
+  turma_name?: string;
+  is_pinned: boolean;
+  published_at: string;
+  expires_at: string | null;
+  is_expired: boolean;
+  reads_count?: number;
+  is_read: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFONoticeRead {
+  id: number;
+  notice: number;
+  user: number;
+  user_name?: string;
+  read_at: string;
+}
+
+export interface CFOCertificateTemplate {
+  id: number;
+  church: number;
+  name: string;
+  orientation: 'LANDSCAPE' | 'PORTRAIT';
+  orientation_display?: string;
+  background_image?: string | null;
+  background_url?: string | null;
+  fields_layout: Record<string, unknown>;
+  default_verse: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CFOCertificate {
+  id: number;
+  church: number;
+  template: number | null;
+  template_name?: string;
+  enrollment: number;
+  enrollment_name?: string;
+  member: number | null;
+  student_name: string;
+  cpf: string;
+  course_name: string;
+  polo_name: string;
+  workload_hours: number | null;
+  period: string;
+  completion_date: string;
+  attendance_percent: number;
+  verse: string;
+  director_name: string;
+  validation_code: string;
+  validation_url?: string;
+  status: 'EMITIDO' | 'CANCELADO';
+  status_display?: string;
+  issued_by: number | null;
+  issued_at: string;
+}
+
+export interface CFODashboardStats {
+  turmas: number;
+  turmas_abertas: number;
+  polos: number;
+  alunos: number;
+  matriculas_pendentes: number;
+  aulas: number;
+  proximas_aulas: number;
+  materiais: number;
+  avisos: number;
+  certificados: number;
+}
+
+export interface CFODashboard {
+  stats: CFODashboardStats;
+  upcoming_lessons: Array<{
+    id: number;
+    title: string;
+    date: string;
+    start_time: string | null;
+    turma: string;
+    polo: string;
+    curso: string;
+  }>;
+  alerts: Array<{
+    enrollment_id: number;
+    student_name: string;
+    turma_id: number;
+    turma_name: string;
+    polo_name: string;
+    attendance_percent: number;
+    consecutive_absences: number;
+    reasons: string[];
+    status: CFOEnrollmentStatus;
+  }>;
+  roles: CFORole[];
+}

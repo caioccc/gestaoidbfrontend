@@ -10,7 +10,6 @@ import {
   NumberInput,
   Select,
   Stack,
-  Table,
   Text,
   TextInput,
   Textarea,
@@ -35,6 +34,7 @@ import Layout from '../components/Layout';
 import MobileItemCard from '../components/MobileItemCard';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, PAGE_SIZE_OPTIONS } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import MoneyInput from '../components/MoneyInput';
 import { accountsApi } from '../api/accounts';
 import { useLanguage } from '../i18n';
@@ -366,13 +366,30 @@ scripture: values.scripture,
           </Group>
         )}
 
+        <ListCard
+          pagination={
+            <ListPagination
+              page={safePage}
+              onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+              total={total}
+              totalPages={totalPages}
+              rangeStart={rangeStart}
+              rangeEnd={rangeEnd}
+              testId="cultos-pagination"
+            />
+          }
+        >
           {loading ? (
-            <SkeletonResponsiveTable rows={8} columns={7} />
+            <SkeletonResponsiveTable rows={8} columns={7} inCard={false} />
           ) : services.length === 0 ? (
-          <Card withBorder p="xl">
             <div data-testid="cultos-empty">
               <EmptyState
-                variant="center"
+                variant="panel"
                 icon={<IconBuildingChurch size={24} />}
                 title={hasFilters ? t.cultosPage.filterEmpty : t.cultosPage.empty}
                 action={
@@ -389,139 +406,125 @@ scripture: values.scripture,
                 }
               />
             </div>
-          </Card>
-        ) : (
-          <Card withBorder p={0}>
-            <Box visibleFrom="lg">
-              <Table striped highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>{t.cultosPage.date}</Table.Th>
-                    <Table.Th>{t.cultosPage.type}</Table.Th>
-                    <Table.Th>{t.cultosPage.preacher}</Table.Th>
-<Table.Th>{t.cultosPage.theme}</Table.Th>
-                    <Table.Th>{t.cultosPage.visitors}</Table.Th>
-                    <Table.Th>{t.cultosPage.offering}</Table.Th>
-                    <Table.Th ta="right">{t.common.actions}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {services.map((s) => (
-                    <Table.Tr key={s.id}>
-                      <Table.Td>
-                        <Group gap="xs" wrap="nowrap">
-                          <IconCalendarEvent size={16} style={{ flexShrink: 0 }} />
-                          <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                            {formatISODate(s.date)}
-                          </Text>
-                          {s.time && (
-                            <Group gap={4} wrap="nowrap" c="dimmed">
-                              <IconClock size={14} style={{ flexShrink: 0 }} />
-                              <Text size="sm">{s.time.slice(0, 5)}</Text>
-                            </Group>
+          ) : (
+            <>
+              <Box visibleFrom="lg">
+                <ListTable>
+                  <ListTable.Thead>
+                    <ListTable.Tr>
+                      <ListTable.Th>{t.cultosPage.date}</ListTable.Th>
+                      <ListTable.Th>{t.cultosPage.type}</ListTable.Th>
+                      <ListTable.Th>{t.cultosPage.preacher}</ListTable.Th>
+                      <ListTable.Th>{t.cultosPage.theme}</ListTable.Th>
+                      <ListTable.Th>{t.cultosPage.visitors}</ListTable.Th>
+                      <ListTable.Th>{t.cultosPage.offering}</ListTable.Th>
+                      <ListTable.Th ta="right">{t.common.actions}</ListTable.Th>
+                    </ListTable.Tr>
+                  </ListTable.Thead>
+                  <ListTable.Tbody>
+                    {services.map((s) => (
+                      <ListTable.Tr key={s.id}>
+                        <ListTable.Td>
+                          <Group gap="xs" wrap="nowrap">
+                            <IconCalendarEvent size={16} style={{ flexShrink: 0 }} />
+                            <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+                              {formatISODate(s.date)}
+                            </Text>
+                            {s.time && (
+                              <Group gap={4} wrap="nowrap" c="dimmed">
+                                <IconClock size={14} style={{ flexShrink: 0 }} />
+                                <Text size="sm">{s.time.slice(0, 5)}</Text>
+                              </Group>
+                            )}
+                          </Group>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm" fw={500}>{s.service_type_display}</Text>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm">{s.preacher || '—'}</Text>
+                          {s.presider && (
+                            <Text size="xs" c="dimmed">
+                              {t.cultosPage.presider}: {s.presider}
+                            </Text>
                           )}
-                        </Group>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" fw={500}>{s.service_type_display}</Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm">{s.preacher || '—'}</Text>
-                        {s.presider && (
-                          <Text size="xs" c="dimmed">
-                            {t.cultosPage.presider}: {s.presider}
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm">{s.theme || '—'}</Text>
+                          {s.scripture && (
+                            <Text size="xs" c="blue">
+                              {s.scripture}
+                            </Text>
+                          )}
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm">
+                            {s.visitors} {t.cultosPage.visitorsShort} · {s.conversions} {t.cultosPage.conversionsShort}
                           </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm">{s.theme || '—'}</Text>
-                        {s.scripture && (
-                          <Text size="xs" c="blue">
-                            {s.scripture}
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm" fw={600}>
+                            {s.offering ? formatBRL(Number(s.offering)) : '—'}
                           </Text>
-                        )}
-                      </Table.Td>
-<Table.Td>
-                        <Text size="sm">
-                          {s.visitors} {t.cultosPage.visitorsShort} · {s.conversions} {t.cultosPage.conversionsShort}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" fw={600}>
-                          {s.offering ? formatBRL(Number(s.offering)) : '—'}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap={4} justify="flex-end">
-                          {serviceActions(s)}
-                        </Group>
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Box>
-            <Stack hiddenFrom="lg" gap="xs" p="sm">
-              {services.map((s) => (
-                <MobileItemCard
-                  key={s.id}
-                  testId={`culto-mobile-${s.id}`}
-                  media={
-                    <ThemeIcon color="violet" variant="light" radius="md" size="lg">
-                      <IconBuildingChurch size={20} />
-                    </ThemeIcon>
-                  }
-                  actions={serviceActions(s)}
-                >
-                  <Stack gap={4}>
-                    <Text fw={600} truncate>
-                      {formatISODate(s.date)}
-                      {s.time ? ` — ${s.time.slice(0, 5)}` : ''}
-                    </Text>
-                    <Text size="sm" fw={500}>
-                      {s.service_type_display}
-                    </Text>
-                    <Text size="sm" truncate>
-                      {s.theme || '—'}
-                    </Text>
-                    {s.scripture && (
-                      <Text size="xs" c="dimmed" truncate>
-                        {s.scripture}
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Group gap={4} justify="flex-end">
+                            {serviceActions(s)}
+                          </Group>
+                        </ListTable.Td>
+                      </ListTable.Tr>
+                    ))}
+                  </ListTable.Tbody>
+                </ListTable>
+              </Box>
+              <Stack hiddenFrom="lg" gap="xs" p="sm">
+                {services.map((s) => (
+                  <MobileItemCard
+                    key={s.id}
+                    testId={`culto-mobile-${s.id}`}
+                    media={
+                      <ThemeIcon color="violet" variant="light" radius="md" size="lg">
+                        <IconBuildingChurch size={20} />
+                      </ThemeIcon>
+                    }
+                    actions={serviceActions(s)}
+                  >
+                    <Stack gap={4}>
+                      <Text fw={600} truncate>
+                        {formatISODate(s.date)}
+                        {s.time ? ` — ${s.time.slice(0, 5)}` : ''}
                       </Text>
-                    )}
-                    <Text size="xs" c="dimmed" truncate>
-                      {s.preacher || '—'}
-                    </Text>
-                    {s.presider && (
-                      <Text size="xs" c="dimmed" truncate>
-                        {t.cultosPage.presider}: {s.presider}
+                      <Text size="sm" fw={500}>
+                        {s.service_type_display}
                       </Text>
-                    )}
-<Text size="xs" c="dimmed" truncate>
-                      {s.visitors} {t.cultosPage.visitorsShort} · {s.conversions} {t.cultosPage.conversionsShort}
-                    </Text>
-                    <Text fw={700}>{formatBRL(s.offering)}</Text>
-                  </Stack>
-                </MobileItemCard>
-              ))}
-            </Stack>
-          </Card>
-        )}
+                      <Text size="sm" truncate>
+                        {s.theme || '—'}
+                      </Text>
+                      {s.scripture && (
+                        <Text size="xs" c="dimmed" truncate>
+                          {s.scripture}
+                        </Text>
+                      )}
+                      <Text size="xs" c="dimmed" truncate>
+                        {s.preacher || '—'}
+                      </Text>
+                      {s.presider && (
+                        <Text size="xs" c="dimmed" truncate>
+                          {t.cultosPage.presider}: {s.presider}
+                        </Text>
+                      )}
+                      <Text size="xs" c="dimmed" truncate>
+                        {s.visitors} {t.cultosPage.visitorsShort} · {s.conversions} {t.cultosPage.conversionsShort}
+                      </Text>
+                      <Text fw={700}>{formatBRL(s.offering)}</Text>
+                    </Stack>
+                  </MobileItemCard>
+                ))}
+              </Stack>
+            </>
+          )}
+        </ListCard>
 
-        <ListPagination
-          page={safePage}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size);
-            setPage(1);
-          }}
-          total={total}
-          totalPages={totalPages}
-          rangeStart={rangeStart}
-          rangeEnd={rangeEnd}
-          testId="cultos-pagination"
-        />
 
         <Modal
           opened={filterOpen}

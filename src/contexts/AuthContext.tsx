@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import apiClient from '../api/client';
 import { accountsApi } from '../api/accounts';
 import { resolvePostLoginRoute } from '../utils/authRedirect';
-import type { Role } from '../types';
+import type { CFOCapabilities, CFORole, Role } from '../types';
 
 export interface UserSessionChurch {
   id: number;
@@ -38,6 +38,9 @@ export interface UserSession {
   can_manage_church_users?: boolean;
   assignable_roles?: Role[];
   can_access_sede_congregations?: boolean;
+  cfo_roles?: CFORole[];
+  cfo_role_displays?: Partial<Record<CFORole, string>>;
+  cfo_capabilities?: CFOCapabilities;
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
@@ -169,6 +172,19 @@ export function useRoleHelpers(user: UserSession | null) {
     isAdmin ||
     !!user?.can_manage_church_users ||
     hasRole('PASTOR');
+  const cfoRoles: CFORole[] = user?.cfo_roles ?? [];
+  const cfoCapabilities = user?.cfo_capabilities;
+  const canAccessCfo = isAdmin || !!cfoCapabilities?.access || cfoRoles.length > 0;
+  const isCfoStaff = isAdmin || !!cfoCapabilities?.staff;
+  const canManageCfo = isAdmin || !!cfoCapabilities?.manage;
+  const isCfoStudent = !!cfoCapabilities?.student;
+  // MEMBRO (ou conta sem papel) que só existe no sistema por causa do CFO vê
+  // exclusivamente a seção do curso — mesmo isolamento aplicado ao Louvor.
+  const cfoOnly =
+    !!user &&
+    !isAdmin &&
+    cfoRoles.length > 0 &&
+    (user.role === 'MEMBRO' || !user.role);
   return {
     isAdmin,
     role,
@@ -183,5 +199,12 @@ export function useRoleHelpers(user: UserSession | null) {
     canSwitchChurch,
     canApproveCongregations,
     canManageChurchUsers,
+    cfoRoles,
+    cfoCapabilities,
+    canAccessCfo,
+    isCfoStaff,
+    canManageCfo,
+    isCfoStudent,
+    cfoOnly,
   };
 }
