@@ -164,6 +164,7 @@ const PREVIEW_QR_URL = 'https://example.invalid/member-card-preview';
 const STANDARD_BACK_VERSE =
   '"Portanto, voc\u00eas j\u00e1 n\u00e3o s\u00e3o estrangeiros nem forasteiros, mas concidad\u00e3os dos santos e membros da fam\u00edlia de Deus." \u2014 Ef\u00e9sios 2.19';
 const DEFAULT_CHURCH_LOGO = '/android-icon-192x192.png';
+const DEFAULT_CARD_HEADER_LOGO = '/logos/logo-no-idbcen-white.png';
 const DEFAULT_CHURCH_ADDRESS = 'Rua Osvaldo Cruz, 1375 \u2014 Centen\u00e1rio, Campina Grande - PB';
 
 function resolveChurchLogoUrl(logoUrl?: string | null): string {
@@ -197,7 +198,6 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const primary = cfg.card_primary_color || DEFAULT_CARD_CONFIG.card_primary_color;
   const secondary = cfg.card_secondary_color || DEFAULT_CARD_CONFIG.card_secondary_color;
-  const validity = cardValidityDate(cfg);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => { setPhotoFailed(false); }, [member.photo]);
   const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
@@ -216,7 +216,8 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
           <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{churchName}</div>
           <div style={{ fontSize: 9, opacity: 0.92, marginTop: 2 }}>{t.memberCard.title}</div>
         </div>
-        <div style={{ fontSize: 22, fontWeight: 800, opacity: 0.9, lineHeight: 1, flexShrink: 0 }}>{validity.getFullYear()}</div>
+        <img src={DEFAULT_CARD_HEADER_LOGO} alt="" crossOrigin="anonymous" loading="eager" decoding="sync"
+          style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }} />
       </div>
 
       <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
@@ -267,10 +268,8 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
   );
 }
 
-function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }: MemberCardFacesProps) {
+function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview }: MemberCardFacesProps) {
   const { t } = useLanguage();
-  const cfg = config ?? DEFAULT_CARD_CONFIG;
-  const validity = cardValidityDate(cfg);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => { setPhotoFailed(false); }, [member.photo]);
   const qrCode = resolveCardQrCode(member, qrHash, qrPreview);
@@ -290,7 +289,8 @@ function BlackPremiumCardFront({ member, churchName, config, qrHash, qrPreview }
           <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.15, color: BLACK_TEXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{churchName}</div>
           <div style={{ fontSize: 9, color: BLACK_GOLD, opacity: 0.95, marginTop: 2 }}>{t.memberCard.title}</div>
         </div>
-        <div style={{ fontSize: 22, fontWeight: 800, color: BLACK_GOLD, lineHeight: 1, flexShrink: 0 }}>{validity.getFullYear()}</div>
+        <img src={DEFAULT_CARD_HEADER_LOGO} alt="" crossOrigin="anonymous" loading="eager" decoding="sync"
+          style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }} />
       </div>
 
       <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
