@@ -58,6 +58,7 @@ const meta: PublicFormMeta = {
     card_theme: 'CLASSIC',
   },
   church_contact: {
+    cnpj: '',
     pastor_name: '',
     phone: '81999999999',
     street: '',

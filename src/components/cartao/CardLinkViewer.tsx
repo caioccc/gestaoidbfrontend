@@ -245,6 +245,7 @@ export default function CardLinkViewer({
     card_theme: church.card_theme,
   };
   const churchContact: ChurchContact = {
+    cnpj: church.cnpj,
     pastor_name: '',
     phone: church.phone,
     street: church.street,

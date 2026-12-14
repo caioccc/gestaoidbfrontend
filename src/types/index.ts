@@ -25,6 +25,7 @@ export interface Church {
   accounting_category?: string | null;
   pastor_name: string;
   treasurer_name: string;
+  cnpj?: string;
   phone: string;
   cep: string;
   street: string;
@@ -1196,6 +1197,7 @@ export interface PublicFormMeta {
   church_phone: string;
   card_config: CardConfig;
   church_contact: {
+    cnpj: string;
     pastor_name: string;
     phone: string;
     street: string;
@@ -2992,6 +2994,7 @@ export interface PublicCardChurch {
   name: string;
   city: string;
   state: string;
+  cnpj: string;
   phone: string;
   street: string;
   number: string;
