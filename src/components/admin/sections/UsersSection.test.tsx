@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { LanguageProvider } from '../../../i18n';
 
@@ -21,21 +21,26 @@ vi.mock('../../../contexts/AuthContext', async (importOriginal) => {
 });
 
 const churchUsers = vi.hoisted(() => vi.fn());
+const churchMembers = vi.hoisted(() => vi.fn());
+const addChurchUser = vi.hoisted(() => vi.fn());
+const updateChurchUser = vi.hoisted(() => vi.fn());
+const feedback = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  fromError: vi.fn(),
+}));
 vi.mock('../../../api/accounts', () => ({
   accountsApi: {
     churchUsers,
-    addChurchUser: vi.fn(),
-    updateChurchUserRole: vi.fn(),
+    churchMembers,
+    addChurchUser,
+    updateChurchUser,
     removeChurchUser: vi.fn(),
   },
 }));
 
 vi.mock('../../../hooks/useFeedback', () => ({
-  useFeedback: () => ({
-    success: vi.fn(),
-    error: vi.fn(),
-    fromError: vi.fn(),
-  }),
+  useFeedback: () => feedback,
 }));
 
 import UsersSection from './UsersSection';
@@ -106,6 +111,14 @@ describe('UsersSection', () => {
   beforeEach(() => {
     churchUsers.mockReset();
     churchUsers.mockResolvedValue(MEMBERSHIPS);
+    churchMembers.mockReset();
+    churchMembers.mockResolvedValue([
+      { id: 501, name: 'Membro sem conta', user: null },
+    ]);
+    addChurchUser.mockReset();
+    addChurchUser.mockResolvedValue({});
+    updateChurchUser.mockReset();
+    updateChurchUser.mockResolvedValue({});
   });
 
   it('Admin Técnico vê pastores e pares como somente leitura', async () => {
@@ -216,5 +229,108 @@ describe('UsersSection', () => {
     expect(screen.queryByTestId('user-remove-4')).toBeNull();
     expect(screen.getByTestId('user-role-4')).toHaveValue('Secretário(a)');
     expect(screen.getByTestId('user-role-1')).toHaveValue('Pastor(a)');
+  });
+
+  it('associa um membro ao criar Professor EBD em Usuários', async () => {
+    authState.user = {
+      id: 90,
+      email: 'pastor@exemplo.invalid',
+      name: 'Pastor Local',
+      is_staff: false,
+      is_active: true,
+      role: 'PASTOR',
+      can_manage_church_users: true,
+      assignable_roles: ['MEMBRO', 'PASTOR', 'PROFESSOR_EBD'],
+      church: {
+        id: 1,
+        name: 'Igreja Teste',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    };
+
+    renderSection();
+    fireEvent.click(await screen.findByTestId('users-new'));
+
+    const roleSelect = await screen.findByTestId('user-role-new');
+    fireEvent.click(roleSelect);
+    fireEvent.keyDown(roleSelect, { key: 'ArrowDown' });
+    const roleListboxId = roleSelect.getAttribute('aria-controls');
+    const professorOption = roleListboxId
+      ? document
+          .getElementById(roleListboxId)
+          ?.querySelector('[value="PROFESSOR_EBD"]')
+      : null;
+    expect(professorOption).not.toBeNull();
+    fireEvent.click(professorOption!);
+
+    const memberSelect = await screen.findByTestId('user-member-new');
+    fireEvent.click(memberSelect);
+    fireEvent.keyDown(memberSelect, { key: 'ArrowDown' });
+    const memberListboxId = memberSelect.getAttribute('aria-controls');
+    const memberOption = memberListboxId
+      ? document
+          .getElementById(memberListboxId)
+          ?.querySelector('[value="501"]')
+      : null;
+    expect(memberOption).not.toBeNull();
+    fireEvent.click(memberOption!);
+    fireEvent.change(screen.getByTestId('user-email'), {
+      target: { value: 'professor@exemplo.invalid' },
+    });
+    fireEvent.change(screen.getByTestId('user-password'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.change(screen.getByTestId('user-password2'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.click(screen.getByTestId('user-submit'));
+
+    await waitFor(() => {
+      expect(addChurchUser).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          role: 'PROFESSOR_EBD',
+          member: 501,
+        }),
+      );
+    });
+  });
+
+  it('permite associar membro a usuário existente pela lista', async () => {
+    authState.user = {
+      id: 10,
+      email: 'tecnico@exemplo.invalid',
+      name: 'Técnico',
+      is_staff: false,
+      is_active: true,
+      role: 'ADMIN_TECNICO',
+      can_manage_church_users: true,
+      assignable_roles: ['MEMBRO', 'SECRETARIA', 'PROFESSOR_EBD'],
+      church: {
+        id: 1,
+        name: 'Igreja Teste',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    };
+
+    renderSection();
+    const row = await screen.findByTestId('user-row-4');
+    const memberSelect = within(row).getByTestId('user-member-4');
+    fireEvent.click(memberSelect);
+    fireEvent.keyDown(memberSelect, { key: 'ArrowDown' });
+    const memberListboxId = memberSelect.getAttribute('aria-controls');
+    const memberOption = memberListboxId
+      ? document
+          .getElementById(memberListboxId)
+          ?.querySelector('[value="501"]')
+      : null;
+    expect(memberOption).not.toBeNull();
+    fireEvent.click(memberOption!);
+
+    await waitFor(() => {
+      expect(updateChurchUser).toHaveBeenCalledWith(1, 4, { member: 501 });
+    });
   });
 });

@@ -828,6 +828,8 @@ export interface ChurchMembership {
   user_is_active: boolean;
   role: Role;
   role_display: string;
+  member_id?: number | null;
+  member_name?: string;
   created_at: string;
   can_change_role?: boolean;
   can_remove?: boolean;

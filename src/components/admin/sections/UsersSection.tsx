@@ -26,7 +26,7 @@ import { SkeletonTableOnly } from '../../LoadingSkeleton';
 import { useLanguage } from '../../../i18n';
 import { useAuth, useRoleHelpers } from '../../../contexts/AuthContext';
 import { accountsApi } from '../../../api/accounts';
-import { ChurchMembership, Role } from '../../../types';
+import { ChurchMembership, Member, Role } from '../../../types';
 import { toUpperCamelWords, isValidEmail } from '../../../utils/format';
 import {
   ROLE_LABELS,
@@ -40,6 +40,7 @@ interface AddUserForm {
   email: string;
   name: string;
   role: Role;
+  member: string | null;
   password: string;
   password2: string;
 }
@@ -107,6 +108,7 @@ export default function UsersSection({
       email: '',
       name: '',
       role: defaultRole,
+      member: null,
       password: '',
       password2: '',
     },
@@ -115,8 +117,46 @@ export default function UsersSection({
       password: (v) => (isStrongPassword(v) ? null : t.usersPage.passwordError),
       password2: (v, values) =>
         v === values.password ? null : t.usersPage.passwordMismatch,
+      member: (v, values) =>
+        values.role === 'PROFESSOR_EBD' && !v
+          ? t.usersPage.memberRequired
+          : null,
     },
   });
+
+  const [members, setMembers] = useState<Member[]>([]);
+  useEffect(() => {
+    if (!canManageUsers) {
+      setMembers([]);
+      return;
+    }
+    let active = true;
+    accountsApi
+      .churchMembers(churchId)
+      .then((list) => active && setMembers(list))
+      .catch((err) => {
+        if (active) {
+          setMembers([]);
+          fb.fromError(err, t.usersPage.membersLoadError);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [canManageUsers, churchId, fb, t.usersPage.membersLoadError]);
+
+  const memberOptionsFor = (userId?: number) =>
+    members
+      .filter((member) => !member.user || member.user === userId)
+      .map((member) => ({
+        value: String(member.id),
+        label: member.name,
+      }));
+  const userIdForEmail = (email: string) =>
+    users.find(
+      (membership) =>
+        membership.user_email.toLowerCase() === email.trim().toLowerCase(),
+    )?.user_id;
 
   const handleAdd = async () => {
     if (!canManageUsers) return;
@@ -128,6 +168,7 @@ export default function UsersSection({
         email: form.values.email.trim(),
         name: toUpperCamelWords(form.values.name),
         role: form.values.role,
+        member: form.values.member ? Number(form.values.member) : undefined,
         password: form.values.password,
         password2: form.values.password2,
       });
@@ -141,6 +182,7 @@ export default function UsersSection({
         data?.email?.[0] ||
         data?.password?.[0] ||
         data?.password2?.[0] ||
+        data?.member?.[0] ||
         data?.detail;
       fb.error(msg || t.overview);
     } finally {
@@ -148,11 +190,30 @@ export default function UsersSection({
     }
   };
 
+  const handleMemberChange = async (
+    membershipId: number,
+    memberId: string | null,
+  ) => {
+    if (!canManageUsers || membershipId === user?.id) return;
+    setSavingRoleId(membershipId);
+    try {
+      await accountsApi.updateChurchUser(churchId, membershipId, {
+        member: memberId ? Number(memberId) : null,
+      });
+      fb.success(t.usersPage.memberUpdated);
+      load();
+    } catch (err) {
+      fb.fromError(err);
+    } finally {
+      setSavingRoleId(null);
+    }
+  };
+
   const handleRoleChange = async (membershipId: number, role: Role) => {
     if (!canManageUsers || membershipId === user?.id) return;
     setSavingRoleId(membershipId);
     try {
-        await accountsApi.updateChurchUserRole(churchId, membershipId, role);
+        await accountsApi.updateChurchUser(churchId, membershipId, { role });
         fb.success(t.usersPage.roleUpdated);
         load();
       } catch (err) {
@@ -209,6 +270,26 @@ export default function UsersSection({
         />
       </Table.Td>
       <Table.Td>
+        <Select
+          size="xs"
+          searchable
+          clearable={u.role !== 'PROFESSOR_EBD'}
+          maxDropdownHeight={320}
+          value={u.member_id ? String(u.member_id) : null}
+          data={memberOptionsFor(u.user_id)}
+          placeholder={t.usersPage.memberPlaceholder}
+          disabled={
+            !canManageUsers ||
+            !canChangeMembership(u) ||
+            u.user_id === user?.id ||
+            savingRoleId === u.id
+          }
+          onChange={(v) => handleMemberChange(u.id, v)}
+          data-testid={`user-member-${u.id}`}
+          w={240}
+        />
+      </Table.Td>
+      <Table.Td>
         {canManageUsers && canRemoveMembership(u) && (
           <Button
             size="xs"
@@ -255,7 +336,7 @@ export default function UsersSection({
 
       <Card withBorder shadow="sm" p={0}>
           {loading ? (
-            <SkeletonTableOnly rows={10} columns={4} />
+            <SkeletonTableOnly rows={10} columns={5} />
           ) : users.length === 0 ? (
           <Stack align="center" py="xl" gap="sm">
             <ThemeIcon size={48} radius="xl" color="gray" variant="light">
@@ -270,6 +351,7 @@ export default function UsersSection({
                 <Table.Th>{t.common.name}</Table.Th>
                 <Table.Th>{t.email}</Table.Th>
                 <Table.Th>{t.usersPage.userRole}</Table.Th>
+                <Table.Th>{t.usersPage.memberAssociation}</Table.Th>
                 <Table.Th>{t.common.actions}</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -317,6 +399,18 @@ export default function UsersSection({
               data-testid="user-role-new"
               {...form.getInputProps('role')}
             />
+            {form.values.role === 'PROFESSOR_EBD' && (
+              <Select
+                label={t.usersPage.memberAssociation}
+                placeholder={t.usersPage.memberPlaceholder}
+                required
+                searchable
+                data={memberOptionsFor(userIdForEmail(form.values.email))}
+                nothingFoundMessage={t.usersPage.noMembersAvailable}
+                data-testid="user-member-new"
+                {...form.getInputProps('member')}
+              />
+            )}
             <PasswordInput
               label={t.password}
               description={t.usersPage.passwordHint}
