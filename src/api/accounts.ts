@@ -373,6 +373,20 @@ export const accountsApi = {
   removeChurchUser: (churchId: number, membershipId: number): Promise<void> =>
     apiClient.delete(`/api/accounts/churches/${churchId}/users/${membershipId}/`).then((r) => r.data),
 
+  getUserPermissions: (churchId: number, membershipId: number): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .get(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`)
+      .then((r) => r.data),
+
+  updateUserPermissions: (
+    churchId: number,
+    membershipId: number,
+    overrides: { code: string; allowed: boolean }[],
+  ): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`, { overrides })
+      .then((r) => r.data),
+
   pendingCongregations: (): Promise<PendingChurch[]> =>
     apiClient.get('/api/accounts/pending-congregations/').then((r) => r.data),
 

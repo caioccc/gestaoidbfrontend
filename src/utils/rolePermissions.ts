@@ -11,6 +11,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   LOUVOR: 'Líder de Louvor & Música',
   MUSICO: 'Músico / Voluntário',
   PROFESSOR_EBD: 'Professor(a) de EBD',
+  PROFESSOR_CFO: 'Professor(a) do CFO',
+  LIDER_CFO: 'Líder do CFO',
   LIDER_GERAL_GC: 'Líder Geral de GCs',
   LIDER_GC: 'Líder de GC Específico',
 };
@@ -31,6 +33,10 @@ const ROLE_DISPLAY_ORDER: Role[] = [
   'LOUVOR',
   'MUSICO',
   'PROFESSOR_EBD',
+  'PROFESSOR_CFO',
+  'LIDER_CFO',
+  'LIDER_GERAL_GC',
+  'LIDER_GC',
 ];
 
 /**

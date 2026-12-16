@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import {
   Box,
   Group,
@@ -20,6 +21,7 @@ import {
   IconTrash,
   IconRefresh,
   IconBuildingChurch,
+  IconShieldLock,
 } from '@tabler/icons-react';
 import PageHeader from '../components/PageHeader';
 import EmptyState from '../components/EmptyState';
@@ -55,6 +57,7 @@ const isStrongPassword = (v: string) =>
   v.length >= 8 && /\d/.test(v) && /[^A-Za-z0-9]/.test(v);
 
 export default function UsersPage() {
+  const router = useRouter();
   const { t } = useLanguage();
   const fb = useFeedback();
   const { user } = useAuth();
@@ -119,7 +122,7 @@ export default function UsersPage() {
       password2: (v, values) =>
         v === values.password ? null : t.usersPage.passwordMismatch,
       member: (v, values) =>
-        values.role === 'PROFESSOR_EBD' && !v
+        (values.role === 'PROFESSOR_EBD' || values.role === 'PROFESSOR_CFO') && !v
           ? t.usersPage.memberRequired
           : null,
     },
@@ -277,7 +280,7 @@ export default function UsersPage() {
     <Select
       size="xs"
       searchable
-      clearable={u.role !== 'PROFESSOR_EBD'}
+      clearable={u.role !== 'PROFESSOR_EBD' && u.role !== 'PROFESSOR_CFO'}
       maxDropdownHeight={320}
       value={u.member_id ? String(u.member_id) : null}
       data={memberOptionsFor(u.user_id)}
@@ -294,20 +297,34 @@ export default function UsersPage() {
     />
   );
 
-  const deleteAction = (u: ChurchMembership) =>
-    canManageUsers && canRemoveMembership(u) ? (
-      <Button
-        size="xs"
-        variant="subtle"
-        color="red"
-        leftSection={<IconTrash size={14} />}
-        disabled={u.user_id === user?.id}
-        onClick={() => setToRemove(u)}
-        data-testid={`user-remove-${u.id}`}
-      >
-        {t.common.delete}
-      </Button>
-    ) : null;
+  const deleteAction = (u: ChurchMembership) => (
+    <Group gap={4} wrap="nowrap">
+      {canManageUsers && canChangeMembership(u) && (
+        <Button
+          size="xs"
+          variant="subtle"
+          leftSection={<IconShieldLock size={14} />}
+          onClick={() => router.push(`/users/permissions?membershipId=${u.id}&churchId=${churchId}`)}
+          data-testid={`user-permissions-${u.id}`}
+        >
+          Permissões
+        </Button>
+      )}
+      {canManageUsers && canRemoveMembership(u) ? (
+        <Button
+          size="xs"
+          variant="subtle"
+          color="red"
+          leftSection={<IconTrash size={14} />}
+          disabled={u.user_id === user?.id}
+          onClick={() => setToRemove(u)}
+          data-testid={`user-remove-${u.id}`}
+        >
+          {t.common.delete}
+        </Button>
+      ) : null}
+    </Group>
+  );
 
   const rows = pagination.pageItems.map((u) => (
     <ListTable.Tr key={u.id} data-testid={`user-row-${u.id}`}>
@@ -458,7 +475,7 @@ export default function UsersPage() {
                 data-testid="user-role-new"
                 {...form.getInputProps('role')}
               />
-              {form.values.role === 'PROFESSOR_EBD' && (
+              {(form.values.role === 'PROFESSOR_EBD' || form.values.role === 'PROFESSOR_CFO') && (
                 <Select
                   label={t.usersPage.memberAssociation}
                   placeholder={t.usersPage.memberPlaceholder}

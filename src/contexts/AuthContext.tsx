@@ -41,6 +41,7 @@ export interface UserSession {
   cfo_roles?: CFORole[];
   cfo_role_displays?: Partial<Record<CFORole, string>>;
   cfo_capabilities?: CFOCapabilities;
+  effective_permissions?: Record<string, boolean>;
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
@@ -185,10 +186,17 @@ export function useRoleHelpers(user: UserSession | null) {
     !isAdmin &&
     cfoRoles.length > 0 &&
     (user.role === 'MEMBRO' || !user.role);
+  const can = (code: string) => {
+    if (isAdmin) return true;
+    const map = user?.effective_permissions;
+    if (map && Object.prototype.hasOwnProperty.call(map, code)) return !!map[code];
+    return false;
+  };
   return {
     isAdmin,
     role,
     hasRole,
+    can,
     canFinance,
     canSecretary,
     canIntercession,

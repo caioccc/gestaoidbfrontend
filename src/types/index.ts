@@ -12,6 +12,8 @@ export type Role =
   | 'LOUVOR'
   | 'MUSICO'
   | 'PROFESSOR_EBD'
+  | 'PROFESSOR_CFO'
+  | 'LIDER_CFO'
   | 'LIDER_GERAL_GC'
   | 'LIDER_GC';
 
@@ -835,6 +837,27 @@ export interface ChurchMembership {
   can_change_role?: boolean;
   can_remove?: boolean;
 }
+
+export interface MembershipPermissionItem {
+  code: string;
+  module: string;
+  module_label: string;
+  action_label: string;
+  default_allowed: boolean;
+  override: boolean | null;
+  effective: boolean;
+}
+
+export interface MembershipPermissionsResponse {
+  membership_id: number;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  role: Role;
+  role_display: string;
+  permissions: MembershipPermissionItem[];
+}
+
 
 export type MemberStatus = 'ACTIVE' | 'INACTIVE';
 
