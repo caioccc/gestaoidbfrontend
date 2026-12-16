@@ -26,9 +26,10 @@ interface Props {
   group: GrowthGroup | null;
   onClose: () => void;
   onSaved: () => void;
+  canRemove?: boolean;
 }
 
-export default function GrowthGroupMembersModal({ opened, group, onClose, onSaved }: Props) {
+export default function GrowthGroupMembersModal({ opened, group, onClose, onSaved, canRemove = true }: Props) {
   const { t } = useLanguage();
   const fb = useFeedback();
   const [members, setMembers] = useState<Member[]>([]);
@@ -85,7 +86,11 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
     setSaving(true);
     setError('');
     try {
-      await growthGroupsApi.syncGroupMembers(group.id, selected.map(Number));
+      const ids = selected.map(Number);
+      const payload = canRemove
+        ? ids
+        : Array.from(new Set([...activeMemberships.filter((m) => !m.is_guest && m.member != null).map((m) => m.member as number), ...ids]));
+      await growthGroupsApi.syncGroupMembers(group.id, payload);
       fb.success('Membros do GC atualizados.');
       await load(group.id);
       onSaved();
@@ -213,7 +218,7 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
                   <Table.Td>
                     <Group gap="xs">
                       <ActionIcon variant="subtle" color="blue" onClick={() => handleEditMember(m)} title="Editar membro"><IconEdit size={16} /></ActionIcon>
-                      <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveMember(m)} title="Remover do GC"><IconTrash size={16} /></ActionIcon>
+                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveMember(m)} title="Remover do GC"><IconTrash size={16} /></ActionIcon>}
                     </Group>
                   </Table.Td>
                 </Table.Tr>
@@ -226,7 +231,7 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
                   <Table.Td>
                     <Group gap="xs">
                       <ActionIcon variant="subtle" color="blue" onClick={() => openEditGuest(m)} title="Editar avulso"><IconEdit size={16} /></ActionIcon>
-                      <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveGuest(m)} title="Remover avulso"><IconTrash size={16} /></ActionIcon>
+                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveGuest(m)} title="Remover avulso"><IconTrash size={16} /></ActionIcon>}
                     </Group>
                   </Table.Td>
                 </Table.Tr>

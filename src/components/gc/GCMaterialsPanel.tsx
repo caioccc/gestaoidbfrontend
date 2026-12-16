@@ -22,7 +22,7 @@ const TYPES = [
   { value: 'VIDEO', label: 'Vídeo Curto' },
   { value: 'YOUTUBE', label: 'YouTube' },
 ];
-const LIMITS: Record<string, number> = { PDF: 15 * 1024 * 1024, IMAGE: 8 * 1024 * 1024, VIDEO: 50 * 1024 * 1024 };
+const LIMITS: Record<string, number> = { PDF: 10 * 1024 * 1024, IMAGE: 8 * 1024 * 1024, VIDEO: 50 * 1024 * 1024 };
 const ACCEPT: Record<string, string> = { PDF: 'application/pdf', IMAGE: 'image/jpeg,image/png,image/webp', VIDEO: 'video/mp4,video/webm,video/quicktime' };
 
 function ytId(url: string) {
@@ -195,7 +195,7 @@ export default function GCMaterialsPanel({ canManage, openSignal }: { canManage:
             <TextInput label="URL do YouTube" placeholder="https://www.youtube.com/watch?v=..." value={form.youtube_url} onChange={(e)=>setForm({...form,youtube_url:e.currentTarget.value})} />
           ) : (
             <FileInput label="Arquivo" placeholder="Selecione o arquivo" accept={ACCEPT[form.media_type]} value={form.file} onChange={(file)=>setForm({...form,file})}
-              description={form.media_type==='PDF' ? 'PDF até 15 MB.' : form.media_type==='IMAGE' ? 'JPG, PNG ou WEBP até 8 MB.' : 'MP4, WEBM ou MOV até 50 MB.'} />
+              description={form.media_type==='PDF' ? 'PDF até 10 MB.' : form.media_type==='IMAGE' ? 'JPG, PNG ou WEBP até 8 MB.' : 'MP4, WEBM ou MOV até 50 MB.'} />
           )}
           {form.media_type==='YOUTUBE' && ytId(form.youtube_url) && (
             <iframe src={`https://www.youtube.com/embed/${ytId(form.youtube_url)}`} style={{width:'100%',height:220,border:0,borderRadius:8}} allowFullScreen />

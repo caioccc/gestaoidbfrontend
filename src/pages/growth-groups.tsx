@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -15,6 +15,7 @@ import {
   ThemeIcon,
   Tabs,
 } from '@mantine/core';
+import { useRouter } from 'next/router';
 import {
   IconAlertTriangle,
   IconCalendarEvent,
@@ -106,12 +107,13 @@ export default function GrowthGroupsPage() {
   const { hasRole } = useRoleHelpers(user);
   const { t } = useLanguage();
   const fb = useFeedback();
+  const router = useRouter();
 
   const isAdmin = !!user?.is_staff;
   const role = (user?.role || '') as string;
   const canManageAll = isAdmin || ['PASTOR','ADMIN_TECNICO','SECRETARIA','LIDER_GERAL_GC'].includes(role);
   const canEditAny = canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC';
-  const canDelete = canManageAll; // tesoureiro e líder de GC não excluem
+  const canDelete = canManageAll; // tesoureiro e l��der de GC nǜo excluem
   const canDeleteMeeting = isAdmin || role === 'LIDER_GERAL_GC';
   const canManageMaterials = canManageAll;
   const isGcLeaderOnly = role === 'LIDER_GC';
@@ -138,10 +140,28 @@ export default function GrowthGroupsPage() {
   const [simulation, setSimulation] = useState<SimulationPoint | null>(null);
   const [simResult, setSimResult] = useState<SimResult>({ covered: [], nearestId: null });
 
-  const [activeTab, setActiveTab] = useState<string | null>('dashboard');
+  const [activeTab, setActiveTab] = useState<string | null>(isGcLeaderOnly ? 'checkin' : 'dashboard');
   const [materialOpenSignal, setMaterialOpenSignal] = useState(0);
   const [noticeOpenSignal, setNoticeOpenSignal] = useState(0);
   const [checkinOpenSignal, setCheckinOpenSignal] = useState(0);
+  const deepLinkHandledRef = useRef(false);
+
+  useEffect(() => {
+    if (!router.isReady || deepLinkHandledRef.current) return;
+    const tabParam = typeof router.query.tab === 'string' ? router.query.tab : '';
+    const openParam = typeof router.query.open === 'string' ? router.query.open : '';
+    const allowedTabs = isGcLeaderOnly ? ['checkin', 'materials', 'notices'] : ['dashboard', 'table', 'materials', 'checkin', 'notices', 'reports'];
+    if (tabParam && allowedTabs.includes(tabParam)) {
+      setActiveTab(tabParam);
+    } else if (isGcLeaderOnly) {
+      setActiveTab('checkin');
+    }
+    if (tabParam === 'checkin' && openParam === 'new') {
+      deepLinkHandledRef.current = true;
+      setActiveTab('checkin');
+      setCheckinOpenSignal((n) => n + 1);
+    }
+  }, [router.isReady, router.query.tab, router.query.open, isGcLeaderOnly]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -307,31 +327,33 @@ export default function GrowthGroupsPage() {
         >
           {canEdit && (
             <Group gap="sm">
-              <Button leftSection={<IconPlus size={18} />} onClick={() => { setActiveTab('checkin'); setCheckinOpenSignal((n) => n + 1); }}>
-                Registrar Encontro
-              </Button>
-              <Menu position="bottom-end" withArrow shadow="md">
-                <Menu.Target>
-                  <ActionIcon variant="default" size="lg" aria-label="Mais ações">
-                    <IconDots size={18} />
-                  </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item leftSection={<IconHomeHeart size={14} />} onClick={openCreate}>Novo GC</Menu.Item>
-                  {canManageMaterials && <Menu.Item leftSection={<IconPlus size={14} />} onClick={() => { setActiveTab('materials'); setMaterialOpenSignal((n) => n + 1); }}>Novo Material</Menu.Item>}
-                  {canManageAll && <Menu.Item leftSection={<IconSpeakerphone size={14} />} onClick={() => { setActiveTab('notices'); setNoticeOpenSignal((n) => n + 1); }}>Novo Aviso</Menu.Item>}
-                  <Menu.Divider />
-                  <Menu.Item leftSection={<IconLink size={14} />} onClick={copyPublicLink}>Copiar Link Público</Menu.Item>
-                  <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('table')}>Ver Lista de GC&apos;s</Menu.Item>
-                  <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('notices')}>Ver Lista de Avisos</Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
+              {isGcLeaderOnly && activeTab !== 'checkin' && (
+                <Button leftSection={<IconCalendarEvent size={16} />} onClick={() => { setActiveTab('checkin'); setCheckinOpenSignal((n) => n + 1); }}>Registrar Encontro</Button>
+              )}
+              {!isGcLeaderOnly && (
+                <Menu position="bottom-end" withArrow shadow="md">
+                  <Menu.Target>
+                    <ActionIcon variant="default" size="lg" aria-label="Mais ações">
+                      <IconDots size={18} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<IconHomeHeart size={14} />} onClick={openCreate}>Novo GC</Menu.Item>
+                    {canManageMaterials && <Menu.Item leftSection={<IconPlus size={14} />} onClick={() => { setActiveTab('materials'); setMaterialOpenSignal((n) => n + 1); }}>Novo Material</Menu.Item>}
+                    {canManageAll && <Menu.Item leftSection={<IconSpeakerphone size={14} />} onClick={() => { setActiveTab('notices'); setNoticeOpenSignal((n) => n + 1); }}>Novo Aviso</Menu.Item>}
+                    <Menu.Divider />
+                    <Menu.Item leftSection={<IconLink size={14} />} onClick={copyPublicLink}>Copiar Link Público</Menu.Item>
+                    <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('table')}>Ver Lista de GC&apos;s</Menu.Item>
+                    <Menu.Item leftSection={<IconList size={14} />} onClick={() => setActiveTab('notices')}>Ver Lista de Avisos</Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              )}
             </Group>
           )}
         </PageHeader>
 
         <Stack gap="md">
-          {loading ? (
+          {!isGcLeaderOnly && (loading ? (
             <SkeletonKpiRow
               count={5}
               cols={{ base: 2, sm: 3, md: 5 }}
@@ -369,9 +391,9 @@ export default function GrowthGroupsPage() {
                 )}
               />
             </SimpleGrid>
-          )}
+          ))}
 
-          {!loading && overlapCount > 0 && (
+          {!isGcLeaderOnly && !loading && overlapCount > 0 && (
             <Alert
               color="orange"
               variant="light"
@@ -385,100 +407,106 @@ export default function GrowthGroupsPage() {
 
           <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
             <Tabs.List>
-              <Tabs.Tab value="dashboard">Mapa</Tabs.Tab>
-              <Tabs.Tab value="table">Lista de GC&apos;s</Tabs.Tab>
+              {!isGcLeaderOnly && <Tabs.Tab value="dashboard">Mapa</Tabs.Tab>}
+              {!isGcLeaderOnly && <Tabs.Tab value="table">Lista de GC&apos;s</Tabs.Tab>}
               <Tabs.Tab value="materials">Materiais</Tabs.Tab>
-              <Tabs.Tab value="checkin">Check-in</Tabs.Tab>
               <Tabs.Tab value="notices">Mural de Avisos</Tabs.Tab>
-              <Tabs.Tab value="reports">Relatórios</Tabs.Tab>
+              <Tabs.Tab value="checkin">Check-in</Tabs.Tab>
+              {!isGcLeaderOnly && <Tabs.Tab value="reports">Relatórios</Tabs.Tab>}
             </Tabs.List>
 
-            <Tabs.Panel value="dashboard" pt="md">
-              {loading ? (
-                <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                  <SkeletonPanel height={420} />
-                </Paper>
-              ) : (
-                <Stack gap="sm">
+            {!isGcLeaderOnly && (
+              <Tabs.Panel value="dashboard" pt="md">
+                {loading ? (
                   <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                    <GrowthGroupsMap
-                      groups={groups}
-                      focusedId={focusedId}
-                      overlapIds={stats?.overlap_ids ?? []}
-                      simulation={simulation}
-                      onSimulationChange={setSimulation}
-                      onCoverageChange={handleCoverage}
-                    />
+                    <SkeletonPanel height={420} />
                   </Paper>
-                  {simulation && (
-                    <Paper withBorder p="md">
-                      <Stack gap="xs">
-                        {coveredCount > 0 ? (
-                          <>
-                            <Text size="sm" fw={600}>
-                              {t.growthGroups.simulationCovered.replace('{count}', String(coveredCount))}
-                            </Text>
-                            <Group gap={6}>
-                              {simResult.covered
-                                .map((id) => groups.find((g) => g.id === id))
-                                .filter((g): g is GrowthGroup => g != null)
-                                .map((g) => (
-                                  <Badge key={g.id} variant="light" color="green" leftSection={<IconMapPin size={12} />}>{g.name}</Badge>
-                                ))}
-                            </Group>
-                          </>
-                        ) : (
-                          <Text size="sm" c="dimmed">{t.growthGroups.simulationNotCovered}</Text>
-                        )}
-                        {nearest && nearestDist != null && coveredCount === 0 && (
-                          <Text size="xs" c="dimmed">
-                            {t.growthGroups.simulationNearest.replace('{name}', nearest.name).replace('{meters}', String(nearestDist))}
-                          </Text>
-                        )}
-                      </Stack>
+                ) : (
+                  <Stack gap="sm">
+                    <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+                      <GrowthGroupsMap
+                        groups={groups}
+                        focusedId={focusedId}
+                        overlapIds={stats?.overlap_ids ?? []}
+                        simulation={simulation}
+                        onSimulationChange={setSimulation}
+                        onCoverageChange={handleCoverage}
+                      />
                     </Paper>
-                  )}
-                </Stack>
-              )}
-            </Tabs.Panel>
+                    {simulation && (
+                      <Paper withBorder p="md">
+                        <Stack gap="xs">
+                          {coveredCount > 0 ? (
+                            <>
+                              <Text size="sm" fw={600}>
+                                {t.growthGroups.simulationCovered.replace('{count}', String(coveredCount))}
+                              </Text>
+                              <Group gap={6}>
+                                {simResult.covered
+                                  .map((id) => groups.find((g) => g.id === id))
+                                  .filter((g): g is GrowthGroup => g != null)
+                                  .map((g) => (
+                                    <Badge key={g.id} variant="light" color="green" leftSection={<IconMapPin size={12} />}>{g.name}</Badge>
+                                  ))}
+                              </Group>
+                            </>
+                          ) : (
+                            <Text size="sm" c="dimmed">{t.growthGroups.simulationNotCovered}</Text>
+                          )}
+                          {nearest && nearestDist != null && coveredCount === 0 && (
+                            <Text size="xs" c="dimmed">
+                              {t.growthGroups.simulationNearest.replace('{name}', nearest.name).replace('{meters}', String(nearestDist))}
+                            </Text>
+                          )}
+                        </Stack>
+                      </Paper>
+                    )}
+                  </Stack>
+                )}
+              </Tabs.Panel>
+            )}
 
-            <Tabs.Panel value="table" pt="md">
-              <GrowthGroupsTable
-                groups={filtered}
-                loading={loading}
-                canEdit={canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC'}
-                canDelete={canDelete}
-                search={search}
-                onSearchChange={setSearch}
-                weekdayFilter={weekdayFilter ?? ''}
-                onWeekdayFilterChange={setWeekdayFilter}
-                onView={viewOnMap}
-                onEdit={openEdit}
-                onDelete={setToDelete}
-                onManageMembers={setMembersGroup}
-                canJoin={!isGcLeaderOnly}
-                isJoined={isJoined}
-                joiningId={joiningId}
-                onJoin={handleJoin}
-                onLeave={handleLeave}
-              />
-            </Tabs.Panel>
+            {!isGcLeaderOnly && (
+              <Tabs.Panel value="table" pt="md">
+                <GrowthGroupsTable
+                  groups={filtered}
+                  loading={loading}
+                  canEdit={canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC'}
+                  canDelete={canDelete}
+                  search={search}
+                  onSearchChange={setSearch}
+                  weekdayFilter={weekdayFilter ?? ''}
+                  onWeekdayFilterChange={setWeekdayFilter}
+                  onView={viewOnMap}
+                  onEdit={openEdit}
+                  onDelete={setToDelete}
+                  onManageMembers={setMembersGroup}
+                  canJoin={!isGcLeaderOnly}
+                  isJoined={isJoined}
+                  joiningId={joiningId}
+                  onJoin={handleJoin}
+                  onLeave={handleLeave}
+                />
+              </Tabs.Panel>
+            )}
 
             <Tabs.Panel value="materials" pt="md">
               <GCMaterialsPanel canManage={canManageMaterials} openSignal={materialOpenSignal} />
             </Tabs.Panel>
 
             <Tabs.Panel value="checkin" pt="md">
-              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} />
+              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} isGcLeaderOnly={isGcLeaderOnly} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} />
             </Tabs.Panel>
 
             <Tabs.Panel value="notices" pt="md">
               <GCNoticesPanel canManage={canManageAll} openSignal={noticeOpenSignal} />
             </Tabs.Panel>
 
-            <Tabs.Panel value="reports" pt="md">
-              <GCReportsPanel groups={groups} canManageAll={canManageAll} />
-            </Tabs.Panel>
+            {!isGcLeaderOnly && (
+              <Tabs.Panel value="reports" pt="md">
+                <GCReportsPanel groups={groups} canManageAll={canManageAll} />
+              </Tabs.Panel>
+            )}
           </Tabs>
         </Stack>
 
