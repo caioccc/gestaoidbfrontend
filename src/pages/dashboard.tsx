@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Group, Select } from '@mantine/core';
+import { Button, Group, Select } from '@mantine/core';
+import { IconCalendarEvent } from '@tabler/icons-react';
 import { useRouter } from 'next/router';
 import PageHeader from '../components/PageHeader';
 import { MonthYearPicker } from '../components/MonthYearPicker';
@@ -97,17 +98,26 @@ export default function DashboardPage() {
       <>
         <PageHeader
           title={greeting || t.dashboard.title}
-          description={`Acompanhamento dos Grupos de Crescimento • ${competence}`}
+          description={role === 'LIDER_GC' ? 'Seu Grupo de Crescimento' : `Acompanhamento dos Grupos de Crescimento • ${competence}`}
         >
-          <MonthYearPicker
-            data-testid="dashboard-period"
-            label={isMobile ? undefined : `${t.common.month}/${t.dashboard.yearLabel}`}
-            year={year}
-            month={month}
-            onChange={(nextYear, nextMonth) => { setYear(nextYear); setMonth(nextMonth); }}
-            size={isMobile ? 'sm' : 'md'}
-            w={isMobile ? 170 : 210}
-          />
+          {role === 'LIDER_GC' ? (
+            <Button
+              leftSection={<IconCalendarEvent size={16} />}
+              onClick={() => router.push('/growth-groups?tab=checkin&open=new')}
+            >
+              Registrar Encontro
+            </Button>
+          ) : (
+            <MonthYearPicker
+              data-testid="dashboard-period"
+              label={isMobile ? undefined : `${t.common.month}/${t.dashboard.yearLabel}`}
+              year={year}
+              month={month}
+              onChange={(nextYear, nextMonth) => { setYear(nextYear); setMonth(nextMonth); }}
+              size={isMobile ? 'sm' : 'md'}
+              w={isMobile ? 170 : 210}
+            />
+          )}
         </PageHeader>
         <GCDashboard year={year} month={month} />
       </>
