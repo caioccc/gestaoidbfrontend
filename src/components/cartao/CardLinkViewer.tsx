@@ -6,6 +6,7 @@ import {
   Group,
   Paper,
   Stack,
+  Switch,
   Text,
   Title,
 } from '@mantine/core';
@@ -319,7 +320,7 @@ export default function CardLinkViewer({
           label={t.memberCard.rectangular}
           description={t.memberCard.rectangularHint}
           checked={rectangular}
-          onChange={(e) => setRectangular(e.currentTarget.checked)}
+          onChange={(event) => setRectangular(event.currentTarget.checked)}
           data-testid="public-card-rectangular"
         />
 
@@ -490,7 +491,9 @@ export default function CardLinkViewer({
                   aria-hidden
                 >
                   <MemberCardPair
-                    ref={setPairRef(index)}
+                    ref={(el) => {
+                      pairRefs.current[index] = el;
+                    }}
                     member={member}
                     churchName={church.name}
                     config={config}
