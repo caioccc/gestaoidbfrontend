@@ -1,5 +1,6 @@
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
+import JSZip from 'jszip';
 import type { CardConfig } from '../types';
 
 export function memberCardFileName(name: string): string {
@@ -343,6 +344,36 @@ export async function printMemberCardPair(
 const asElements = (nodes: (HTMLElement | null)[]): HTMLElement[] =>
   nodes.filter((n): n is HTMLElement => !!n);
 
+function safeFilePart(value: string, fallback: string): string {
+  const safe = (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_\- ]/g, '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .slice(0, 60);
+  return safe || fallback;
+}
+
+function dataUrlToUint8Array(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.split(',')[1] || '';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 export const CARD_MM_W = 88;
 export const CARD_MM_H = 54;
 
@@ -508,4 +539,143 @@ export async function printMemberCards(
       '</body></html>'
   );
   printWindow.document.close();
+}
+
+export async function exportMemberCardFrontsSingleBackPdf(
+  frontNodes: (HTMLElement | null)[],
+  backNode: HTMLElement | null,
+  fileName: string
+): Promise<void> {
+  const fronts = asElements(frontNodes);
+  if (!fronts.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [CARD_MM_W, CARD_MM_H] });
+  let added = 0;
+  for (const node of fronts) {
+    const url = await captureFace(node);
+    if (!url) continue;
+    if (added > 0) pdf.addPage([CARD_MM_W, CARD_MM_H], 'landscape');
+    pdf.addImage(url, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
+    added += 1;
+  }
+  const backUrl = await captureFace(backNode);
+  if (backUrl) {
+    if (added > 0) pdf.addPage([CARD_MM_W, CARD_MM_H], 'landscape');
+    pdf.addImage(backUrl, 'PNG', 0, 0, CARD_MM_W, CARD_MM_H);
+    added += 1;
+  }
+  if (!added) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  pdf.save(`${fileName}.pdf`);
+}
+
+export async function exportMemberCardFrontsGridSingleBackPdf(
+  frontNodes: (HTMLElement | null)[],
+  backNode: HTMLElement | null,
+  fileName: string
+): Promise<void> {
+  const fronts = asElements(frontNodes);
+  if (!fronts.length && !backNode) {
+    throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  }
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const frontCount = await drawFacesPages(pdf, fronts);
+  const backUrl = await captureFace(backNode);
+  if (backUrl) {
+    if (frontCount > 0) pdf.addPage();
+    const gap = 4;
+    const gridW = GRID_COLS * CARD_MM_W + gap * (GRID_COLS - 1);
+    const gridH = GRID_ROWS * CARD_MM_H + gap * (GRID_ROWS - 1);
+    const offsetX = (210 - gridW) / 2;
+    const offsetY = (297 - gridH) / 2;
+    pdf.addImage(backUrl, 'PNG', offsetX, offsetY, CARD_MM_W, CARD_MM_H);
+  } else if (frontCount === 0) {
+    throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  }
+  pdf.save(`${fileName}.pdf`);
+}
+
+export async function printMemberCardFrontsSingleBack(
+  frontNodes: (HTMLElement | null)[],
+  backNode: HTMLElement | null,
+  title: string
+): Promise<void> {
+  const fronts = asElements(frontNodes);
+  if (!fronts.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const urls: string[] = [];
+  for (const node of fronts) {
+    const url = await captureFace(node);
+    if (url) urls.push(url);
+  }
+  const backUrl = await captureFace(backNode);
+  if (backUrl) urls.push(backUrl);
+  if (!urls.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const printWindow = window.open('', '_blank', 'width=500,height=400');
+  if (!printWindow) return;
+  const sheets = urls
+    .map((u) => `<div class="sheet"><img src="${u}" alt="" /></div>`)
+    .join('');
+  printWindow.document.write(
+    `<!doctype html><html><head><meta charset="utf-8" /><title>${title}</title>` +
+      '<style>' +
+      `@page{size:${CARD_MM_W}mm ${CARD_MM_H}mm;margin:0}` +
+      'html,body{margin:0;padding:0;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}' +
+      `body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}` +
+      `.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;page-break-after:always;break-after:page;break-inside:avoid;overflow:hidden}` +
+      `@media print{html,body{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}.sheet{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm}}` +
+      '.sheet:last-child{page-break-after:auto;break-after:auto}' +
+      `img{width:${CARD_MM_W}mm;height:${CARD_MM_H}mm;display:block;object-fit:contain;print-color-adjust:exact;-webkit-print-color-adjust:exact}` +
+      '</style></head><body onload="window.print()">' +
+      sheets +
+      '</body></html>'
+  );
+  printWindow.document.close();
+}
+
+export type MemberCardZipItem = {
+  node: HTMLElement | null;
+  name: string;
+  cardNumber?: string | number | null;
+  id?: number | string;
+};
+
+export async function exportMemberCardImagesZip(
+  items: MemberCardZipItem[],
+  backNode: HTMLElement | null,
+  fileName: string
+): Promise<void> {
+  if (!items.length) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const zip = new JSZip();
+  const fronts = zip.folder('frentes');
+  if (!fronts) throw new Error('Falha ao criar arquivo ZIP');
+  let added = 0;
+  const used = new Set<string>();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const url = await captureFace(item.node);
+    if (!url) continue;
+    const idPart = safeFilePart(
+      item.cardNumber != null && String(item.cardNumber).trim() !== ''
+        ? String(item.cardNumber)
+        : String(item.id ?? i + 1),
+      String(i + 1)
+    );
+    const namePart = safeFilePart(item.name, 'membro');
+    let base = `${idPart}_${namePart}_frente`;
+    let entry = base;
+    let n = 2;
+    while (used.has(entry)) {
+      entry = `${base}_${n}`;
+      n += 1;
+    }
+    used.add(entry);
+    fronts.file(`${entry}.png`, dataUrlToUint8Array(url));
+    added += 1;
+  }
+  const backUrl = await captureFace(backNode);
+  if (backUrl) {
+    zip.file('verso.png', dataUrlToUint8Array(backUrl));
+    added += 1;
+  }
+  if (!added) throw new Error('Nenhuma carteirinha dispon?vel para captura');
+  const blob = await zip.generateAsync({ type: 'blob' });
+  triggerBlobDownload(blob, `${fileName}.zip`);
 }

@@ -92,7 +92,10 @@ describe('MemberCard', () => {
       />,
     );
 
-    expect(container.querySelector('img')?.style.objectPosition).toBe('25% 80%');
+    const photo = Array.from(container.querySelectorAll('img')).find(
+      (img) => img.getAttribute('src') === 'https://example.test/member.jpg'
+    );
+    expect(photo?.style.objectPosition).toBe('25% 80%');
   });
 
   it('omits empty member details and marks a demonstration QR as non-validating', () => {
