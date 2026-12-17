@@ -49,6 +49,7 @@
     "html-to-image": "^1.11.13",
     "js-cookie": "^3.0.8",
     "jspdf": "^4.2.1",
+    "jszip": "^3.10.2",
     "leaflet": "^1.9.4",
     "leaflet-control-geocoder": "^42.0.0",
     "leaflet-routing-machine": "^3.2.12",
@@ -60,6 +61,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-imask": "^7.6.1",
+    "react-is": "^19.3.1",
     "react-player": "^3.4.0",
     "recharts": "^3.10.1",
     "xlsx": "^0.18.5"

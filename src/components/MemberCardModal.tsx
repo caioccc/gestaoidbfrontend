@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Group, Modal, Stack, Switch, Text } from '@mantine/core';
 import {
   IconDownload,
   IconFileExport,
@@ -50,6 +50,7 @@ export default function MemberCardModal({
   const badgeRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [rectangular, setRectangular] = useState(false);
   const canShare = hasRole('SECRETARIA', 'PASTOR', 'ADMIN_TECNICO');
 
   useEffect(() => {
@@ -110,6 +111,7 @@ export default function MemberCardModal({
             config={config}
             churchContact={churchContact}
             logoUrl={logoUrl}
+            rectangular={rectangular}
           />
           <div
             style={{
@@ -128,6 +130,7 @@ export default function MemberCardModal({
               config={config}
               churchContact={churchContact}
               logoUrl={logoUrl}
+              rectangular={rectangular}
             />
             <div ref={frontRef}>
               <MemberCardFront
@@ -137,6 +140,7 @@ export default function MemberCardModal({
                 churchContact={churchContact}
                 qrHash={member.qr_hash}
                 logoUrl={logoUrl}
+                rectangular={rectangular}
               />
             </div>
             <div ref={backRef}>
@@ -147,12 +151,20 @@ export default function MemberCardModal({
                 churchContact={churchContact}
                 qrHash={member.qr_hash}
                 logoUrl={logoUrl}
+                rectangular={rectangular}
               />
             </div>
             <div ref={badgeRef}>
               <MemberQrBadge member={member} churchName={churchName} />
             </div>
           </div>
+          <Switch
+            label={t.memberCard.rectangular}
+            description={t.memberCard.rectangularHint}
+            checked={rectangular}
+            onChange={(e) => setRectangular(e.currentTarget.checked)}
+            data-testid="membercard-rectangular"
+          />
           <Group gap="xs">
             <Button
               size="xs"

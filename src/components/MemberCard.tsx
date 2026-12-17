@@ -153,6 +153,7 @@ interface MemberCardFacesProps {
   qrHash?: string | null;
   qrPreview?: boolean;
   logoUrl?: string | null;
+  rectangular?: boolean;
 }
 
 function resolveCardQrCode(member: Member, qrHash?: string | null, qrPreview = false): string {
@@ -191,15 +192,15 @@ function formatCardCnpj(value?: string | null): string {
   return `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12)}`;
 }
 
-export function MemberCardFront({ member, churchName, config, cardTheme, qrHash, qrPreview }: MemberCardFacesProps) {
+export function MemberCardFront({ member, churchName, config, cardTheme, qrHash, qrPreview, rectangular }: MemberCardFacesProps) {
   const theme = resolveCardTheme(cardTheme, config);
   if (theme === 'BLACK_PREMIUM') {
-    return <BlackPremiumCardFront member={member} churchName={churchName} config={config} cardTheme={theme} qrHash={qrHash} qrPreview={qrPreview} />;
+    return <BlackPremiumCardFront member={member} churchName={churchName} config={config} cardTheme={theme} qrHash={qrHash} qrPreview={qrPreview} rectangular={rectangular} />;
   }
-  return <ClassicCardFront member={member} churchName={churchName} config={config} qrHash={qrHash} qrPreview={qrPreview} />;
+  return <ClassicCardFront member={member} churchName={churchName} config={config} qrHash={qrHash} qrPreview={qrPreview} rectangular={rectangular} />;
 }
 
-function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: MemberCardFacesProps) {
+function ClassicCardFront({ member, churchName, config, qrHash, qrPreview, rectangular }: MemberCardFacesProps) {
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const primary = cfg.card_primary_color || DEFAULT_CARD_CONFIG.card_primary_color;
@@ -214,10 +215,13 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
   const labelStyle: React.CSSProperties = { fontSize: 9.5, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.35, lineHeight: 1.1 };
   const valueStyle: React.CSSProperties = { fontSize: 12.5, fontWeight: 700, color: '#0f172a', lineHeight: 1.2, whiteSpace: 'nowrap' };
   const cpfStyle: React.CSSProperties = { ...valueStyle, fontSize: 11.5, letterSpacing: -0.1 };
+  const safe = rectangular ? 6 : 0;
+  const headerH = 56;
+  const footerH = 20;
 
   return (
-    <div style={{ width: CARD_W, height: CARD_H, background: '#ffffff', borderRadius: 12, overflow: 'hidden', border: '1px solid #dee2e6', boxShadow: '0 8px 20px rgba(0,0,0,0.18)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
-      <div style={{ height: 56, background: `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`, padding: '6px 16px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxSizing: 'border-box' }}>
+    <div style={{ width: CARD_W, height: CARD_H, background: '#ffffff', borderRadius: rectangular ? 0 : 12, overflow: 'hidden', border: '1px solid #dee2e6', boxShadow: rectangular ? 'none' : '0 8px 20px rgba(0,0,0,0.18)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
+      <div style={{ height: headerH, background: `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`, padding: rectangular ? '8px 22px' : '6px 16px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxSizing: 'border-box' }}>
         <div style={{ minWidth: 0, paddingRight: 10 }}>
           <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{churchName}</div>
           <div style={{ fontSize: 9, opacity: 0.92, marginTop: 2 }}>{t.memberCard.title}</div>
@@ -226,7 +230,7 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
           style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }} />
       </div>
 
-      <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
+      <div style={{ padding: rectangular ? '12px 20px 10px' : '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - headerH - footerH - safe }}>
         {member.photo && !photoFailed ? (
           <img src={member.photo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" onError={() => setPhotoFailed(true)}
             style={{ width: 82, height: 82, borderRadius: '50%', objectFit: 'cover', objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`, border: `2px solid ${primary}`, background: '#e9ecef', flexShrink: 0, marginTop: 2 }} />
@@ -267,14 +271,14 @@ function ClassicCardFront({ member, churchName, config, qrHash, qrPreview }: Mem
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: '#475569', fontWeight: 600, letterSpacing: 0.2 }}>
+      <div style={{ position: 'absolute', bottom: rectangular ? 4 : 0, left: 0, right: 0, height: footerH, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: '#475569', fontWeight: 600, letterSpacing: 0.2 }}>
         {site || '?'}
       </div>
     </div>
   );
 }
 
-function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview }: MemberCardFacesProps) {
+function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview, rectangular }: MemberCardFacesProps) {
   const { t } = useLanguage();
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => { setPhotoFailed(false); }, [member.photo]);
@@ -287,10 +291,13 @@ function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview }: Member
   const valueStyle: React.CSSProperties = { fontSize: 12.5, fontWeight: 700, color: BLACK_TEXT, lineHeight: 1.2, whiteSpace: 'nowrap' };
   const cpfStyle: React.CSSProperties = { ...valueStyle, fontSize: 11.5, letterSpacing: -0.1 };
   const goldValueStyle: React.CSSProperties = { ...valueStyle, color: BLACK_GOLD };
+  const safe = rectangular ? 6 : 0;
+  const headerH = 56;
+  const footerH = 20;
 
   return (
-    <div data-theme="BLACK_PREMIUM" style={{ width: CARD_W, height: CARD_H, background: `linear-gradient(135deg, ${BLACK_BG_TOP} 0%, ${BLACK_BG_BOTTOM} 100%)`, borderRadius: 12, overflow: 'hidden', border: `1px solid ${BLACK_GOLD_SOFT}`, boxShadow: '0 8px 20px rgba(0,0,0,0.55)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
-      <div style={{ height: 56, padding: '6px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${BLACK_GOLD_SOFT}`, boxSizing: 'border-box' }}>
+    <div data-theme="BLACK_PREMIUM" style={{ width: CARD_W, height: CARD_H, background: `linear-gradient(135deg, ${BLACK_BG_TOP} 0%, ${BLACK_BG_BOTTOM} 100%)`, borderRadius: rectangular ? 0 : 12, overflow: 'hidden', border: `1px solid ${BLACK_GOLD_SOFT}`, boxShadow: rectangular ? 'none' : '0 8px 20px rgba(0,0,0,0.55)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
+      <div style={{ height: headerH, padding: rectangular ? '8px 22px' : '6px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${BLACK_GOLD_SOFT}`, boxSizing: 'border-box' }}>
         <div style={{ minWidth: 0, paddingRight: 10 }}>
           <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.15, color: BLACK_TEXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{churchName}</div>
           <div style={{ fontSize: 9, color: BLACK_GOLD, opacity: 0.95, marginTop: 2 }}>{t.memberCard.title}</div>
@@ -299,7 +306,7 @@ function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview }: Member
           style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }} />
       </div>
 
-      <div style={{ padding: '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - 56 - 20 }}>
+      <div style={{ padding: rectangular ? '12px 20px 10px' : '10px 14px 6px', display: 'flex', gap: 10, alignItems: 'flex-start', boxSizing: 'border-box', minHeight: CARD_H - headerH - footerH - safe }}>
         {member.photo && !photoFailed ? (
           <img src={member.photo} alt="" crossOrigin="anonymous" loading="eager" decoding="sync" onError={() => setPhotoFailed(true)}
             style={{ width: 82, height: 82, borderRadius: '50%', objectFit: 'cover', objectPosition: `${member.photo_position_x ?? 50}% ${member.photo_position_y ?? 50}%`, border: `2px solid ${BLACK_GOLD}`, background: '#23262d', flexShrink: 0, marginTop: 2 }} />
@@ -340,22 +347,22 @@ function BlackPremiumCardFront({ member, churchName, qrHash, qrPreview }: Member
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: BLACK_GOLD, fontWeight: 600, letterSpacing: 0.2 }}>
+      <div style={{ position: 'absolute', bottom: rectangular ? 4 : 0, left: 0, right: 0, height: footerH, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: BLACK_GOLD, fontWeight: 600, letterSpacing: 0.2 }}>
         {site || '?'}
       </div>
     </div>
   );
 }
 
-export function MemberCardBack({ member, churchName, config, churchContact, cardTheme, qrHash, qrPreview, logoUrl }: MemberCardFacesProps) {
+export function MemberCardBack({ member, churchName, config, churchContact, cardTheme, qrHash, qrPreview, logoUrl, rectangular }: MemberCardFacesProps) {
   const theme = resolveCardTheme(cardTheme, config);
   if (theme === 'BLACK_PREMIUM') {
-    return <BlackPremiumCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} />;
+    return <BlackPremiumCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} rectangular={rectangular} />;
   }
-  return <ClassicCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} />;
+  return <ClassicCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} rectangular={rectangular} />;
 }
 
-function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<MemberCardFacesProps, 'cardTheme' | 'publicHash'>) {
+function ClassicCardBack({ churchName, config, churchContact, logoUrl, rectangular }: Omit<MemberCardFacesProps, 'cardTheme' | 'publicHash'>) {
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const primary = cfg.card_primary_color || DEFAULT_CARD_CONFIG.card_primary_color;
@@ -365,10 +372,13 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
   const cnpj = formatCardCnpj(churchContact?.cnpj);
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
+  const safe = rectangular ? 6 : 0;
+  const headerH = 44;
+  const footerH = 32;
 
   return (
-    <div style={{ width: CARD_W, height: CARD_H, background: '#ffffff', borderRadius: 12, overflow: 'hidden', border: '1px solid #dee2e6', boxShadow: '0 8px 20px rgba(0,0,0,0.18)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
-      <div style={{ height: 44, background: `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`, padding: '0 16px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxSizing: 'border-box' }}>
+    <div style={{ width: CARD_W, height: CARD_H, background: '#ffffff', borderRadius: rectangular ? 0 : 12, overflow: 'hidden', border: '1px solid #dee2e6', boxShadow: rectangular ? 'none' : '0 8px 20px rgba(0,0,0,0.18)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
+      <div style={{ height: headerH, background: `linear-gradient(90deg, ${primary} 0%, ${secondary} 100%)`, padding: rectangular ? '0 22px' : '0 16px', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxSizing: 'border-box' }}>
         <div style={{ minWidth: 0, paddingRight: 10 }}>
           <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
           {cnpj && <div style={{ fontSize: 8, lineHeight: 1.2, opacity: 0.92 }}>CNPJ: {cnpj}</div>}
@@ -376,7 +386,7 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
         <div style={{ fontSize: 10, opacity: 0.92, flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: rectangular ? '8px 22px 14px' : '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - headerH - footerH - safe, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
           <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: '#1e293b', textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
@@ -399,7 +409,7 @@ function ClassicCardBack({ churchName, config, churchContact, logoUrl }: Omit<Me
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderTop: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 9, color: '#64748b', fontWeight: 600 }}>
+      <div style={{ position: 'absolute', bottom: rectangular ? 4 : 0, left: 0, right: 0, height: footerH, display: 'flex', alignItems: 'center', justifyContent: 'center', borderTop: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 9, color: '#64748b', fontWeight: 600 }}>
         {t.memberCard.nationalValidity}
       </div>
     </div>
@@ -414,9 +424,10 @@ interface BlackPremiumCardBackProps {
   qrHash?: string | null;
   qrPreview?: boolean;
   logoUrl?: string | null;
+  rectangular?: boolean;
 }
 
-function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: BlackPremiumCardBackProps) {
+function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl, rectangular }: BlackPremiumCardBackProps) {
   const { t } = useLanguage();
   const cfg = config ?? DEFAULT_CARD_CONFIG;
   const logo = resolveChurchLogoUrl(logoUrl);
@@ -424,10 +435,13 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
   const cnpj = formatCardCnpj(churchContact?.cnpj);
   const displayName = cleanCardValue(churchName) || 'Igreja';
   const validity = cardValidityDate(cfg);
+  const safe = rectangular ? 6 : 0;
+  const headerH = 44;
+  const footerH = 32;
 
   return (
-    <div style={{ width: CARD_W, height: CARD_H, background: `linear-gradient(135deg, ${BLACK_BG_TOP} 0%, ${BLACK_BG_BOTTOM} 100%)`, borderRadius: 12, overflow: 'hidden', border: `1px solid ${BLACK_GOLD_SOFT}`, boxShadow: '0 8px 20px rgba(0,0,0,0.55)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
-      <div style={{ height: 44, padding: '0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${BLACK_GOLD_SOFT}`, boxSizing: 'border-box' }}>
+    <div style={{ width: CARD_W, height: CARD_H, background: `linear-gradient(135deg, ${BLACK_BG_TOP} 0%, ${BLACK_BG_BOTTOM} 100%)`, borderRadius: rectangular ? 0 : 12, overflow: 'hidden', border: `1px solid ${BLACK_GOLD_SOFT}`, boxShadow: rectangular ? 'none' : '0 8px 20px rgba(0,0,0,0.55)', fontFamily: "'Segoe UI', Roboto, Arial, sans-serif", position: 'relative', boxSizing: 'border-box' }}>
+      <div style={{ height: headerH, padding: rectangular ? '0 22px' : '0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${BLACK_GOLD_SOFT}`, boxSizing: 'border-box' }}>
         <div style={{ minWidth: 0, paddingRight: 10 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: BLACK_TEXT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
           {cnpj && <div style={{ fontSize: 8, lineHeight: 1.2, color: BLACK_GOLD }}>CNPJ: {cnpj}</div>}
@@ -435,7 +449,7 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
         <div style={{ fontSize: 10, color: BLACK_GOLD, letterSpacing: 1, textTransform: 'uppercase', flexShrink: 0 }}>{t.memberCard.backTitle}</div>
       </div>
 
-      <div style={{ padding: '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - 44 - 32, boxSizing: 'border-box' }}>
+      <div style={{ padding: rectangular ? '8px 22px 14px' : '5px 16px 10px', display: 'flex', flexDirection: 'column', height: CARD_H - headerH - footerH - safe, boxSizing: 'border-box' }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 0' }}>
           <div style={{ fontSize: 11, fontStyle: 'italic', fontWeight: 600, color: BLACK_TEXT, textAlign: 'center', lineHeight: 1.3, width: '100%' }}>{STANDARD_BACK_VERSE}</div>
         </div>
@@ -460,7 +474,7 @@ function BlackPremiumCardBack({ churchName, churchContact, config, logoUrl }: Bl
         </div>
       </div>
 
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderTop: `1px solid ${BLACK_GOLD_FAINT}`, fontSize: 9, color: BLACK_GOLD, fontWeight: 600 }}>
+      <div style={{ position: 'absolute', bottom: rectangular ? 4 : 0, left: 0, right: 0, height: footerH, display: 'flex', alignItems: 'center', justifyContent: 'center', borderTop: `1px solid ${BLACK_GOLD_FAINT}`, fontSize: 9, color: BLACK_GOLD, fontWeight: 600 }}>
         {t.memberCard.nationalValidity}
       </div>
     </div>
@@ -472,7 +486,7 @@ interface MemberCardProps extends MemberCardFacesProps {
 }
 
 const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
-  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview, logoUrl, interactive = true }, ref) => {
+  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview, logoUrl, interactive = true, rectangular = false }, ref) => {
     const { t } = useLanguage();
     const [flipped, setFlipped] = useState(false);
     const theme = resolveCardTheme(cardTheme, config);
@@ -489,10 +503,10 @@ const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
       >
         <div style={{ position: 'relative', width: CARD_W, height: CARD_H, transformStyle: 'preserve-3d', transition: 'transform 0.45s ease', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)', cursor: interactive ? 'pointer' : 'default' }}>
           <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
-            <MemberCardFront member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} qrHash={qrHash} qrPreview={qrPreview} />
+            <MemberCardFront member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} qrHash={qrHash} qrPreview={qrPreview} rectangular={rectangular} />
           </div>
           <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <MemberCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} publicHash={publicHash} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} />
+            <MemberCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} publicHash={publicHash} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} rectangular={rectangular} />
           </div>
         </div>
       </div>
@@ -503,11 +517,11 @@ const MemberCard = forwardRef<HTMLDivElement, MemberCardProps>(
 MemberCard.displayName = 'MemberCard';
 
 export const MemberCardPair = forwardRef<HTMLDivElement, MemberCardFacesProps>(
-  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview, logoUrl }, ref) => {
+  ({ member, churchName, config, churchContact, cardTheme, publicHash, qrHash, qrPreview, logoUrl, rectangular }, ref) => {
     return (
       <div ref={ref} style={{ width: CARD_W, display: 'flex', flexDirection: 'column', gap: 14, background: 'transparent' }}>
-        <MemberCardFront member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} qrHash={qrHash} qrPreview={qrPreview} />
-        <MemberCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} publicHash={publicHash} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} />
+        <MemberCardFront member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} qrHash={qrHash} qrPreview={qrPreview} rectangular={rectangular} />
+        <MemberCardBack member={member} churchName={churchName} config={config} churchContact={churchContact} cardTheme={cardTheme} publicHash={publicHash} qrHash={qrHash} qrPreview={qrPreview} logoUrl={logoUrl} rectangular={rectangular} />
       </div>
     );
   }
