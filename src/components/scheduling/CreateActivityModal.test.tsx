@@ -6,10 +6,22 @@ import { schedulingActivityDetailFixture } from '../../test/schedulingFixtures';
 
 const mocks = vi.hoisted(() => ({
   createActivity: vi.fn(),
+  listDepartments: vi.fn(),
+  getDepartment: vi.fn(),
 }));
 
 vi.mock('../../api/scheduling', () => ({
-  schedulingApi: { createActivity: mocks.createActivity },
+  schedulingApi: {
+    createActivity: mocks.createActivity,
+    listDepartments: mocks.listDepartments,
+    getDepartment: mocks.getDepartment,
+  },
+  schedulingListItems: (data: unknown) => data,
+  toSchedulingApiError: () => ({
+    code: 'scheduling.request_failed',
+    detail: 'Não foi possível concluir a operação.',
+    status: null,
+  }),
 }));
 
 import CreateActivityModal from './CreateActivityModal';
@@ -18,6 +30,44 @@ describe('CreateActivityModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.createActivity.mockResolvedValue(schedulingActivityDetailFixture);
+    mocks.listDepartments.mockResolvedValue([]);
+  });
+
+  it('usa linguagem de atividade e marca Fim como opcional', () => {
+    renderWithProviders(
+      <CreateActivityModal
+        opened
+        onClose={vi.fn()}
+        onCreated={vi.fn()}
+        defaultDate="2026-12-13"
+        allowServiceRoles
+      />,
+    );
+
+    expect(screen.getByText(
+      /quando fizer sentido para esta atividade/i,
+    )).toBeTruthy();
+    expect(screen.getByLabelText('Fim (opcional)')).toBeTruthy();
+  });
+
+  it('inclui Dirigente por padrão ao ligar funções de culto e permite remover', async () => {
+    renderWithProviders(
+      <CreateActivityModal
+        opened
+        onClose={vi.fn()}
+        onCreated={vi.fn()}
+        defaultDate="2026-12-13"
+        allowServiceRoles
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: /funções de culto/i }),
+    );
+    expect(await screen.findByDisplayValue('Dirigente')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /remover função de culto/i }),
+    ).toBeTruthy();
   });
 
   it('exige título antes de salvar', async () => {

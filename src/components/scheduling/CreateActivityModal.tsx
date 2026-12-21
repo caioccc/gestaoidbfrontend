@@ -9,7 +9,12 @@ import {
   TextInput,
 } from '@mantine/core';
 import { useLanguage } from '../../i18n';
-import { schedulingApi } from '../../api/scheduling';
+import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import ServiceRolesEditor, {
+  createEmptyServiceRole,
+  serviceRolePayloads,
+  type ServiceRoleDraft,
+} from './ServiceRolesEditor';
 import type { SchedulingCreatedActivity } from '../../types/scheduling';
 
 interface CreateActivityModalProps {
@@ -17,6 +22,8 @@ interface CreateActivityModalProps {
   onClose: () => void;
   onCreated: (activity: SchedulingCreatedActivity) => void;
   defaultDate: string;
+  departments?: number[];
+  allowServiceRoles?: boolean;
 }
 
 /**
@@ -28,6 +35,8 @@ export default function CreateActivityModal({
   onClose,
   onCreated,
   defaultDate,
+  departments = [],
+  allowServiceRoles = false,
 }: CreateActivityModalProps) {
   const { t } = useLanguage();
   const [title, setTitle] = useState('');
@@ -35,6 +44,8 @@ export default function CreateActivityModal({
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [requiresScale, setRequiresScale] = useState(true);
+  const [serviceRolesEnabled, setServiceRolesEnabled] = useState(false);
+  const [serviceRoles, setServiceRoles] = useState<ServiceRoleDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,6 +56,8 @@ export default function CreateActivityModal({
     setStartTime('');
     setEndTime('');
     setRequiresScale(true);
+    setServiceRolesEnabled(false);
+    setServiceRoles([]);
     setSubmitting(false);
     setError('');
   }, [opened, defaultDate]);
@@ -63,11 +76,21 @@ export default function CreateActivityModal({
         start_time: startTime || null,
         end_time: endTime || null,
         requires_scale: requiresScale,
+        departments: departments.length > 0 ? departments : undefined,
+        ...(allowServiceRoles && serviceRolesEnabled
+          ? { service_roles: serviceRolePayloads(serviceRoles) }
+          : {}),
       });
       onCreated(activity);
       onClose();
-    } catch {
-      setError(t.scheduling.createActivityError);
+    } catch (createError) {
+      const normalized = toSchedulingApiError(createError);
+      setError(
+        normalized.detail
+        && normalized.code !== 'scheduling.request_failed'
+          ? normalized.detail
+          : t.scheduling.createActivityError,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -78,7 +101,7 @@ export default function CreateActivityModal({
       opened={opened}
       onClose={onClose}
       title={t.scheduling.createActivityTitle}
-      size="md"
+      size={allowServiceRoles ? 'lg' : 'md'}
       centered
       transitionProps={{ duration: 0 }}
     >
@@ -132,6 +155,32 @@ export default function CreateActivityModal({
           onChange={(event) => setRequiresScale(event.currentTarget.checked)}
           size="md"
         />
+
+        {allowServiceRoles ? (
+          <>
+            <Switch
+              label={t.scheduling.serviceRolesSwitchLabel}
+              description={t.scheduling.serviceRolesSwitchDescription}
+              checked={serviceRolesEnabled}
+              onChange={(event) => {
+                const enabled = event.currentTarget.checked;
+                setServiceRolesEnabled(enabled);
+                if (enabled && serviceRoles.length === 0) {
+                  setServiceRoles([createEmptyServiceRole(
+                    t.scheduling.defaultServiceRoleName,
+                  )]);
+                }
+              }}
+              size="md"
+            />
+            {serviceRolesEnabled ? (
+              <ServiceRolesEditor
+                roles={serviceRoles}
+                onChange={setServiceRoles}
+              />
+            ) : null}
+          </>
+        ) : null}
 
         {error ? <Alert color="red">{error}</Alert> : null}
 

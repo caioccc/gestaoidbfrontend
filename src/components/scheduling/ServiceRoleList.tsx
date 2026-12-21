@@ -138,7 +138,7 @@ export default function ServiceRoleList({
                 role.assigned_member_name ? (
                   <Group gap={6} align="center" wrap="nowrap">
                     <Avatar
-                      size={22}
+                      size={40}
                       radius="xl"
                       name={role.assigned_member_name}
                       alt=""

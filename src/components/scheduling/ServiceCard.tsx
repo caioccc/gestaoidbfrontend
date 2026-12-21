@@ -1,7 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Box, Card, Group, Stack, Text } from '@mantine/core';
-import { IconArrowRight, IconPlus } from '@tabler/icons-react';
+import { Badge, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
+import {
+  IconArrowRight,
+  IconCalendarEvent,
+  IconChevronDown,
+  IconPlus,
+} from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import type { SchedulingActivity } from '../../types/scheduling';
 import {
@@ -26,6 +31,18 @@ interface ServiceCardProps {
  */
 export default function ServiceCard({ activity }: ServiceCardProps) {
   const { t } = useLanguage();
+  const [expanded, setExpanded] = useState(false);
+  const isReady = activity.requires_scale && activity.status === 'READY';
+  const compact = isReady && !expanded;
+  const isScaleNotMounted = activity.requires_scale
+    && activity.status === 'OPEN_SLOTS'
+    && (
+      activity.departments.length === 0
+      || activity.departments.every((department) => (
+        department.positions.length === 0
+        && (department.group_assignments ?? []).length === 0
+      ))
+    );
   const kicker = formatActivityDate(
     activity.date,
     activity.start_time,
@@ -44,7 +61,8 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
       (department) => !issueDepartments.includes(department),
     ),
   ];
-  const showDepartments = activity.requires_scale
+  const showDepartments = !compact
+    && activity.requires_scale
     && activity.status !== 'CANCELLED'
     && activity.departments.length > 0;
 
@@ -64,6 +82,7 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
   return (
     <Card
       component="article"
+      id={`service-card-${activity.id}`}
       withBorder
       radius="md"
       padding="md"
@@ -74,12 +93,32 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
           <Text size="xs" c="dimmed" fw={500}>
             {kicker}
           </Text>
-          <ActivityStatusBadge status={activity.status} size="sm" />
+          {isScaleNotMounted ? (
+            <Badge
+              color="blue"
+              variant="light"
+              size="sm"
+              leftSection={
+                <IconCalendarEvent size={14} aria-hidden="true" />
+              }
+            >
+              {t.scheduling.statusScaleNotMounted}
+            </Badge>
+          ) : (
+            <ActivityStatusBadge status={activity.status} size="sm" />
+          )}
         </Group>
 
         <Text component="h3" fw={600} size="md">
           {activity.title}
         </Text>
+        {compact && activity.departments.length > 0 ? (
+          <Text size="xs" c="dimmed">
+            {activity.departments
+              .map((department) => department.name)
+              .join(' · ')}
+          </Text>
+        ) : null}
 
         {showDepartments ? (
           <Stack gap={6}>
@@ -219,11 +258,31 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
                             </Stack>
                           );
                         })
-                      ) : (
-                        <Text size="sm" c="dimmed">
-                          {t.scheduling.noPositions}
-                        </Text>
-                      )}
+                      ) : null}
+                      {(department.group_assignments ?? []).map((group) => (
+                        <Group
+                          key={`group-${group.id}`}
+                          gap={6}
+                          wrap="nowrap"
+                          align="center"
+                        >
+                          <ParticipationStatusIcon state={group.state} />
+                          <Text size="sm" fw={600}>
+                            {t.scheduling.groupUnitName.replace(
+                              '{name}', group.team_name,
+                            )}
+                          </Text>
+                          <Text size="xs" c="dimmed">
+                            {group.state_label}
+                          </Text>
+                        </Group>
+                      ))}
+                      {department.positions.length === 0
+                        && (department.group_assignments ?? []).length === 0 ? (
+                          <Text size="sm" c="dimmed">
+                            {t.scheduling.noPositions}
+                          </Text>
+                        ) : null}
                     </Stack>
                   </Box>
                 );
@@ -232,7 +291,9 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
           </Stack>
         ) : null}
 
-        {activity.service_roles && activity.service_roles.length > 0 ? (
+        {!compact
+          && activity.service_roles
+          && activity.service_roles.length > 0 ? (
           <Stack gap={6}>
             <Text size="xs" fw={600} c="dimmed">
               {t.scheduling.serviceRolesLabel}
@@ -241,7 +302,15 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
           </Stack>
         ) : null}
 
-        {!showDepartments && activity.attention.length > 0 ? (
+        {!compact
+          && (!showDepartments
+            || activity.departments.every(
+              (department) => (
+                department.positions.length === 0
+                && (department.group_assignments ?? []).length === 0
+              ),
+            ))
+          && activity.attention.length > 0 ? (
           <Stack gap={4} component="ul" style={{ margin: 0, paddingLeft: 18 }}>
             {activity.attention.slice(0, 3).map((item, index) => (
               <Text key={`${item}-${index}`} component="li" size="sm" c="dimmed">
@@ -251,7 +320,29 @@ export default function ServiceCard({ activity }: ServiceCardProps) {
           </Stack>
         ) : null}
 
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs" wrap="wrap">
+          {isReady ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+              leftSection={(
+                <IconChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  style={{
+                    transform: expanded ? 'rotate(180deg)' : undefined,
+                  }}
+                />
+              )}
+              style={{ minHeight: 48 }}
+            >
+              {expanded
+                ? t.scheduling.hideDetailsAction
+                : t.scheduling.showDetailsAction}
+            </Button>
+          ) : null}
           <Link
             href={`/escalas/atividade/${activity.id}`}
             aria-label={`${openLabel}: ${activity.title}`}

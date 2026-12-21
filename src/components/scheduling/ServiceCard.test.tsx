@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import {
   schedulingActivityFixture,
@@ -27,13 +27,24 @@ vi.mock('next/link', async () => {
 import ServiceCard from './ServiceCard';
 
 describe('ServiceCard', () => {
-  it('mostra a função, as vagas e o estado de cada pessoa', () => {
+  it('mostra cartão compacto quando está tudo pronto e expande os detalhes', () => {
     renderWithProviders(<ServiceCard activity={schedulingActivityFixture} />);
 
     expect(screen.getByText('Culto da Noite Fictício')).toBeTruthy();
     expect(screen.getByText('Tudo pronto')).toBeTruthy();
     expect(screen.getByRole('link', { name: /ver escala/i })).toBeTruthy();
     expect(screen.getByText('Dom, 13/12 · 18:30')).toBeTruthy();
+    expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
+    expect(screen.queryByText('Fotografia')).toBeNull();
+    expect(screen.queryByText('Funções de culto')).toBeNull();
+    expect(screen.queryAllByTestId('service-role-row')).toHaveLength(0);
+
+    const detailsToggle = screen.getByRole('button', { name: /ver detalhes/i });
+    expect(detailsToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(detailsToggle);
+    expect(detailsToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /ocultar detalhes/i }))
+      .toBeTruthy();
     expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
     expect(screen.getByText('Fotografia')).toBeTruthy();
     expect(screen.getByText('2 vagas')).toBeTruthy();
@@ -66,7 +77,7 @@ describe('ServiceCard', () => {
       within(roleRows[1]).getByText('Pessoa Visitante Fictícia'),
     ).toBeTruthy();
     expect(within(roleRows[2]).getByText('Ofertório')).toBeTruthy();
-    expect(within(roleRows[2]).getByText('Equipe')).toBeTruthy();
+    expect(within(roleRows[2]).getByText('Grupo')).toBeTruthy();
     expect(within(roleRows[2]).getByText('Transmissão')).toBeTruthy();
     expect(
       within(roleRows[3]).getByText('Dirigente de mocidade'),
@@ -167,6 +178,36 @@ describe('ServiceCard', () => {
       .toBeGreaterThanOrEqual(1);
   });
 
+  it('diferencia escala ainda não montada de faltam pessoas', () => {
+    renderWithProviders(
+      <ServiceCard
+        activity={{
+          ...schedulingPendingActivityFixture,
+          status: 'OPEN_SLOTS',
+          status_label: 'Faltam pessoas',
+          attention: ['Escala ainda não montada.'],
+          departments: [
+            {
+              ...schedulingPendingActivityFixture.departments[0],
+              required: 0,
+              filled: 0,
+              confirmed: 0,
+              pending_confirmation: 0,
+              status: 'READY',
+              status_label: 'Tudo pronto',
+              attention_details: [],
+              positions: [],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Escala não montada')).toBeTruthy();
+    expect(screen.queryByText('Faltam pessoas')).toBeNull();
+    expect(screen.getByText('Escala ainda não montada.')).toBeTruthy();
+  });
+
   it('mostra atividade sem escala sem vagas nem pendências', () => {
     renderWithProviders(
       <ServiceCard activity={schedulingNoScaleActivityFixture} />,
@@ -179,5 +220,39 @@ describe('ServiceCard', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: /ver escala/i })).toBeNull();
     expect(screen.queryByText(/vaga/i)).toBeNull();
+  });
+
+  it('mostra grupo escalado como unidade no lugar de vagas vazias', () => {
+    const activityWithGroup = {
+      ...schedulingPendingActivityFixture,
+      id: 199,
+      departments: [{
+        id: 9,
+        name: 'Louvor Fictício',
+        required: 1,
+        filled: 1,
+        confirmed: 0,
+        pending_confirmation: 1,
+        status: 'PENDING_CONFIRMATION' as const,
+        status_label: 'Aguardando confirmação',
+        attention_details: ['Grupo Câmera — aguardando confirmação.'],
+        positions: [],
+        group_assignments: [{
+          id: 88,
+          team: 2,
+          team_name: 'Câmera',
+          status: 'PENDING' as const,
+          status_label: 'Aguardando confirmação',
+          state: 'PENDING' as const,
+          state_label: 'aguardando confirmação',
+        }],
+      }],
+      attention: ['Louvor Fictício: Grupo Câmera — aguardando confirmação.'],
+    };
+    renderWithProviders(<ServiceCard activity={activityWithGroup} />);
+
+    expect(screen.getByText('Grupo Câmera')).toBeTruthy();
+    expect(screen.getByText('aguardando confirmação')).toBeTruthy();
+    expect(screen.queryByText('Nenhuma função definida.')).toBeNull();
   });
 });

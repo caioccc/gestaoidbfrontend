@@ -13,8 +13,9 @@ export default function ConfiguracoesEscalasPage() {
   return (
     <AuthGuard>
       <Layout>
-        <Container size="lg" py="md">
+        <Container size="lg" py="md" className="scheduling-surface">
           <PageHeader
+            hideDescriptionOnMobile
             title={t.scheduling.settingsTitle}
             description={t.scheduling.settingsDescription}
           />

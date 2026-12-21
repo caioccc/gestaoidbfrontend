@@ -44,6 +44,20 @@ describe('cliente de API de escalas', () => {
       detail: 'Não foi possível concluir a operação.',
       status: null,
     });
+
+    const validationError = new axios.AxiosError('bad', 'ERR_BAD_REQUEST');
+    validationError.response = {
+      data: { positions: 'Esta vaga tem uma resposta registrada.' },
+      status: 400,
+      statusText: 'Bad Request',
+      headers: {},
+      config: {} as never,
+    };
+    expect(toSchedulingApiError(validationError)).toEqual({
+      code: 'scheduling.request_failed',
+      detail: 'Esta vaga tem uma resposta registrada.',
+      status: 400,
+    });
   });
 
   it('normaliza listas paginadas e arrays', () => {

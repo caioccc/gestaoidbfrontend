@@ -10,7 +10,13 @@ import {
   Stack,
   Text,
 } from '@mantine/core';
-import { IconDownload, IconPlus, IconRefresh } from '@tabler/icons-react';
+import {
+  IconCalendarEvent,
+  IconDownload,
+  IconList,
+  IconPlus,
+  IconRefresh,
+} from '@tabler/icons-react';
 import AuthGuard from '../../components/AuthGuard';
 import Layout from '../../components/Layout';
 import PageHeader from '../../components/PageHeader';
@@ -52,6 +58,9 @@ export default function EscalasPage() {
 
   const [month, setMonth] = useState(queryMonth ?? currentMonth());
   const [view, setView] = useState<CalendarView>('list');
+  const [activityFilter, setActivityFilter] = useState<'all' | 'attention'>(
+    'all',
+  );
   const [overview, setOverview] = useState<SchedulingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -99,16 +108,36 @@ export default function EscalasPage() {
       }`
     : t.scheduling.overviewTitle;
 
-  const attentionItems = useMemo(
-    () => (overview?.activities ?? [])
-      .filter(
-        (activity) =>
-          activity.status === 'OPEN_SLOTS'
-          || activity.status === 'PENDING_CONFIRMATION',
-      )
-      .map((activity) => activity.title),
+  const isAttentionStatus = (activity: SchedulingOverview['activities'][number]) => (
+    activity.status === 'OPEN_SLOTS'
+    || activity.status === 'PENDING_CONFIRMATION'
+  );
+  const attentionActivities = useMemo(
+    () => (overview?.activities ?? []).filter(isAttentionStatus),
     [overview],
   );
+  const attentionItems = useMemo(
+    () => attentionActivities.map((activity) => ({
+      label: activity.attention?.[0]
+        ? `${activity.title} — ${activity.attention[0]}`
+        : activity.title,
+      href: `/escalas/atividade/${activity.id}`,
+      targetId: `service-card-${activity.id}`,
+    })),
+    [attentionActivities],
+  );
+  const sortedActivities = useMemo(() => {
+    const activities = overview?.activities ?? [];
+    return [
+      ...activities.filter(isAttentionStatus),
+      ...activities.filter((activity) => !isAttentionStatus(activity)),
+    ];
+  }, [overview]);
+  const hasMixedAttention = attentionActivities.length > 0
+    && attentionActivities.length < (overview?.activities.length ?? 0);
+  const visibleActivities = activityFilter === 'attention'
+    ? sortedActivities.filter(isAttentionStatus)
+    : sortedActivities;
 
   const defaultActivityDate = useMemo(() => {
     const today = new Date();
@@ -128,8 +157,9 @@ export default function EscalasPage() {
   return (
     <AuthGuard>
       <Layout>
-        <Container size="lg" py="md">
+        <Container size="lg" py="md" className="scheduling-surface">
           <PageHeader
+            hideDescriptionOnMobile
             title={scopeTitle}
             description={t.scheduling.overviewDescription}
           >
@@ -196,6 +226,7 @@ export default function EscalasPage() {
                 <AttentionBand
                   summary={overview.summary}
                   attentionItems={attentionItems}
+                  onShowMore={() => setActivityFilter('attention')}
                 />
 
                 {duplicateWarning ? (
@@ -210,18 +241,60 @@ export default function EscalasPage() {
                   </Alert>
                 ) : null}
 
-                <SegmentedControl
-                  value={view}
-                  onChange={(value) => setView(value as CalendarView)}
-                  data={[
-                    { label: t.scheduling.viewList, value: 'list' },
-                    { label: t.scheduling.viewCalendar, value: 'calendar' },
-                  ]}
-                  fullWidth
-                  size="md"
-                  styles={{ root: { minHeight: 48 } }}
-                  aria-label={t.scheduling.overviewTitle}
-                />
+                <Group
+                  justify="space-between"
+                  align="center"
+                  wrap="wrap"
+                  gap="sm"
+                >
+                  <div>
+                    {hasMixedAttention ? (
+                      <SegmentedControl
+                        value={activityFilter}
+                        onChange={(value) => setActivityFilter(
+                          (value as 'all' | 'attention') ?? 'all',
+                        )}
+                        data={[
+                          { label: t.scheduling.filterAll, value: 'all' },
+                          {
+                            label: t.scheduling.filterAttention,
+                            value: 'attention',
+                          },
+                        ]}
+                        size="sm"
+                        styles={{ root: { minHeight: 48 } }}
+                        aria-label={t.scheduling.activityFilterLabel}
+                      />
+                    ) : null}
+                  </div>
+                  <SegmentedControl
+                    value={view}
+                    onChange={(value) => setView(value as CalendarView)}
+                    data={[
+                      {
+                        label: (
+                          <Group gap={4} wrap="nowrap" align="center">
+                            <IconList size={14} aria-hidden="true" />
+                            <span>{t.scheduling.viewList}</span>
+                          </Group>
+                        ),
+                        value: 'list',
+                      },
+                      {
+                        label: (
+                          <Group gap={4} wrap="nowrap" align="center">
+                            <IconCalendarEvent size={14} aria-hidden="true" />
+                            <span>{t.scheduling.viewCalendar}</span>
+                          </Group>
+                        ),
+                        value: 'calendar',
+                      },
+                    ]}
+                    size="sm"
+                    styles={{ root: { minHeight: 48 } }}
+                    aria-label={t.scheduling.overviewTitle}
+                  />
+                </Group>
 
                 {view === 'calendar' ? (
                   <SchedulingMonthCalendar
@@ -236,7 +309,7 @@ export default function EscalasPage() {
                   />
                 ) : (
                   <Stack gap="sm">
-                    {overview.activities.map((activity) => (
+                    {visibleActivities.map((activity) => (
                       <ServiceCard
                         key={activity.id}
                         activity={activity}
@@ -272,6 +345,7 @@ export default function EscalasPage() {
             onClose={() => setCreateOpen(false)}
             onCreated={handleCreated}
             defaultDate={defaultActivityDate}
+            allowServiceRoles
           />
         </Container>
       </Layout>

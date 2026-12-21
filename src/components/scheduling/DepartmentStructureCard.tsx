@@ -1,0 +1,1141 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Group,
+  Modal,
+  MultiSelect,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  ThemeIcon,
+} from '@mantine/core';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconPlus,
+  IconSettings,
+  IconStar,
+  IconUser,
+  IconUsers,
+} from '@tabler/icons-react';
+import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import { useLanguage } from '../../i18n';
+import type {
+  SchedulingCollaborator,
+  SchedulingDepartment,
+  SchedulingDepartmentFunction,
+  SchedulingTeam,
+} from '../../types/scheduling';
+
+interface DepartmentStructureCardProps {
+  department: SchedulingDepartment;
+  onChanged: () => void;
+}
+
+interface GroupModalState {
+  mode: 'create' | 'edit';
+  team: SchedulingTeam | null;
+  name: string;
+  leaderIds: string[];
+}
+
+interface FunctionModalState {
+  mode: 'create' | 'edit';
+  functionItem: SchedulingDepartmentFunction | null;
+  name: string;
+  teamId: string | null;
+}
+
+interface DeactivateTarget {
+  kind: 'function' | 'group';
+  id: number;
+  name: string;
+}
+
+interface PermanentDeleteTarget {
+  kind: 'function' | 'group';
+  id: number;
+  name: string;
+}
+
+/**
+ * Grupos e funções do departamento: a lista principal mostra só itens ativos;
+ * itens desativados ficam numa seção recolhível embaixo, com reativação e
+ * exclusão definitiva. A liderança de grupo não renomeia grupos nem exclui
+ * definitivamente.
+ */
+export default function DepartmentStructureCard({
+  department,
+  onChanged,
+}: DepartmentStructureCardProps) {
+  const { t } = useLanguage();
+  const canManageDepartment = Boolean(department.can_manage);
+  const managedTeamIds = department.managed_team_ids ?? [];
+  const isGroupLeader = !canManageDepartment && managedTeamIds.length > 0;
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [groupModal, setGroupModal] = useState<GroupModalState | null>(null);
+  const [functionModal, setFunctionModal] = useState<
+    FunctionModalState | null
+  >(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<
+    DeactivateTarget | null
+  >(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<
+    PermanentDeleteTarget | null
+  >(null);
+  const [modalError, setModalError] = useState('');
+  const [permanentDeleteError, setPermanentDeleteError] = useState('');
+  const [inactiveExpanded, setInactiveExpanded] = useState(false);
+  const [leaderOptions, setLeaderOptions] = useState<
+    Array<{ value: string; label: string }>
+  >([]);
+  const [loadingLeaders, setLoadingLeaders] = useState(false);
+
+  const teams = useMemo(() => (
+    [...(department.teams ?? [])].sort((a, b) => (
+      (a.sort_order ?? 0) - (b.sort_order ?? 0)
+      || a.name.localeCompare(b.name)
+    ))
+  ), [department.teams]);
+  const visibleTeams = isGroupLeader
+    ? teams.filter((team) => managedTeamIds.includes(team.id))
+    : teams;
+  const activeTeams = visibleTeams.filter((team) => team.is_active);
+  const inactiveTeams = visibleTeams.filter((team) => !team.is_active);
+  const inactiveTeamIds = new Set(inactiveTeams.map((team) => team.id));
+
+  const functions = useMemo(() => (
+    [...(department.functions ?? [])].sort((a, b) => (
+      (a.sort_order ?? 0) - (b.sort_order ?? 0)
+      || a.name.localeCompare(b.name)
+    ))
+  ), [department.functions]);
+  const visibleFunctions = isGroupLeader
+    ? functions.filter(
+      (item) => item.team != null && managedTeamIds.includes(item.team),
+    )
+    : functions;
+  const activeFunctions = visibleFunctions.filter(
+    (item) => item.is_active
+      && (item.team == null || !inactiveTeamIds.has(item.team)),
+  );
+  const inactiveFunctions = visibleFunctions.filter(
+    (item) => !item.is_active,
+  );
+
+  const collaborators = department.collaborators ?? [];
+
+  const peopleForFunction = (functionId: number): SchedulingCollaborator[] =>
+    collaborators.filter(
+      (person) =>
+        person.is_active
+        && (person.functions ?? []).some(
+          (link) => link.function === functionId
+            && link.is_active !== false,
+        ),
+    );
+
+  const functionsForTeam = (teamId: number) =>
+    activeFunctions.filter((item) => item.team === teamId);
+
+  const looseFunctions = activeFunctions.filter((item) => item.team == null);
+
+  const activeTeamOptions = useMemo(
+    () => activeTeams.map((team) => ({
+      value: String(team.id),
+      label: team.name,
+    })),
+    [activeTeams],
+  );
+
+  const inactiveCount = inactiveTeams.length + inactiveFunctions.length;
+  const activeGroupCount = activeTeams.length;
+  const activeFunctionCount = activeFunctions.length;
+
+  const inactiveSectionLabel = (
+    inactiveTeams.length > 0 && inactiveFunctions.length > 0
+      ? t.scheduling.inactiveSectionGroupsFunctions
+      : inactiveTeams.length > 0
+        ? t.scheduling.inactiveSectionGroups
+        : t.scheduling.inactiveSectionFunctions
+  ).replace('{count}', String(inactiveCount));
+
+  const headerCountLabel = inactiveCount > 0
+    ? [
+      t.scheduling[
+        activeGroupCount === 1
+          ? 'departmentActiveTeamsOne'
+          : 'departmentActiveTeamsMany'
+      ].replace('{count}', String(activeGroupCount)),
+      t.scheduling[
+        activeFunctionCount === 1
+          ? 'departmentActiveFunctionsOne'
+          : 'departmentActiveFunctionsMany'
+      ].replace('{count}', String(activeFunctionCount)),
+    ].join(' · ')
+    : [
+      t.scheduling[
+        activeGroupCount === 1
+          ? 'departmentTeamsOne'
+          : 'departmentTeamsMany'
+      ].replace('{count}', String(activeGroupCount)),
+      t.scheduling[
+        activeFunctionCount === 1
+          ? 'departmentFunctionsOne'
+          : 'departmentFunctionsMany'
+      ].replace('{count}', String(activeFunctionCount)),
+    ].join(' · ');
+
+  useEffect(() => {
+    if (
+      !groupModal
+      || groupModal.mode !== 'edit'
+      || !canManageDepartment
+    ) {
+      return undefined;
+    }
+    let active = true;
+    setLoadingLeaders(true);
+    schedulingApi
+      .leaderCandidates(department.id)
+      .then((candidates) => {
+        if (!active) return;
+        setLeaderOptions(
+          candidates.map((candidate) => ({
+            value: String(candidate.id),
+            label: candidate.name,
+          })),
+        );
+      })
+      .catch(() => {
+        if (active) setLeaderOptions([]);
+      })
+      .finally(() => {
+        if (active) setLoadingLeaders(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [groupModal, department.id, canManageDepartment]);
+
+  const run = (request: Promise<unknown>, successMessage?: string) => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    return request
+      .then(() => {
+        if (successMessage) setNotice(successMessage);
+        onChanged();
+      })
+      .catch((requestError) => {
+        setError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const openCreateGroup = () => {
+    setModalError('');
+    setGroupModal({
+      mode: 'create',
+      team: null,
+      name: '',
+      leaderIds: [],
+    });
+  };
+
+  const openEditGroup = (team: SchedulingTeam) => {
+    setModalError('');
+    setGroupModal({
+      mode: 'edit',
+      team,
+      name: team.name,
+      leaderIds: (team.leaders ?? []).map((leader) => String(leader.id)),
+    });
+  };
+
+  const saveGroup = () => {
+    if (!groupModal) return;
+    const name = groupModal.name.trim();
+    if (!name) return;
+    setSaving(true);
+    setModalError('');
+    const request = groupModal.mode === 'create'
+      ? schedulingApi.createTeam({
+        department: department.id,
+        name,
+        is_active: true,
+        leader_ids: groupModal.leaderIds.map(Number),
+      })
+      : schedulingApi.updateTeam(groupModal.team!.id, {
+        name,
+        leader_ids: groupModal.leaderIds.map(Number),
+      });
+    request
+      .then(() => {
+        setGroupModal(null);
+        setNotice(t.scheduling.groupSaved);
+        onChanged();
+      })
+      .catch((requestError) => {
+        setModalError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const openCreateFunction = (teamId: number | null) => {
+    setModalError('');
+    setFunctionModal({
+      mode: 'create',
+      functionItem: null,
+      name: '',
+      teamId: teamId != null ? String(teamId) : null,
+    });
+  };
+
+  const openEditFunction = (item: SchedulingDepartmentFunction) => {
+    setModalError('');
+    setFunctionModal({
+      mode: 'edit',
+      functionItem: item,
+      name: item.name,
+      teamId: item.team != null ? String(item.team) : null,
+    });
+  };
+
+  const saveFunction = () => {
+    if (!functionModal) return;
+    const name = functionModal.name.trim();
+    if (!name) return;
+    setSaving(true);
+    setModalError('');
+    const team = functionModal.teamId ? Number(functionModal.teamId) : null;
+    const request = functionModal.mode === 'create'
+      ? schedulingApi.createFunction({
+        department: department.id,
+        name,
+        team,
+        is_active: true,
+      })
+      : schedulingApi.updateFunction(functionModal.functionItem!.id, {
+        name,
+        team,
+      });
+    request
+      .then(() => {
+        setFunctionModal(null);
+        setNotice(t.scheduling.functionSaved);
+        onChanged();
+      })
+      .catch((requestError) => {
+        setModalError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const confirmPermanentDelete = () => {
+    if (!permanentDeleteTarget) return;
+    const target = permanentDeleteTarget;
+    setSaving(true);
+    setPermanentDeleteError('');
+    const request = target.kind === 'function'
+      ? schedulingApi.deleteFunctionPermanently(target.id)
+      : schedulingApi.deleteTeamPermanently(target.id);
+    request
+      .then(() => {
+        setPermanentDeleteTarget(null);
+        setNotice(
+          (target.kind === 'function'
+            ? t.scheduling.functionDeletedPermanently
+            : t.scheduling.groupDeletedPermanently
+          ).replace('{name}', target.name),
+        );
+        onChanged();
+      })
+      .catch((requestError) => {
+        setPermanentDeleteError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setSaving(false));
+  };
+
+  const renderFunctionRow = (item: SchedulingDepartmentFunction) => {
+    const people = peopleForFunction(item.id);
+    return (
+      <Group
+        key={item.id}
+        justify="space-between"
+        align="flex-start"
+        wrap="wrap"
+        gap="sm"
+        style={{
+          padding: '10px 12px',
+          borderTop: '1px solid var(--mantine-color-default-border)',
+        }}
+      >
+        <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
+          <Text size="sm" fw={600}>
+            {item.name}
+          </Text>
+          {people.length > 0 ? (
+            <Group gap={6} wrap="wrap">
+              {people.map((person) => (
+                <Group key={person.id} gap={4} wrap="nowrap">
+                  <Avatar
+                    size={24}
+                    radius="xl"
+                    src={person.photo_url || undefined}
+                    name={person.name || person.manual_name || ''}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                  <Text size="xs" c="dimmed">
+                    {person.name || person.manual_name}
+                  </Text>
+                </Group>
+              ))}
+            </Group>
+          ) : (
+            <Text size="xs" c="dimmed">
+              {t.scheduling.noPeopleInFunction}
+            </Text>
+          )}
+        </Stack>
+        <Group gap={4} wrap="wrap">
+          <Button
+            variant="light"
+            size="xs"
+            onClick={() => openEditFunction(item)}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.editAction}
+          </Button>
+          <Button
+            variant="subtle"
+            color="red"
+            size="xs"
+            onClick={() => setDeactivateTarget({
+              kind: 'function',
+              id: item.id,
+              name: item.name,
+            })}
+            loading={saving}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.deactivateFunctionAction}
+          </Button>
+        </Group>
+      </Group>
+    );
+  };
+
+  const renderGroupCard = (team: SchedulingTeam) => {
+    const teamFunctions = functionsForTeam(team.id);
+    const leaders = team.leaders ?? [];
+    const canManageGroup = canManageDepartment || team.can_manage
+      || managedTeamIds.includes(team.id);
+    return (
+      <Card
+        key={team.id}
+        component="section"
+        withBorder
+        radius="md"
+        padding="md"
+        aria-label={team.name}
+      >
+        <Stack gap="sm">
+          <Group
+            justify="space-between"
+            align="flex-start"
+            wrap="wrap"
+            gap="sm"
+          >
+            <Group gap="sm" align="flex-start" wrap="nowrap">
+              <ThemeIcon
+                variant="light"
+                color="blue"
+                size={36}
+                radius="md"
+                aria-hidden="true"
+              >
+                <IconUsers size={18} />
+              </ThemeIcon>
+              <Stack gap={2} style={{ minWidth: 0 }}>
+                <Text component="h3" fw={700} size="md">
+                  {team.name}
+                </Text>
+                {leaders.length > 0 ? (
+                  <Group gap={6} wrap="wrap" align="center">
+                    <IconStar size={14} aria-hidden="true" />
+                    <Text size="xs" c="dimmed">
+                      {t.scheduling.groupLeadershipLabel}:
+                    </Text>
+                    {leaders.map((leader) => (
+                      <Group key={leader.id} gap={4} wrap="nowrap">
+                        <Avatar
+                          size={24}
+                          radius="xl"
+                          name={leader.name}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                        <Text size="xs" fw={500}>
+                          {leader.name}
+                        </Text>
+                      </Group>
+                    ))}
+                  </Group>
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {t.scheduling.groupLeadershipNone}
+                  </Text>
+                )}
+              </Stack>
+            </Group>
+            {canManageDepartment ? (
+              <Group gap={4} wrap="wrap">
+                <Button
+                  variant="light"
+                  size="xs"
+                  onClick={() => openEditGroup(team)}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.editGroupAction}
+                </Button>
+                <Button
+                  variant="subtle"
+                  color="red"
+                  size="xs"
+                  onClick={() => setDeactivateTarget({
+                    kind: 'group',
+                    id: team.id,
+                    name: team.name,
+                  })}
+                  loading={saving}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.deactivateGroupAction}
+                </Button>
+              </Group>
+            ) : null}
+          </Group>
+
+          {teamFunctions.length > 0 ? (
+            <Stack gap={4}>
+              <Text size="xs" fw={600} c="dimmed">
+                {t.scheduling.functionsInGroup}
+              </Text>
+              <div
+                role="list"
+                style={{
+                  border: '1px solid var(--mantine-color-default-border)',
+                  borderRadius: 'var(--mantine-radius-md)',
+                  overflow: 'hidden',
+                }}
+              >
+                {teamFunctions.map((item, index) => (
+                  <div key={item.id} role="listitem">
+                    <div
+                      style={{
+                        borderTop: index === 0
+                          ? undefined
+                          : '1px solid var(--mantine-color-default-border)',
+                      }}
+                    >
+                      {renderFunctionRow(item)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Stack>
+          ) : (
+            <Text size="sm" c="dimmed">
+              {t.scheduling.noGroupFunctions}
+            </Text>
+          )}
+
+          {canManageGroup ? (
+            <Group>
+              <Button
+                variant="light"
+                leftSection={<IconPlus size={16} aria-hidden="true" />}
+                onClick={() => openCreateFunction(team.id)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.addFunctionHere}
+              </Button>
+            </Group>
+          ) : null}
+        </Stack>
+      </Card>
+    );
+  };
+
+  const renderInactiveGroupRow = (team: SchedulingTeam) => {
+    const canReactivate = canManageDepartment || team.can_manage
+      || managedTeamIds.includes(team.id);
+    const groupFunctionCount = functions.filter(
+      (item) => item.team === team.id,
+    ).length;
+    return (
+      <Group
+        key={`inactive-team-${team.id}`}
+        justify="space-between"
+        align="center"
+        wrap="wrap"
+        gap="sm"
+        style={{
+          padding: '10px 12px',
+          border: '1px solid var(--mantine-color-default-border)',
+          borderRadius: 'var(--mantine-radius-md)',
+        }}
+      >
+        <Stack gap={2} style={{ minWidth: 0 }}>
+          <Group gap={6} wrap="wrap" align="center">
+            <Badge size="xs" variant="light" color="gray">
+              {t.scheduling.teamLabel}
+            </Badge>
+            <Text size="sm" fw={600}>
+              {team.name}
+            </Text>
+            <Badge size="xs" variant="light" color="gray">
+              {t.scheduling.groupInactiveBadge}
+            </Badge>
+          </Group>
+          <Text size="xs" c="dimmed">
+            {t.scheduling[
+              groupFunctionCount === 1
+                ? 'departmentFunctionsOne'
+                : 'departmentFunctionsMany'
+            ].replace('{count}', String(groupFunctionCount))}
+            {(team.leaders ?? []).length > 0
+              ? ` · ${t.scheduling.groupLeadershipLabel}: ${
+                (team.leaders ?? []).map((leader) => leader.name).join(', ')
+              }`
+              : ''}
+          </Text>
+        </Stack>
+        <Group gap={4} wrap="wrap">
+          {canReactivate ? (
+            <Button
+              variant="light"
+              size="xs"
+              onClick={() => run(
+                schedulingApi.updateTeam(team.id, { is_active: true }),
+                t.scheduling.groupReactivated.replace('{name}', team.name),
+              )}
+              loading={saving}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.reactivateGroupAction}
+            </Button>
+          ) : null}
+          {canManageDepartment ? (
+            <Button
+              variant="subtle"
+              color="red"
+              size="xs"
+              onClick={() => {
+                setPermanentDeleteError('');
+                setPermanentDeleteTarget({
+                  kind: 'group',
+                  id: team.id,
+                  name: team.name,
+                });
+              }}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.deletePermanentlyAction}
+            </Button>
+          ) : null}
+        </Group>
+      </Group>
+    );
+  };
+
+  const renderInactiveFunctionRow = (item: SchedulingDepartmentFunction) => {
+    const originTeam = item.team != null
+      ? teams.find((team) => team.id === item.team)
+      : null;
+    const originText = originTeam
+      ? t.scheduling.inactiveFunctionOriginGroup.replace(
+        '{group}', originTeam.name,
+      )
+      : t.scheduling.inactiveFunctionOriginDepartment;
+    return (
+      <Group
+        key={`inactive-function-${item.id}`}
+        justify="space-between"
+        align="center"
+        wrap="wrap"
+        gap="sm"
+        style={{
+          padding: '10px 12px',
+          border: '1px solid var(--mantine-color-default-border)',
+          borderRadius: 'var(--mantine-radius-md)',
+        }}
+      >
+        <Stack gap={2} style={{ minWidth: 0 }}>
+          <Group gap={6} wrap="wrap" align="center">
+            <Badge size="xs" variant="light" color="gray">
+              {t.scheduling.functionLabel}
+            </Badge>
+            <Text size="sm" fw={600}>
+              {item.name}
+            </Text>
+            {!item.is_active ? (
+              <Badge size="xs" variant="light" color="gray">
+                {t.scheduling.inactiveLabel}
+              </Badge>
+            ) : null}
+          </Group>
+          <Text size="xs" c="dimmed">
+            {originText}
+          </Text>
+        </Stack>
+        <Group gap={4} wrap="wrap">
+          {!item.is_active ? (
+            <Button
+              variant="light"
+              size="xs"
+              onClick={() => run(
+                schedulingApi.updateFunction(item.id, { is_active: true }),
+                t.scheduling.functionReactivated.replace(
+                  '{name}', item.name,
+                ),
+              )}
+              loading={saving}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.reactivateFunctionAction}
+            </Button>
+          ) : null}
+          {canManageDepartment && !item.is_active ? (
+            <Button
+              variant="subtle"
+              color="red"
+              size="xs"
+              onClick={() => {
+                setPermanentDeleteError('');
+                setPermanentDeleteTarget({
+                  kind: 'function',
+                  id: item.id,
+                  name: item.name,
+                });
+              }}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.deletePermanentlyAction}
+            </Button>
+          ) : null}
+        </Group>
+      </Group>
+    );
+  };
+
+  const empty = activeTeams.length === 0
+    && (isGroupLeader || looseFunctions.length === 0);
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+        <div>
+          <Group gap="xs" align="center">
+            <Text component="h2" fw={700} size="lg">
+              {t.scheduling.groupManagementTitle}
+            </Text>
+            <Badge variant="light" color="gray">
+              {headerCountLabel}
+            </Badge>
+          </Group>
+          <Text size="sm" c="dimmed">
+            {t.scheduling.groupManagementDescription}
+          </Text>
+        </div>
+        {canManageDepartment ? (
+          <Button
+            leftSection={<IconPlus size={16} aria-hidden="true" />}
+            onClick={openCreateGroup}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.newGroupAction}
+          </Button>
+        ) : null}
+      </Group>
+
+      {error ? (
+        <Alert color="red" title={t.scheduling.errorGeneric}>
+          {error}
+        </Alert>
+      ) : null}
+      {notice ? <Alert color="teal">{notice}</Alert> : null}
+
+      {empty ? (
+        <Card withBorder radius="md" padding="lg">
+          <Stack gap={4} align="center">
+            <ThemeIcon variant="light" color="gray" size={44} radius="xl">
+              <IconUsers size={22} aria-hidden="true" />
+            </ThemeIcon>
+            <Text fw={600}>{t.scheduling.groupsEmptyTitle}</Text>
+            <Text size="sm" c="dimmed" ta="center">
+              {t.scheduling.groupsEmptyDescription}
+            </Text>
+          </Stack>
+        </Card>
+      ) : null}
+
+      {activeTeams.map(renderGroupCard)}
+
+      {!isGroupLeader && canManageDepartment ? (
+        <Card withBorder radius="md" padding="md">
+          <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap">
+              <Group gap="sm" align="center">
+                <ThemeIcon
+                  variant="light"
+                  color="gray"
+                  size={36}
+                  radius="md"
+                  aria-hidden="true"
+                >
+                  <IconUser size={18} />
+                </ThemeIcon>
+                <Text component="h3" fw={700} size="md">
+                  {t.scheduling.departmentFunctions}
+                </Text>
+              </Group>
+              <Button
+                variant="light"
+                size="xs"
+                leftSection={<IconPlus size={16} aria-hidden="true" />}
+                onClick={() => openCreateFunction(null)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.addFunction}
+              </Button>
+            </Group>
+            {looseFunctions.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {t.scheduling.noDepartmentFunctions}
+              </Text>
+            ) : (
+              <div
+                role="list"
+                style={{
+                  border: '1px solid var(--mantine-color-default-border)',
+                  borderRadius: 'var(--mantine-radius-md)',
+                  overflow: 'hidden',
+                }}
+              >
+                {looseFunctions.map((item, index) => (
+                  <div key={item.id} role="listitem">
+                    <div
+                      style={{
+                        borderTop: index === 0
+                          ? undefined
+                          : '1px solid var(--mantine-color-default-border)',
+                      }}
+                    >
+                      {renderFunctionRow(item)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Stack>
+        </Card>
+      ) : null}
+
+      {inactiveCount > 0 ? (
+        <Stack gap="xs">
+          <Button
+            variant="subtle"
+            color="dark"
+            fullWidth
+            justify="space-between"
+            leftSection={inactiveExpanded
+              ? <IconChevronDown size={18} aria-hidden="true" />
+              : <IconChevronRight size={18} aria-hidden="true" />}
+            onClick={() => setInactiveExpanded((value) => !value)}
+            aria-expanded={inactiveExpanded}
+            aria-controls="inactive-structure-items"
+            styles={{ inner: { justifyContent: 'space-between' } }}
+            style={{ minHeight: 48 }}
+          >
+            {inactiveSectionLabel}
+          </Button>
+          {inactiveExpanded ? (
+            <Card
+              id="inactive-structure-items"
+              withBorder
+              radius="md"
+              padding="md"
+            >
+              <Stack gap="sm">
+                <Text size="xs" c="dimmed">
+                  {t.scheduling.inactiveSectionHint}
+                </Text>
+                {inactiveTeams.map(renderInactiveGroupRow)}
+                {inactiveFunctions.map(renderInactiveFunctionRow)}
+              </Stack>
+            </Card>
+          ) : null}
+        </Stack>
+      ) : null}
+
+      <Modal
+        opened={deactivateTarget !== null}
+        onClose={() => setDeactivateTarget(null)}
+        title={
+          deactivateTarget?.kind === 'function'
+            ? t.scheduling.confirmDeactivateFunctionTitle.replace(
+              '{name}', deactivateTarget.name,
+            )
+            : deactivateTarget
+              ? t.scheduling.confirmDeactivateGroupTitle.replace(
+                '{name}', deactivateTarget.name,
+              )
+              : ''
+        }
+        size="md"
+        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {deactivateTarget?.kind === 'function'
+              ? t.scheduling.confirmDeactivateFunctionDescription
+              : t.scheduling.confirmDeactivateGroupDescription}
+          </Text>
+          <Group justify="flex-end" gap="sm">
+            <Button
+              variant="default"
+              onClick={() => setDeactivateTarget(null)}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.cancelAction}
+            </Button>
+            <Button
+              color="red"
+              loading={saving}
+              onClick={() => {
+                if (!deactivateTarget) return;
+                const target = deactivateTarget;
+                run(
+                  target.kind === 'function'
+                    ? schedulingApi.deleteFunction(target.id)
+                    : schedulingApi.deleteTeam(target.id),
+                  (target.kind === 'function'
+                    ? t.scheduling.functionDeactivated
+                    : t.scheduling.groupDeactivated
+                  ).replace('{name}', target.name),
+                ).then(() => setDeactivateTarget(null));
+              }}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.deactivateAction}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={permanentDeleteTarget !== null}
+        onClose={() => setPermanentDeleteTarget(null)}
+        title={
+          permanentDeleteTarget?.kind === 'function'
+            ? t.scheduling.confirmDeleteFunctionTitle.replace(
+              '{name}', permanentDeleteTarget.name,
+            )
+            : permanentDeleteTarget
+              ? t.scheduling.confirmDeleteGroupTitle.replace(
+                '{name}', permanentDeleteTarget.name,
+              )
+              : ''
+        }
+        size="md"
+        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {permanentDeleteTarget?.kind === 'function'
+              ? t.scheduling.confirmDeleteFunctionDescription
+              : t.scheduling.confirmDeleteGroupDescription}
+          </Text>
+          {permanentDeleteError ? (
+            <Alert
+              color="orange"
+              variant="light"
+              title={t.scheduling.deleteBlockedTitle}
+            >
+              {permanentDeleteError}
+            </Alert>
+          ) : null}
+          <Group justify="flex-end" gap="sm">
+            <Button
+              variant="default"
+              onClick={() => setPermanentDeleteTarget(null)}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.cancelAction}
+            </Button>
+            <Button
+              color="red"
+              loading={saving}
+              onClick={confirmPermanentDelete}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.deletePermanentlyAction}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={groupModal !== null}
+        onClose={() => setGroupModal(null)}
+        title={groupModal?.mode === 'create'
+          ? t.scheduling.newGroupAction
+          : t.scheduling.editGroupAction}
+        size="md"
+        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+      >
+        {groupModal ? (
+          <Stack gap="md">
+            <TextInput
+              label={t.scheduling.groupNameLabel}
+              value={groupModal.name}
+              onChange={(event) => setGroupModal({
+                ...groupModal,
+                name: event.currentTarget.value,
+              })}
+              required
+              size="md"
+              styles={{ input: { minHeight: 48 } }}
+            />
+            {canManageDepartment ? (
+              <MultiSelect
+                label={t.scheduling.groupLeadersLabel}
+                placeholder={t.scheduling.groupLeadersPlaceholder}
+                description={t.scheduling.groupLeadersHint}
+                data={leaderOptions}
+                value={groupModal.leaderIds}
+                onChange={(value) => setGroupModal({
+                  ...groupModal,
+                  leaderIds: value,
+                })}
+                searchable
+                clearable
+                disabled={loadingLeaders}
+                size="md"
+                styles={{ input: { minHeight: 48 } }}
+              />
+            ) : null}
+            {modalError ? (
+              <Alert color="red" title={t.scheduling.groupSaveError}>
+                {modalError}
+              </Alert>
+            ) : null}
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                onClick={() => setGroupModal(null)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.cancelAction}
+              </Button>
+              <Button
+                onClick={saveGroup}
+                loading={saving}
+                leftSection={<IconCheck size={16} aria-hidden="true" />}
+                disabled={!groupModal.name.trim()}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.saveGroupAction}
+              </Button>
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
+
+      <Modal
+        opened={functionModal !== null}
+        onClose={() => setFunctionModal(null)}
+        title={functionModal?.mode === 'create'
+          ? t.scheduling.addFunctionHere
+          : t.scheduling.editFunctionAction}
+        size="md"
+        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+      >
+        {functionModal ? (
+          <Stack gap="md">
+            <TextInput
+              label={t.scheduling.functionName}
+              value={functionModal.name}
+              onChange={(event) => setFunctionModal({
+                ...functionModal,
+                name: event.currentTarget.value,
+              })}
+              required
+              size="md"
+              styles={{ input: { minHeight: 48 } }}
+            />
+            {canManageDepartment ? (
+              <Select
+                label={t.scheduling.teamLabel}
+                placeholder={t.scheduling.teamOptional}
+                data={activeTeamOptions}
+                value={functionModal.teamId}
+                onChange={(value) => setFunctionModal({
+                  ...functionModal,
+                  teamId: value,
+                })}
+                clearable
+                size="md"
+                styles={{ input: { minHeight: 48 } }}
+              />
+            ) : null}
+            {modalError ? (
+              <Alert color="red" title={t.scheduling.functionSaveError}>
+                {modalError}
+              </Alert>
+            ) : null}
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                onClick={() => setFunctionModal(null)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.cancelAction}
+              </Button>
+              <Button
+                onClick={saveFunction}
+                loading={saving}
+                leftSection={<IconCheck size={16} aria-hidden="true" />}
+                disabled={!functionModal.name.trim()}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.saveFunction}
+              </Button>
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
+
+      {isGroupLeader ? (
+        <Group gap={6} align="center">
+          <IconSettings size={14} aria-hidden="true" />
+          <Text size="xs" c="dimmed">
+            {t.scheduling.featureConfirmationNotice}
+          </Text>
+        </Group>
+      ) : null}
+    </Stack>
+  );
+}

@@ -7,10 +7,15 @@ import {
   hasMinimumTouchTarget,
 } from '../../test/schedulingA11y';
 
+const routerState = vi.hoisted(() => ({
+  pathname: '/escalas/minhas',
+  query: {} as Record<string, string>,
+}));
+
 vi.mock('next/router', () => ({
   useRouter: () => ({
-    pathname: '/escalas/minhas',
-    query: {},
+    pathname: routerState.pathname,
+    query: routerState.query,
     push: vi.fn(),
   }),
 }));
@@ -51,8 +56,52 @@ describe('SchedulingModuleNav', () => {
       'Histórico',
     ]);
     expect(desktopLinks[1].getAttribute('href')).toBe(
-      '/escalas/departamento/3',
+      '/escalas/departamentos',
     );
+  });
+
+  it('aponta a aba Departamento para a lista quando não há departamento fixo', () => {
+    renderWithProviders(<SchedulingModuleNav />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    const departmentLink = within(navigation).getByRole('link', {
+      name: /^Departamento$/i,
+    });
+    expect(departmentLink.getAttribute('href')).toBe(
+      '/escalas/departamentos',
+    );
+  });
+
+  it('marca a lista de departamentos como página atual', () => {
+    routerState.pathname = '/escalas/departamentos';
+    renderWithProviders(<SchedulingModuleNav />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Departamento$/i })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    routerState.pathname = '/escalas/minhas';
+  });
+
+  it('marca Departamento como página atual dentro de um departamento', () => {
+    routerState.pathname = '/escalas/departamento/[id]';
+    renderWithProviders(<SchedulingModuleNav departmentId={4} />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Departamento$/i })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    routerState.pathname = '/escalas/minhas';
   });
 
   it('omite a aba da igreja para quem entra pelas próprias escalas', () => {
@@ -87,6 +136,50 @@ describe('SchedulingModuleNav', () => {
         expect(hasAccessibleName(link)).toBe(true);
         expect(hasMinimumTouchTarget(link)).toBe(true);
       });
+  });
+
+  it('mantém ativa a aba de origem na atividade aberta pela igreja', () => {
+    routerState.pathname = '/escalas/atividade/[id]';
+    routerState.query = { id: '1' };
+    renderWithProviders(<SchedulingModuleNav />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Igreja$/i })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Departamento$/i })
+        .getAttribute('aria-current'),
+    ).toBeNull();
+    routerState.pathname = '/escalas/minhas';
+    routerState.query = {};
+  });
+
+  it('mantém ativa a aba Departamento na atividade aberta pelo departamento', () => {
+    routerState.pathname = '/escalas/atividade/[id]';
+    routerState.query = { id: '1', from: 'department:1' };
+    renderWithProviders(<SchedulingModuleNav />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Departamento$/i })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /^Igreja$/i })
+        .getAttribute('aria-current'),
+    ).toBeNull();
+    routerState.pathname = '/escalas/minhas';
+    routerState.query = {};
   });
 
   it('fixa a barra inferior no mobile para ela não sumir ao rolar', () => {

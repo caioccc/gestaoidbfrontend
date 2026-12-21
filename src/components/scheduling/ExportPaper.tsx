@@ -136,11 +136,23 @@ function ActivityBlock({
                     compact={compact}
                   />
                 ))
-              ) : (
-                <Text size="sm" style={{ color: '#6b7280' }}>
-                  {t.scheduling.noPositions}
+              ) : null}
+              {(department.group_assignments ?? []).map((group, index) => (
+                <Text
+                  key={`${department.id}-group-${index}`}
+                  size="sm"
+                  fw={600}
+                  style={{ marginTop: compact ? 4 : 6 }}
+                >
+                  {group.line}
                 </Text>
-              )}
+              ))}
+              {department.positions.length === 0
+                && (department.group_assignments ?? []).length === 0 ? (
+                  <Text size="sm" style={{ color: '#6b7280' }}>
+                    {t.scheduling.noPositions}
+                  </Text>
+                ) : null}
             </Box>
           ))
         )}

@@ -6,11 +6,13 @@ import apiClient from './client';
 import type {
   SchedulingAbsenceNotice,
   SchedulingAbsencePayload,
+  SchedulingAbsenceResponse,
   SchedulingActivityDetail,
   SchedulingActivityPayload,
   SchedulingAlertsResponse,
   SchedulingCollaborator,
   SchedulingCollaboratorPayload,
+  SchedulingCandidates,
   SchedulingCoverage,
   SchedulingCoverageClosePayload,
   SchedulingCreatedActivity,
@@ -18,9 +20,12 @@ import type {
   SchedulingDepartmentFunction,
   SchedulingDepartmentPayload,
   SchedulingErrorPayload,
+  SchedulingMyScheduleItem,
+  SchedulingParticipationStatusResponse,
   SchedulingExportFormat,
   SchedulingExportPreview,
   SchedulingExportText,
+  SchedulingGroupAssignmentStatusResponse,
   SchedulingHealth,
   SchedulingImportCommitPayload,
   SchedulingImportPreview,
@@ -45,17 +50,41 @@ export interface SchedulingApiError {
 const FALLBACK_CODE = 'scheduling.request_failed';
 const FALLBACK_DETAIL = 'Não foi possível concluir a operação.';
 
+/** Extrai a primeira mensagem legível de um erro de validação do DRF. */
+function extractSafeDetail(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value.trim() ? value : null;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = extractSafeDetail(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (value && typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>)) {
+      const found = extractSafeDetail(item);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 /** Converte qualquer erro em um envelope seguro, sem vazar o payload bruto. */
 export function toSchedulingApiError(error: unknown): SchedulingApiError {
   if (axios.isAxiosError(error)) {
     const payload = error.response?.data as
       | Partial<SchedulingErrorPayload>
       | undefined;
+    const extracted = extractSafeDetail(payload);
     return {
       code:
         typeof payload?.code === 'string' ? payload.code : FALLBACK_CODE,
       detail:
-        typeof payload?.detail === 'string' ? payload.detail : FALLBACK_DETAIL,
+        typeof payload?.detail === 'string'
+          ? payload.detail
+          : (extracted ?? FALLBACK_DETAIL),
       status: error.response?.status ?? null,
     };
   }
@@ -135,6 +164,10 @@ export const schedulingApi = {
     get<SchedulingDepartment>(`${BASE}/departments/${id}/`),
   updateDepartment: (id: number, payload: SchedulingDepartmentPayload) =>
     patch<SchedulingDepartment>(`${BASE}/departments/${id}/`, payload),
+  leaderCandidates: (departmentId: number) =>
+    get<Array<{ id: number; name: string }>>(
+      `${BASE}/departments/${departmentId}/leader-candidates/`,
+    ),
 
   listTeams: (departmentId: number) =>
     get<SchedulingList<SchedulingTeam>>(
@@ -145,6 +178,8 @@ export const schedulingApi = {
   updateTeam: (id: number, payload: Partial<SchedulingTeam>) =>
     patch<SchedulingTeam>(`${BASE}/teams/${id}/`, payload),
   deleteTeam: (id: number) => remove<void>(`${BASE}/teams/${id}/`),
+  deleteTeamPermanently: (id: number) =>
+    remove<void>(`${BASE}/teams/${id}/?permanent=true`),
 
   listFunctions: (departmentId: number) =>
     get<SchedulingList<SchedulingDepartmentFunction>>(
@@ -157,6 +192,8 @@ export const schedulingApi = {
     payload: Partial<SchedulingDepartmentFunction>,
   ) => patch<SchedulingDepartmentFunction>(`${BASE}/functions/${id}/`, payload),
   deleteFunction: (id: number) => remove<void>(`${BASE}/functions/${id}/`),
+  deleteFunctionPermanently: (id: number) =>
+    remove<void>(`${BASE}/functions/${id}/?permanent=true`),
 
   listCollaborators: (departmentId: number) =>
     get<SchedulingList<SchedulingCollaborator>>(
@@ -180,6 +217,14 @@ export const schedulingApi = {
     ),
   deleteCollaborator: (id: number) =>
     remove<void>(`${BASE}/collaborators/${id}/`),
+  deleteCollaboratorPermanently: (id: number) =>
+    remove<void>(`${BASE}/collaborators/${id}/?permanent=true`),
+
+  searchCandidates: (departmentId: number, search = '') =>
+    get<SchedulingCandidates>(
+      `${BASE}/departments/${departmentId}/candidates/`,
+      { search },
+    ),
 
   previewImport: (
     departmentId: number,
@@ -199,22 +244,40 @@ export const schedulingApi = {
     ),
 
   mySchedule: () =>
-    get<SchedulingParticipation[]>(`${BASE}/my-schedule/`),
+    get<SchedulingMyScheduleItem[]>(`${BASE}/my-schedule/`),
   confirmParticipation: (participationId: number, undo = false) =>
-    post<SchedulingParticipation>(
+    post<SchedulingParticipationStatusResponse>(
       `${BASE}/participations/${participationId}/confirm/`,
       undo ? { undo: true } : undefined,
     ),
   confirmOnBehalf: (participationId: number) =>
-    post<SchedulingParticipation>(
+    post<SchedulingParticipationStatusResponse>(
       `${BASE}/participations/${participationId}/confirm-on-behalf/`,
+    ),
+  undoConfirmOnBehalf: (participationId: number) =>
+    post<SchedulingParticipationStatusResponse>(
+      `${BASE}/participations/${participationId}/confirm-on-behalf/`,
+      { undo: true },
     ),
   noticeAbsence: (
     participationId: number,
     payload: SchedulingAbsencePayload,
   ) =>
-    post<SchedulingAbsenceNotice>(
+    post<SchedulingAbsenceResponse>(
       `${BASE}/participations/${participationId}/absence/`,
+      payload,
+    ),
+  confirmGroupAssignment: (assignmentId: number, undo = false) =>
+    post<SchedulingGroupAssignmentStatusResponse>(
+      `${BASE}/group-assignments/${assignmentId}/confirm/`,
+      undo ? { undo: true } : undefined,
+    ),
+  noticeGroupAssignmentAbsence: (
+    assignmentId: number,
+    payload: SchedulingAbsencePayload,
+  ) =>
+    post<SchedulingAbsenceResponse>(
+      `${BASE}/group-assignments/${assignmentId}/absence/`,
       payload,
     ),
 

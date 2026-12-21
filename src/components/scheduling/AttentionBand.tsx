@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Group, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Anchor, Box, Button, Group, Stack, Text, ThemeIcon } from '@mantine/core';
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 
@@ -9,9 +9,16 @@ interface AttentionSummary {
   ready: number;
 }
 
+export interface AttentionBandItem {
+  label: string;
+  href?: string;
+  targetId?: string;
+}
+
 interface AttentionBandProps {
   summary: AttentionSummary;
-  attentionItems?: string[];
+  attentionItems?: Array<string | AttentionBandItem>;
+  onShowMore?: () => void;
 }
 
 /**
@@ -21,6 +28,7 @@ interface AttentionBandProps {
 export default function AttentionBand({
   summary,
   attentionItems = [],
+  onShowMore,
 }: AttentionBandProps) {
   const { t } = useLanguage();
 
@@ -36,8 +44,11 @@ export default function AttentionBand({
           : t.scheduling.attentionMany
       }`
     : t.scheduling.attentionNothing;
-  const namedItems = attentionItems.slice(0, 3);
-  const remaining = Math.max(attentionItems.length - namedItems.length, 0);
+  const items: AttentionBandItem[] = attentionItems.map((item) => (
+    typeof item === 'string' ? { label: item } : item
+  ));
+  const namedItems = items.slice(0, 5);
+  const remaining = Math.max(items.length - namedItems.length, 0);
 
   return (
     <Box
@@ -92,16 +103,65 @@ export default function AttentionBand({
                   }}
                 >
                   {namedItems.map((item, index) => (
-                    <li key={`${item}-${index}`}>
-                      <Text size="xs">{item}</Text>
+                    <li key={`${item.label}-${index}`}>
+                      {item.targetId || item.href ? (
+                        <Anchor
+                          href={item.href ?? `#${item.targetId}`}
+                          size="xs"
+                          onClick={(event) => {
+                            if (!item.targetId) return;
+                            const element = typeof document !== 'undefined'
+                              ? document.getElementById(item.targetId)
+                              : null;
+                            if (
+                              element
+                              && typeof element.scrollIntoView === 'function'
+                            ) {
+                              event.preventDefault();
+                              element.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start',
+                              });
+                            } else if (!item.href) {
+                              event.preventDefault();
+                            }
+                          }}
+                          style={{
+                            minHeight: 48,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          {item.label}
+                        </Anchor>
+                      ) : (
+                        <Text size="xs">{item.label}</Text>
+                      )}
                     </li>
                   ))}
                 </Box>
               ) : null}
               {remaining > 0 ? (
-                <Text size="xs" c="dimmed">
-                  +{remaining}
-                </Text>
+                onShowMore ? (
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    onClick={onShowMore}
+                    style={{ minHeight: 48, alignSelf: 'flex-start' }}
+                  >
+                    {(remaining === 1
+                      ? t.scheduling.attentionMoreOne
+                      : t.scheduling.attentionMoreMany
+                    ).replace('{count}', String(remaining))}
+                  </Button>
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {(remaining === 1
+                      ? t.scheduling.attentionMoreOne
+                      : t.scheduling.attentionMoreMany
+                    ).replace('{count}', String(remaining))}
+                  </Text>
+                )
               ) : null}
             </>
           ) : (

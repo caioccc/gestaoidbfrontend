@@ -13,8 +13,9 @@ export default function AvisosEscalasPage() {
   return (
     <AuthGuard>
       <Layout>
-        <Container size="lg" py="md">
+        <Container size="lg" py="md" className="scheduling-surface">
           <PageHeader
+            hideDescriptionOnMobile
             title={t.scheduling.noticesTitle}
             description={t.scheduling.noticesDescription}
           />

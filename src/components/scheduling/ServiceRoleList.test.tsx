@@ -87,7 +87,7 @@ describe('ServiceRoleList', () => {
     ).toBeTruthy();
 
     expect(within(rows[3]).getByText('Ofertório')).toBeTruthy();
-    expect(within(rows[3]).getByText('Equipe')).toBeTruthy();
+    expect(within(rows[3]).getByText('Grupo')).toBeTruthy();
     expect(within(rows[3]).getByText('Transmissão')).toBeTruthy();
     expect(
       within(rows[3]).queryByText('Departamento'),

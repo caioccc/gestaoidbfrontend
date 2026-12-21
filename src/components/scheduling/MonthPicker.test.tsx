@@ -5,31 +5,47 @@ import { renderWithProviders } from '../../test/renderWithProviders';
 import MonthPicker from './MonthPicker';
 
 describe('MonthPicker', () => {
-  it('expõe rótulo acessível e campo de mês', () => {
+  it('mostra mês em português e ano em controles acessíveis', () => {
     renderWithProviders(
       <MonthPicker value="2026-12" onChange={() => undefined} />,
     );
 
-    const input = screen.getByLabelText(/Mês/i) as HTMLInputElement;
-    expect(input.type).toBe('month');
-    expect(input.value).toBe('2026-12');
-    expect(input.style.minHeight).toBe('48px');
+    const month = screen.getByLabelText(/Mês/i) as HTMLSelectElement;
+    const year = screen.getByLabelText(/Ano/i) as HTMLInputElement;
+    expect(month.tagName).toBe('SELECT');
+    expect(month.value).toBe('12');
+    expect(month.selectedOptions[0].textContent).toBe('Dezembro');
+    expect(year.value).toBe('2026');
+    expect(month.style.minHeight).toBe('48px');
   });
 
-  it('devolve o mês escolhido', () => {
+  it('devolve o mês escolhido mantendo o ano', () => {
     const onChange = vi.fn();
     renderWithProviders(
       <MonthPicker value="2026-12" onChange={onChange} />,
     );
 
     fireEvent.change(screen.getByLabelText(/Mês/i), {
-      target: { value: '2027-01' },
+      target: { value: '01' },
     });
 
-    expect(onChange).toHaveBeenCalledWith('2027-01');
+    expect(onChange).toHaveBeenCalledWith('2026-01');
   });
 
-  it('aceita rótulo customizado', () => {
+  it('devolve o ano escolhido mantendo o mês', () => {
+    const onChange = vi.fn();
+    renderWithProviders(
+      <MonthPicker value="2026-12" onChange={onChange} />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Ano/i), {
+      target: { value: '2027' },
+    });
+
+    expect(onChange).toHaveBeenCalledWith('2027-12');
+  });
+
+  it('aceita rótulo customizado para o mês', () => {
     renderWithProviders(
       <MonthPicker
         value="2026-12"

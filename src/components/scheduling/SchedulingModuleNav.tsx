@@ -21,7 +21,6 @@ interface SchedulingModuleNavProps {
  * Rótulos textuais e alvos de 48 px; a página atual é marcada por aria-current.
  */
 export default function SchedulingModuleNav({
-  departmentId,
   showChurchTab = true,
 }: SchedulingModuleNavProps) {
   const { t } = useLanguage();
@@ -37,10 +36,10 @@ export default function SchedulingModuleNav({
           },
         ]
       : []),
-    ...(departmentId
+    ...(showChurchTab
       ? [
           {
-            href: `/escalas/departamento/${departmentId}`,
+            href: '/escalas/departamentos',
             label: t.scheduling.departmentTab,
             icon: IconUsers,
           },
@@ -63,10 +62,24 @@ export default function SchedulingModuleNav({
     },
   ];
 
-  const isActive = (href: string) =>
-    href === '/escalas'
-      ? router.pathname === '/escalas'
-      : router.pathname.startsWith(href);
+  const fromQuery = typeof router.query?.from === 'string'
+    ? router.query.from
+    : '';
+  const isActivityRoute = router.pathname.startsWith('/escalas/atividade');
+  const cameFromDepartment = fromQuery.startsWith('department:');
+  const isActive = (href: string) => {
+    if (isActivityRoute) {
+      if (href === '/escalas') return !cameFromDepartment;
+      if (href === '/escalas/departamentos') return cameFromDepartment;
+      return false;
+    }
+    if (href === '/escalas') return router.pathname === '/escalas';
+    if (href === '/escalas/departamentos') {
+      return router.pathname === '/escalas/departamentos'
+        || router.pathname.startsWith('/escalas/departamento');
+    }
+    return router.pathname.startsWith(href);
+  };
 
   const renderItem = (
     item: (typeof items)[number],
@@ -113,9 +126,15 @@ export default function SchedulingModuleNav({
           no body porque a barra é renderizada no topo da página, junto ao
           cabeçalho, e um espaçador em fluxo aqui abriria um vão no topo. */}
       <style>{`
+        .scheduling-surface {
+          --mantine-color-dimmed: var(--mantine-color-gray-7);
+        }
         @media (max-width: 47.99em) {
           body {
             padding-bottom: calc(72px + env(safe-area-inset-bottom));
+          }
+          .scheduling-surface {
+            --mantine-font-size-xs: 0.8125rem;
           }
         }
       `}</style>

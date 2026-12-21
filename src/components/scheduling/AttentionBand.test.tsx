@@ -1,42 +1,67 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import AttentionBand from './AttentionBand';
 
 describe('AttentionBand', () => {
-  it('mostra no máximo três pendências nomeadas, com texto e ícone', () => {
+  it('mostra até cinco pendências nomeadas e permite ver as restantes', () => {
+    const onShowMore = vi.fn();
     renderWithProviders(
       <AttentionBand
-        summary={{ activities: 3, attention: 2, ready: 1 }}
+        summary={{ activities: 6, attention: 6, ready: 0 }}
+        onShowMore={onShowMore}
         attentionItems={[
           'Mídia Fictícia: Fotografia — vaga aberta.',
           'Louvor Fictício: Vocal — aguardando confirmação.',
           'Som Fictício: Mesa — vaga aberta (ausência avisada).',
           'Recepção Fictícia: Portaria — vaga aberta.',
+          'Mocidade Fictícia: Apoio — aguardando confirmação.',
+          'Missões Fictícias: Logística — vaga aberta.',
         ]}
       />,
     );
 
     expect(
-      screen.getByText('2 atividades precisam de atenção'),
+      screen.getByText('6 atividades precisam de atenção'),
     ).toBeTruthy();
     expect(
       screen.getByText('Mídia Fictícia: Fotografia — vaga aberta.'),
     ).toBeTruthy();
     expect(
-      screen.getByText('Louvor Fictício: Vocal — aguardando confirmação.'),
+      screen.getByText('Mocidade Fictícia: Apoio — aguardando confirmação.'),
     ).toBeTruthy();
     expect(
-      screen.getByText('Som Fictício: Mesa — vaga aberta (ausência avisada).'),
-    ).toBeTruthy();
-    expect(
-      screen.queryByText('Recepção Fictícia: Portaria — vaga aberta.'),
+      screen.queryByText('Missões Fictícias: Logística — vaga aberta.'),
     ).toBeNull();
     expect(screen.queryByText(/tudo pronto/i)).toBeNull();
     expect(
       screen.getByRole('status', { name: /atenção/i }),
     ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /e mais 1 atividade — ver pendências/i,
+      }),
+    );
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('torna cada pendência um link acionável', () => {
+    renderWithProviders(
+      <AttentionBand
+        summary={{ activities: 1, attention: 1, ready: 0 }}
+        attentionItems={[{
+          label: 'Culto da Manhã — Mídia: vaga aberta.',
+          href: '/escalas/atividade/102',
+          targetId: 'service-card-102',
+        }]}
+      />,
+    );
+
+    const link = screen.getByRole('link', {
+      name: 'Culto da Manhã — Mídia: vaga aberta.',
+    });
+    expect(link.getAttribute('href')).toBe('/escalas/atividade/102');
   });
 
   it('usa o singular quando há uma atividade pendente', () => {

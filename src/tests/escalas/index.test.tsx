@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import {
   schedulingActivityDetailFixture,
@@ -22,6 +22,8 @@ const apiMocks = vi.hoisted(() => ({
   exportPreview: vi.fn(),
   exportPdf: vi.fn(),
   exportText: vi.fn(),
+  listDepartments: vi.fn(),
+  getDepartment: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -59,7 +61,12 @@ vi.mock('../../api/scheduling', () => ({
     exportPreview: apiMocks.exportPreview,
     exportPdf: apiMocks.exportPdf,
     exportText: apiMocks.exportText,
+    listDepartments: apiMocks.listDepartments,
+    getDepartment: apiMocks.getDepartment,
   },
+  schedulingListItems: (data: unknown) => (
+    Array.isArray(data) ? data : (data as { results: unknown[] }).results
+  ),
   toSchedulingApiError: (error: { status?: number } | null) => ({
     code: 'scheduling.request_failed',
     detail: 'Não foi possível concluir a operação.',
@@ -87,6 +94,7 @@ describe('página Escalas (igreja)', () => {
     vi.clearAllMocks();
     apiMocks.overview.mockResolvedValue(OVERVIEW);
     apiMocks.exportPreview.mockResolvedValue(schedulingExportPreviewFixture);
+    apiMocks.listDepartments.mockResolvedValue([]);
     apiMocks.createActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       duplicate_warning: {
@@ -123,7 +131,7 @@ describe('página Escalas (igreja)', () => {
     expect(
       screen.getAllByRole('link', { name: /ver escala/i })[0]
         .getAttribute('href'),
-    ).toBe('/escalas/atividade/101');
+    ).toBe('/escalas/atividade/102');
     expect(
       screen.getByRole('button', { name: /nova atividade/i }),
     ).toBeTruthy();
@@ -131,6 +139,22 @@ describe('página Escalas (igreja)', () => {
       screen.getByRole('button', { name: /exportar/i }),
     ).toBeTruthy();
     expect(apiMocks.overview).toHaveBeenCalledWith({ month: '2026-12' });
+  });
+
+  it('ordena pendências primeiro e filtra só o que precisa de atenção', async () => {
+    renderWithProviders(<EscalasPage />);
+
+    await screen.findByText('Culto da Manhã Fictício');
+    const cards = screen.getAllByRole('article');
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+      'Culto da Manhã Fictício',
+      'Culto da Noite Fictício',
+      'Aviso Geral Fictício',
+    ]);
+
+    fireEvent.click(screen.getByText('Precisam de atenção'));
+    expect(screen.queryByText('Culto da Noite Fictício')).toBeNull();
+    expect(screen.getByText('Culto da Manhã Fictício')).toBeTruthy();
   });
 
   it('mostra carregamento enquanto busca o mês', () => {
@@ -280,11 +304,52 @@ describe('página Escalas (igreja)', () => {
 
     await screen.findByText('Culto da Noite Fictício');
     fireEvent.change(screen.getByLabelText('Mês'), {
-      target: { value: '2027-01' },
+      target: { value: '01' },
     });
 
     await waitFor(() => {
-      expect(apiMocks.overview).toHaveBeenCalledWith({ month: '2027-01' });
+      expect(apiMocks.overview).toHaveBeenCalledWith({ month: '2026-01' });
     });
+  });
+
+  it('permite incluir funções de culto ao criar uma atividade avulsa', async () => {
+    renderWithProviders(<EscalasPage />);
+
+    await screen.findByText('Culto da Noite Fictício');
+    fireEvent.click(
+      screen.getByRole('button', { name: /nova atividade/i }),
+    );
+    fireEvent.change(await screen.findByLabelText(/Título/), {
+      target: { value: 'Culto com Funções Fictícias' },
+    });
+    fireEvent.click(
+      screen.getByRole('switch', { name: /funções de culto/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(
+      await within(dialog).findByLabelText('Nome da função'),
+      { target: { value: 'Dirigente do culto' } },
+    );
+    fireEvent.click(within(dialog).getByLabelText('Exercida por'));
+    fireEvent.click(await screen.findByText('Nome manual'));
+    fireEvent.change(within(dialog).getByLabelText('Informar nome'), {
+      target: { value: 'Pessoa Fictícia' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /salvar atividade/i }),
+    );
+
+    await waitFor(() => expect(apiMocks.createActivity).toHaveBeenCalled());
+    expect(apiMocks.createActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Culto com Funções Fictícias',
+        service_roles: [
+          expect.objectContaining({
+            name: 'Dirigente do culto',
+            manual_name: 'Pessoa Fictícia',
+          }),
+        ],
+      }),
+    );
   });
 });

@@ -3,6 +3,7 @@
 import type {
   SchedulingActivity,
   SchedulingActivityDetail,
+  SchedulingCandidates,
   SchedulingCollaborator,
   SchedulingDepartment,
   SchedulingDepartmentPosition,
@@ -12,6 +13,7 @@ import type {
   SchedulingParticipation,
   SchedulingPositionDisplayState,
   SchedulingPositionPerson,
+  SchedulingScale,
 } from '../types/scheduling';
 
 const POSITION_STATE_LABELS: Record<SchedulingPositionDisplayState, string> = {
@@ -95,6 +97,7 @@ export const schedulingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
+      status_label: 'Tudo pronto',
       attention_details: [],
       positions: [
         positionFixture(11, 'Fotografia', 'CONFIRMED', [
@@ -120,6 +123,11 @@ export const schedulingActivityFixture: SchedulingActivity = {
       target_type: 'MANUAL',
       department_name: '',
       assigned_member_name: '',
+      member_id: null,
+      team_id: null,
+      department_id: null,
+      assigned_member_id: null,
+      manual_name: 'Pessoa Visitante Fictícia',
     },
     {
       id: 3,
@@ -128,6 +136,11 @@ export const schedulingActivityFixture: SchedulingActivity = {
       target_type: 'TEAM',
       department_name: '',
       assigned_member_name: '',
+      member_id: null,
+      team_id: 3,
+      department_id: null,
+      assigned_member_id: null,
+      manual_name: '',
     },
     {
       id: 4,
@@ -161,6 +174,27 @@ export const schedulingDepartmentFixture: SchedulingDepartment = {
   substitution_approval_required: true,
 };
 
+export const schedulingDepartmentListFixture: SchedulingDepartment[] = [
+  {
+    ...schedulingDepartmentFixture,
+    teams_count: 2,
+    collaborators_count: 5,
+    can_manage: true,
+  },
+  {
+    id: 4,
+    name: 'Som Fictício',
+    color: '#868e96',
+    active: true,
+    planning_period: 'MONTH',
+    confirmation_required: true,
+    substitution_approval_required: false,
+    teams_count: 1,
+    collaborators_count: 3,
+    can_manage: false,
+  },
+];
+
 export const schedulingCollaboratorFixture: SchedulingCollaborator = {
   id: 7,
   department: 1,
@@ -171,6 +205,71 @@ export const schedulingCollaboratorFixture: SchedulingCollaborator = {
   is_active: true,
   photo_url: null,
   functions: [{ function: 10, is_primary: true }],
+};
+
+export const schedulingDepartmentDetailFixture: SchedulingDepartment = {
+  ...schedulingDepartmentFixture,
+  can_manage: true,
+  teams: [
+    {
+      id: 2,
+      department: 1,
+      name: 'Câmera',
+      is_active: true,
+      sort_order: 0,
+    },
+  ],
+  functions: [
+    {
+      id: 10,
+      department: 1,
+      team: 2,
+      name: 'Fotografia',
+      is_active: true,
+      sort_order: 0,
+    },
+    {
+      id: 11,
+      department: 1,
+      team: null,
+      name: 'Mesa de som',
+      is_active: true,
+      sort_order: 1,
+    },
+  ],
+  collaborators: [schedulingCollaboratorFixture],
+};
+
+export const schedulingCandidatesFixture: SchedulingCandidates = {
+  collaborators: [
+    {
+      id: 7,
+      department: 1,
+      member: 42,
+      name: 'Pessoa Fictícia',
+      source: 'MEMBER',
+      has_account: true,
+      is_active: true,
+      photo_url: null,
+      functions: [
+        {
+          function: 10,
+          function_name: 'Fotografia',
+          is_primary: true,
+          is_active: true,
+        },
+      ],
+    },
+  ],
+  directory: [
+    {
+      member_id: 43,
+      name: 'Pessoa do Diretório',
+      has_account: false,
+      status: 'ACTIVE',
+      already_linked: false,
+    },
+  ],
 };
 
 export const schedulingParticipationFixture: SchedulingParticipation = {
@@ -224,6 +323,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 4,
       pending_confirmation: 0,
       status: 'READY',
+      status_label: 'Tudo pronto',
       attention_details: [],
       positions: [
         positionFixture(22, 'Vocal', 'CONFIRMED', [
@@ -239,6 +339,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
+      status_label: 'Tudo pronto',
       attention_details: [],
       positions: [
         positionFixture(23, 'Mesa', 'CONFIRMED', [
@@ -254,6 +355,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
+      status_label: 'Tudo pronto',
       attention_details: [],
       positions: [
         positionFixture(24, 'Portaria', 'CONFIRMED', [
@@ -327,6 +429,7 @@ export const schedulingOrchestrationFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
+      status_label: 'Tudo pronto',
       attention_details: [],
       positions: [
         positionFixture(34, 'Recepção', 'CONFIRMED', [
@@ -525,6 +628,11 @@ export const schedulingActivityDetailFixture: SchedulingActivityDetail = {
       target_type: 'DEPARTMENT',
       department_name: 'Missões',
       assigned_member_name: 'Pessoa Fictícia',
+      member_id: null,
+      team_id: null,
+      department_id: 2,
+      assigned_member_id: 42,
+      manual_name: '',
     },
     {
       id: 2,
@@ -533,6 +641,11 @@ export const schedulingActivityDetailFixture: SchedulingActivityDetail = {
       target_type: 'MANUAL',
       department_name: '',
       assigned_member_name: '',
+      member_id: null,
+      team_id: null,
+      department_id: null,
+      assigned_member_id: null,
+      manual_name: 'Pessoa Visitante Fictícia',
     },
     {
       id: 3,
@@ -541,6 +654,11 @@ export const schedulingActivityDetailFixture: SchedulingActivityDetail = {
       target_type: 'TEAM',
       department_name: '',
       assigned_member_name: '',
+      member_id: null,
+      team_id: 3,
+      department_id: null,
+      assigned_member_id: null,
+      manual_name: '',
     },
   ],
   scale: {
@@ -553,4 +671,65 @@ export const schedulingActivityDetailFixture: SchedulingActivityDetail = {
   },
   attention: ['Mídia Fictícia: 1 confirmação pendente.'],
   updated_at: '2026-12-10T21:00:00Z',
+};
+
+export const schedulingScaleFixture: SchedulingScale = {
+  id: 9,
+  activity: 101,
+  status: 'DRAFT',
+  status_label: 'Rascunho',
+  version: 0,
+  published_at: null,
+  updated_at: '2026-12-10T21:00:00Z',
+  exists: true,
+  notes: '',
+  can_manage: true,
+  sections: [
+    {
+      id: 3,
+      department: 1,
+      department_name: 'Mídia Fictícia',
+      notes: '',
+      positions: [
+        {
+          id: 4,
+          function: 10,
+          function_name: 'Fotografia',
+          team: 2,
+          team_name: 'Câmera',
+          required_count: 1,
+          sort_order: 0,
+          notes: '',
+          participations: [
+            {
+              id: 55,
+              collaborator: 7,
+              collaborator_name: 'Pessoa Fictícia',
+              collaborator_photo: null,
+              status: 'PENDING',
+              status_label: 'Aguardando confirmação',
+              source: 'APP',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  service_roles: [
+    {
+      id: 1,
+      name: 'Dirigente do culto',
+      sort_order: 0,
+      member: 42,
+      member_name: 'Pessoa Fictícia',
+      team: null,
+      team_name: '',
+      department: null,
+      department_name: '',
+      assigned_member: null,
+      assigned_member_name: '',
+      manual_name: '',
+      notes: '',
+    },
+  ],
 };
