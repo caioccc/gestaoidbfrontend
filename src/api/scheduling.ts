@@ -245,11 +245,6 @@ export const schedulingApi = {
 
   mySchedule: () =>
     get<SchedulingMyScheduleItem[]>(`${BASE}/my-schedule/`),
-  confirmParticipation: (participationId: number, undo = false) =>
-    post<SchedulingParticipationStatusResponse>(
-      `${BASE}/participations/${participationId}/confirm/`,
-      undo ? { undo: true } : undefined,
-    ),
   confirmOnBehalf: (participationId: number) =>
     post<SchedulingParticipationStatusResponse>(
       `${BASE}/participations/${participationId}/confirm-on-behalf/`,

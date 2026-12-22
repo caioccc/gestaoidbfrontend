@@ -62,6 +62,14 @@ export default function SchedulingModuleNav({
     },
   ];
 
+  // Quem entrou pelas próprias escalas (membro/voluntário) não pode ver as
+  // abas de gestão do módulo; o contexto `entry=member` precisa acompanhar
+  // os links para continuar valendo em Avisos, Histórico etc.
+  const memberEntry = !showChurchTab;
+  const linkHref = (href: string) => (
+    memberEntry ? `${href}?entry=member` : href
+  );
+
   const fromQuery = typeof router.query?.from === 'string'
     ? router.query.from
     : '';
@@ -90,7 +98,7 @@ export default function SchedulingModuleNav({
     return (
       <Link
         key={item.href}
-        href={item.href}
+        href={linkHref(item.href)}
         aria-current={active ? 'page' : undefined}
         style={{
           display: 'flex',

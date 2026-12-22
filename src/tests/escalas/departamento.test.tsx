@@ -20,6 +20,8 @@ const apiMocks = vi.hoisted(() => ({
   updateFunction: vi.fn(),
   updateTeam: vi.fn(),
   updateCollaborator: vi.fn(),
+  createCollaborator: vi.fn(),
+  searchCandidates: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -64,10 +66,10 @@ vi.mock('../../api/scheduling', () => ({
     deleteTeamPermanently: apiMocks.deleteTeamPermanently,
     deleteCollaboratorPermanently: apiMocks.deleteCollaboratorPermanently,
     updateCollaborator: apiMocks.updateCollaborator,
-    createCollaborator: vi.fn(),
+    createCollaborator: apiMocks.createCollaborator,
     previewImport: vi.fn(),
     commitImport: vi.fn(),
-    searchCandidates: vi.fn(),
+    searchCandidates: apiMocks.searchCandidates,
     leaderCandidates: apiMocks.leaderCandidates,
   },
   toSchedulingApiError: (error: { status?: number; detail?: string }) => ({
@@ -100,6 +102,11 @@ describe('página do departamento', () => {
     apiMocks.updateFunction.mockResolvedValue({});
     apiMocks.updateTeam.mockResolvedValue({});
     apiMocks.updateCollaborator.mockResolvedValue({});
+    apiMocks.createCollaborator.mockResolvedValue({ id: 9 });
+    apiMocks.searchCandidates.mockResolvedValue({
+      collaborators: [],
+      directory: [],
+    });
   });
 
   it('mostra o departamento, a escala do período e a ação de edição', async () => {
@@ -163,6 +170,53 @@ describe('página do departamento', () => {
     expect(screen.getByRole('heading', { name: 'Câmera' })).toBeTruthy();
     expect(screen.getByText('por função: Fotografia')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Sem grupo' })).toBeNull();
+  });
+
+  it('fecha o modal ao salvar pessoa manual e mostra a pessoa na lista', async () => {
+    const created = {
+      id: 9,
+      department: 1,
+      member: null,
+      name: 'Pessoa Manual Fictícia',
+      manual_name: 'Pessoa Manual Fictícia',
+      manual_phone: '',
+      source: 'MANUAL' as const,
+      has_account: false,
+      is_active: true,
+      photo_url: null,
+      functions: [],
+    };
+    apiMocks.getDepartment
+      .mockResolvedValueOnce(schedulingDepartmentDetailFixture)
+      .mockResolvedValue({
+        ...schedulingDepartmentDetailFixture,
+        collaborators: [
+          ...(schedulingDepartmentDetailFixture.collaborators ?? []),
+          created,
+        ],
+      });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /pessoas/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /adicionar pessoa/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'Cadastro manual' }),
+    );
+    fireEvent.change(await within(dialog).findByLabelText('Nome'), {
+      target: { value: 'Pessoa Manual Fictícia' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /salvar pessoa/i }),
+    );
+
+    await waitFor(() => expect(apiMocks.createCollaborator).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Pessoa Manual Fictícia')).toBeTruthy();
   });
 
   it('mostra em Sem grupo quem não tem grupo nem função e quem tem funções de grupos diferentes', async () => {

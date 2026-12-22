@@ -112,11 +112,14 @@ describe('SchedulingModuleNav', () => {
     const navigation = screen.getAllByRole('navigation', {
       name: /Navegação de escalas/i,
     })[0];
-    const labels = within(navigation)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
+    const links = within(navigation).getAllByRole('link');
+    const labels = links.map((link) => link.textContent);
     expect(labels).not.toContain('Igreja');
+    expect(labels).not.toContain('Departamento');
     expect(labels).toContain('Minhas escalas');
+    links.forEach((link) => {
+      expect(link.getAttribute('href')).toContain('entry=member');
+    });
   });
 
   it('marca a página atual e mantém alvos de 48 px', () => {

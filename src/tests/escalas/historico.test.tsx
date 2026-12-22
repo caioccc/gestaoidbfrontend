@@ -1,12 +1,16 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
+
+const routerState = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+}));
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/historico',
-    query: {},
+    query: routerState.query,
     push: vi.fn(),
   }),
 }));
@@ -35,11 +39,31 @@ import HistoricoEscalasPage from '../../pages/escalas/historico';
 
 describe('página Histórico', () => {
   it('mostra o cabeçalho e o estado vazio', () => {
+    routerState.query = {};
     renderWithProviders(<HistoricoEscalasPage />);
 
     expect(
       screen.getByRole('heading', { name: /Histórico/i }),
     ).toBeTruthy();
     expect(screen.getByText('Nada por aqui ainda')).toBeTruthy();
+  });
+
+  it('não mostra Igreja/Departamento ao membro que entra pelas próprias escalas', () => {
+    routerState.query = { entry: 'member' };
+    renderWithProviders(<HistoricoEscalasPage />);
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    const labels = within(navigation)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(labels).not.toContain('Igreja');
+    expect(labels).not.toContain('Departamento');
+    expect(
+      within(navigation)
+        .getByRole('link', { name: /Histórico/i })
+        .getAttribute('href'),
+    ).toBe('/escalas/historico?entry=member');
   });
 });

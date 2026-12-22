@@ -19,6 +19,10 @@ const apiMocks = vi.hoisted(() => ({
   publishScale: vi.fn(),
   copyScale: vi.fn(),
   overview: vi.fn(),
+  createCollaborator: vi.fn(),
+  updateCollaborator: vi.fn(),
+  previewImport: vi.fn(),
+  commitImport: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -59,10 +63,10 @@ vi.mock('../../api/scheduling', () => ({
     publishScale: apiMocks.publishScale,
     copyScale: apiMocks.copyScale,
     overview: apiMocks.overview,
-    createCollaborator: vi.fn(),
-    updateCollaborator: vi.fn(),
-    previewImport: vi.fn(),
-    commitImport: vi.fn(),
+    createCollaborator: apiMocks.createCollaborator,
+    updateCollaborator: apiMocks.updateCollaborator,
+    previewImport: apiMocks.previewImport,
+    commitImport: apiMocks.commitImport,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -95,6 +99,10 @@ describe('editor da escala na página da atividade', () => {
       schedulingDepartmentDetailFixture,
     );
     apiMocks.searchCandidates.mockResolvedValue(schedulingCandidatesFixture);
+    apiMocks.createCollaborator.mockResolvedValue({ id: 9 });
+    apiMocks.updateCollaborator.mockResolvedValue({ id: 7 });
+    apiMocks.previewImport.mockResolvedValue({});
+    apiMocks.commitImport.mockResolvedValue({});
     apiMocks.saveScale.mockImplementation(async () => ({
       ...schedulingScaleFixture,
       sections: schedulingScaleFixture.sections,
@@ -453,16 +461,20 @@ describe('editor da escala na página da atividade', () => {
     expect(toggle).toBeTruthy();
     const peopleInput = screen.getAllByLabelText('Pessoas')
       .find((element) => element.tagName === 'INPUT') as HTMLInputElement;
+    const optionTexts = () => Array.from(
+      document.querySelectorAll('[role="option"]'),
+    ).map((element) => element.textContent);
     fireEvent.click(peopleInput);
     expect(screen.getAllByText('Pessoa Fictícia · Câmera').length)
       .toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Pessoa do Som · Som')).toBeNull();
-    expect(screen.queryByText('Pessoa Sem Função')).toBeNull();
+    expect(optionTexts()).not.toContain('Pessoa do Som · Som');
+    expect(optionTexts()).not.toContain('Pessoa Sem Função');
 
     fireEvent.click(toggle);
     fireEvent.click(peopleInput);
-    expect(await screen.findByText('Pessoa do Som · Som')).toBeTruthy();
-    expect(screen.getByText('Pessoa Sem Função')).toBeTruthy();
+    await waitFor(() => expect(optionTexts())
+      .toContain('Pessoa do Som · Som'));
+    expect(optionTexts()).toContain('Pessoa Sem Função');
   });
 
   it('preenche o grupo ao escolher uma função de grupo', async () => {
@@ -609,5 +621,87 @@ describe('editor da escala na página da atividade', () => {
     expect(
       within(dialog).getByText(/voltam como aguardando confirmação/i),
     ).toBeTruthy();
+  });
+
+  it('adiciona pessoa manual ao grupo e mostra a pessoa na lista do editor', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      can_manage: false,
+      managed_team_ids: [2],
+      functions: [],
+    });
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      sections: [
+        {
+          ...schedulingScaleFixture.sections[0],
+          positions: [],
+        },
+      ],
+    });
+    const baseCandidate = schedulingCandidatesFixture.collaborators[0];
+    const newCandidate = {
+      ...baseCandidate,
+      id: 9,
+      member: null,
+      name: 'Pessoa Manual Fictícia',
+      source: 'MANUAL' as const,
+      has_account: false,
+      team: 2,
+      team_name: 'Câmera',
+      functions: [],
+    };
+    let calls = 0;
+    apiMocks.searchCandidates.mockImplementation(async () => {
+      calls += 1;
+      return calls === 1
+        ? {
+          collaborators: [{ ...baseCandidate, team: 2, team_name: 'Câmera' }],
+          directory: [],
+        }
+        : {
+          collaborators: [
+            { ...baseCandidate, team: 2, team_name: 'Câmera' },
+            newCandidate,
+          ],
+          directory: [],
+        };
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /editar escala do grupo/i }),
+    ).toBeTruthy();
+    expect(screen.getByText('Pessoas do grupo')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('radio', { name: 'Cadastro manual' }),
+    );
+    fireEvent.change(await within(dialog).findByLabelText('Nome'), {
+      target: { value: 'Pessoa Manual Fictícia' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /salvar pessoa/i }),
+    );
+
+    await waitFor(() => expect(apiMocks.createCollaborator).toHaveBeenCalledWith(
+      1,
+      {
+        manual_name: 'Pessoa Manual Fictícia',
+        manual_phone: '',
+        team: 2,
+        functions: [],
+      },
+    ));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      await screen.findByText('Pessoa Manual Fictícia · Câmera'),
+    ).toBeTruthy();
+    expect(await screen.findByText('Pessoa salva.')).toBeTruthy();
   });
 });

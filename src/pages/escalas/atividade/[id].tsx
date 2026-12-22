@@ -15,7 +15,6 @@ import {
   Modal,
   Stack,
   Text,
-  TextInput,
   ThemeIcon,
 } from '@mantine/core';
 import {
@@ -33,6 +32,7 @@ import AuthGuard from '../../../components/AuthGuard';
 import Layout from '../../../components/Layout';
 import PageHeader from '../../../components/PageHeader';
 import ActivityStatusBadge from '../../../components/scheduling/ActivityStatusBadge';
+import AbsenceNoticeSheet from '../../../components/scheduling/AbsenceNoticeSheet';
 import ScaleEditor from '../../../components/scheduling/ScaleEditor';
 import SchedulingActionToast from '../../../components/scheduling/SchedulingActionToast';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
@@ -47,6 +47,8 @@ import { schedulingApi, toSchedulingApiError } from '../../../api/scheduling';
 import { useLanguage } from '../../../i18n';
 import type {
   SchedulingActivityDetail,
+  SchedulingAbsencePayload,
+  SchedulingAbsenceResponse,
   SchedulingParticipationStatus,
 } from '../../../types/scheduling';
 import {
@@ -106,8 +108,6 @@ export default function EscalaAtividadePage() {
   const [absenceTarget, setAbsenceTarget] = useState<
     { kind: 'participation' | 'group'; id: number; name: string } | null
   >(null);
-  const [absenceReason, setAbsenceReason] = useState('');
-  const [submittingAbsence, setSubmittingAbsence] = useState(false);
   const [serviceRolesOpen, setServiceRolesOpen] = useState(false);
   const [serviceRoleDrafts, setServiceRoleDrafts] = useState<
     ServiceRoleDraft[]
@@ -184,14 +184,15 @@ export default function EscalaAtividadePage() {
       .finally(() => setBusyGroupAssignment(null));
   };
 
-  const undoConfirm = () => {
-    if (!undoTarget) return;
-    setUndoing(true);
+  const performUndo = (
+    kind: 'participation' | 'group',
+    id: number,
+  ) => {
     setActionError('');
-    const undoRequest = undoTarget.kind === 'group'
-      ? schedulingApi.confirmGroupAssignment(undoTarget.id, true)
-      : schedulingApi.undoConfirmOnBehalf(undoTarget.id);
-    undoRequest
+    const undoRequest = kind === 'group'
+      ? schedulingApi.confirmGroupAssignment(id, true)
+      : schedulingApi.undoConfirmOnBehalf(id);
+    return undoRequest
       .then(() => {
         setActionNotice(t.scheduling.confirmUndone);
         setUndoTarget(null);
@@ -199,8 +200,26 @@ export default function EscalaAtividadePage() {
       })
       .catch((undoError) => {
         setActionError(toSchedulingApiError(undoError).detail);
-      })
+      });
+  };
+
+  const undoConfirm = () => {
+    if (!undoTarget) return;
+    setUndoing(true);
+    performUndo(undoTarget.kind, undoTarget.id)
       .finally(() => setUndoing(false));
+  };
+
+  const undoParticipation = (participationId: number) => {
+    setBusyParticipation(participationId);
+    performUndo('participation', participationId)
+      .finally(() => setBusyParticipation(null));
+  };
+
+  const undoGroupAssignment = (assignmentId: number) => {
+    setBusyGroupAssignment(assignmentId);
+    performUndo('group', assignmentId)
+      .finally(() => setBusyGroupAssignment(null));
   };
 
   const openAbsence = (
@@ -209,32 +228,23 @@ export default function EscalaAtividadePage() {
     name: string,
   ) => {
     setAbsenceTarget({ kind, id, name });
-    setAbsenceReason('');
     setActionError('');
     setUndoTarget(null);
   };
 
-  const submitAbsence = () => {
-    if (!absenceTarget) return;
-    setSubmittingAbsence(true);
-    setActionError('');
-    const payload = {
-      ...(absenceReason.trim() ? { reason: absenceReason.trim() } : {}),
-    };
-    const absenceRequest = absenceTarget.kind === 'group'
-      ? schedulingApi.noticeGroupAssignmentAbsence(absenceTarget.id, payload)
-      : schedulingApi.noticeAbsence(absenceTarget.id, payload);
-    absenceRequest
-      .then(() => {
-        setAbsenceTarget(null);
-        setUndoTarget(null);
-        setActionNotice(t.scheduling.absenceSaved);
-        setReloadKey((value) => value + 1);
-      })
-      .catch((absenceError) => {
-        setActionError(toSchedulingApiError(absenceError).detail);
-      })
-      .finally(() => setSubmittingAbsence(false));
+  const submitAbsence = (
+    target: { kind: 'participation' | 'group'; id: number; name: string },
+    payload: SchedulingAbsencePayload,
+  ): Promise<SchedulingAbsenceResponse> => {
+    const absenceRequest = target.kind === 'group'
+      ? schedulingApi.noticeGroupAssignmentAbsence(target.id, payload)
+      : schedulingApi.noticeAbsence(target.id, payload);
+    return absenceRequest.then((response) => {
+      setUndoTarget(null);
+      setActionNotice(t.scheduling.absenceSaved);
+      setReloadKey((value) => value + 1);
+      return response;
+    });
   };
 
   const openServiceRoles = () => {
@@ -561,7 +571,9 @@ export default function EscalaAtividadePage() {
                                       {person.status_label}
                                     </Badge>
                                   </Group>
-                                  {canAct && person.status === 'PENDING' ? (
+                                  {canAct
+                                  && (person.status === 'PENDING'
+                                    || person.status === 'CONFIRMED') ? (
                                     <Box
                                       role="group"
                                       aria-label={t.scheduling
@@ -576,32 +588,60 @@ export default function EscalaAtividadePage() {
                                       }}
                                     >
                                       <Group gap="xs" wrap="wrap">
-                                        <Button
-                                          size="xs"
-                                          variant="light"
-                                          color="green"
-                                          leftSection={
-                                            <IconCheck
-                                              size={14}
-                                              aria-hidden="true"
-                                            />
-                                          }
-                                          loading={
-                                            busyParticipation
-                                            === person.participation
-                                          }
-                                          aria-label={t.scheduling
-                                            .confirmPresenceAria.replace(
-                                              '{name}', person.name,
+                                        {person.status === 'PENDING' ? (
+                                          <Button
+                                            size="xs"
+                                            variant="light"
+                                            color="green"
+                                            leftSection={
+                                              <IconCheck
+                                                size={14}
+                                                aria-hidden="true"
+                                              />
+                                            }
+                                            loading={
+                                              busyParticipation
+                                              === person.participation
+                                            }
+                                            aria-label={t.scheduling
+                                              .confirmPresenceAria.replace(
+                                                '{name}', person.name,
+                                              )}
+                                            onClick={() => confirmPresence(
+                                              person.participation,
+                                              person.name,
                                             )}
-                                          onClick={() => confirmPresence(
-                                            person.participation,
-                                            person.name,
-                                          )}
-                                          style={{ minHeight: 48 }}
-                                        >
-                                          {t.scheduling.confirmPresenceAction}
-                                        </Button>
+                                            style={{ minHeight: 48 }}
+                                          >
+                                            {t.scheduling.confirmPresenceAction}
+                                          </Button>
+                                        ) : (
+                                          <Button
+                                            size="xs"
+                                            variant="light"
+                                            color="gray"
+                                            leftSection={
+                                              <IconRefresh
+                                                size={14}
+                                                aria-hidden="true"
+                                              />
+                                            }
+                                            loading={
+                                              busyParticipation
+                                              === person.participation
+                                            }
+                                            aria-label={t.scheduling
+                                              .undoConfirmationAria.replace(
+                                                '{name}', person.name,
+                                              )}
+                                            onClick={() => undoParticipation(
+                                              person.participation,
+                                            )}
+                                            style={{ minHeight: 48 }}
+                                          >
+                                            {t.scheduling.undoAction}
+                                          </Button>
+                                        )}
                                         <Button
                                           size="xs"
                                           variant="subtle"
@@ -720,7 +760,9 @@ export default function EscalaAtividadePage() {
                                 {group.status_label}
                               </Badge>
                             </Group>
-                            {canAct && group.status === 'PENDING' ? (
+                            {canAct
+                            && (group.status === 'PENDING'
+                              || group.status === 'CONFIRMED') ? (
                               <Box
                                 role="group"
                                 aria-label={t.scheduling
@@ -735,29 +777,54 @@ export default function EscalaAtividadePage() {
                                 }}
                               >
                                 <Group gap="xs" wrap="wrap">
-                                  <Button
-                                    size="xs"
-                                    variant="light"
-                                    color="green"
-                                    leftSection={
-                                      <IconCheck
-                                        size={14}
-                                        aria-hidden="true"
-                                      />
-                                    }
-                                    loading={busyGroupAssignment === group.id}
-                                    aria-label={t.scheduling
-                                      .confirmPresenceAria.replace(
-                                        '{name}', groupName,
+                                  {group.status === 'PENDING' ? (
+                                    <Button
+                                      size="xs"
+                                      variant="light"
+                                      color="green"
+                                      leftSection={
+                                        <IconCheck
+                                          size={14}
+                                          aria-hidden="true"
+                                        />
+                                      }
+                                      loading={busyGroupAssignment === group.id}
+                                      aria-label={t.scheduling
+                                        .confirmPresenceAria.replace(
+                                          '{name}', groupName,
+                                        )}
+                                      onClick={() => confirmGroupPresence(
+                                        group.id,
+                                        groupName,
                                       )}
-                                    onClick={() => confirmGroupPresence(
-                                      group.id,
-                                      groupName,
-                                    )}
-                                    style={{ minHeight: 48 }}
-                                  >
-                                    {t.scheduling.confirmPresenceAction}
-                                  </Button>
+                                      style={{ minHeight: 48 }}
+                                    >
+                                      {t.scheduling.confirmPresenceAction}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="xs"
+                                      variant="light"
+                                      color="gray"
+                                      leftSection={
+                                        <IconRefresh
+                                          size={14}
+                                          aria-hidden="true"
+                                        />
+                                      }
+                                      loading={busyGroupAssignment === group.id}
+                                      aria-label={t.scheduling
+                                        .undoConfirmationAria.replace(
+                                          '{name}', groupName,
+                                        )}
+                                      onClick={() => undoGroupAssignment(
+                                        group.id,
+                                      )}
+                                      style={{ minHeight: 48 }}
+                                    >
+                                      {t.scheduling.undoAction}
+                                    </Button>
+                                  )}
                                   <Button
                                     size="xs"
                                     variant="subtle"
@@ -908,54 +975,12 @@ export default function EscalaAtividadePage() {
             </Stack>
           </Modal>
 
-          <Modal
+          <AbsenceNoticeSheet
             opened={absenceTarget !== null}
+            target={absenceTarget}
             onClose={() => setAbsenceTarget(null)}
-            title={absenceTarget
-              ? t.scheduling.absenceModalTitleNamed.replace(
-                '{name}', absenceTarget.name,
-              )
-              : t.scheduling.absenceModalTitle}
-            size="md"
-            closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
-          >
-            <Stack gap="md">
-              <Text size="sm" c="dimmed">
-                {t.scheduling.absenceModalDescription}
-              </Text>
-              {absenceTarget ? (
-                <Text size="sm" fw={600}>
-                  {absenceTarget.name}
-                </Text>
-              ) : null}
-              <TextInput
-                label={t.scheduling.absenceReasonLabel}
-                placeholder={t.scheduling.absenceReasonPlaceholder}
-                value={absenceReason}
-                onChange={(event) => setAbsenceReason(
-                  event.currentTarget.value,
-                )}
-                size="md"
-                styles={{ input: { minHeight: 48 } }}
-              />
-              <Group justify="flex-end" gap="sm">
-                <Button
-                  variant="default"
-                  onClick={() => setAbsenceTarget(null)}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.cancelAction}
-                </Button>
-                <Button
-                  onClick={submitAbsence}
-                  loading={submittingAbsence}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.absenceSubmit}
-                </Button>
-              </Group>
-            </Stack>
-          </Modal>
+            onSubmit={submitAbsence}
+          />
         </Container>
       </Layout>
     </AuthGuard>

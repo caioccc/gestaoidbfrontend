@@ -139,10 +139,12 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.previewImport(1, { ministry_areas: [2] }),
       () => schedulingApi.commitImport(1, { member_ids: [2] }),
       () => schedulingApi.mySchedule(),
-      () => schedulingApi.confirmParticipation(1),
-      () => schedulingApi.confirmParticipation(1, true),
       () => schedulingApi.confirmOnBehalf(1),
-      () => schedulingApi.noticeAbsence(1, { reason_text: 'Compromisso' }),
+      () => schedulingApi.undoConfirmOnBehalf(1),
+      () => schedulingApi.noticeAbsence(1, { reason: 'Compromisso' }),
+      () => schedulingApi.confirmGroupAssignment(1),
+      () => schedulingApi.confirmGroupAssignment(1, true),
+      () => schedulingApi.noticeGroupAssignmentAbsence(1, {}),
       () => schedulingApi.listAbsenceNotices(),
       () => schedulingApi.listAbsenceNotices({ status: 'OPEN' }),
       () => schedulingApi.acknowledgeAbsence(1),
@@ -170,5 +172,18 @@ describe('cliente de API de escalas', () => {
     expect(client.put).toHaveBeenCalled();
     expect(client.patch).toHaveBeenCalled();
     expect(client.delete).toHaveBeenCalled();
+    expect('confirmParticipation' in schedulingApi).toBe(false);
+  });
+
+  it('desfaz confirmação em nome no endpoint confirm-on-behalf', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.post.mockResolvedValue({ data: { id: 1, status: 'PENDING' } });
+
+    await schedulingApi.undoConfirmOnBehalf(7);
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/participations/7/confirm-on-behalf/',
+      { undo: true },
+    );
   });
 });

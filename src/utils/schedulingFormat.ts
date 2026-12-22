@@ -55,3 +55,35 @@ export function formatUpdatedAt(isoTimestamp: string | null): string {
     minute: '2-digit',
   });
 }
+
+const INTL_LOCALES: Record<string, string> = {
+  'pt-br': 'pt-BR',
+  en: 'en-US',
+  es: 'es-ES',
+};
+
+/**
+ * Exibe um timestamp no fuso da igreja (America/Sao_Paulo), sem depender do
+ * fuso local do navegador. Usado no comprovante de registro de ausência.
+ */
+export function formatSchedulingTimestamp(
+  isoTimestamp: string | null | undefined,
+  locale: string = 'pt-br',
+): string {
+  if (!isoTimestamp) return '—';
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return '—';
+  try {
+    return new Intl.DateTimeFormat(INTL_LOCALES[locale] ?? 'pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    return '—';
+  }
+}

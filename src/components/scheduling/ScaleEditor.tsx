@@ -749,6 +749,40 @@ export default function ScaleEditor({
                 </Group>
               </Group>
 
+              <Stack
+                gap={4}
+                role="group"
+                aria-label={deptCanManageAll
+                  ? t.scheduling.peopleInDepartment
+                  : t.scheduling.peopleInGroup}
+              >
+                <Group gap={6} wrap="wrap" align="center">
+                  <Text size="xs" fw={600} c="dimmed">
+                    {deptCanManageAll
+                      ? t.scheduling.peopleInDepartment
+                      : t.scheduling.peopleInGroup}
+                  </Text>
+                  {collaboratorRows.length === 0 ? (
+                    <Text size="xs" c="dimmed">
+                      {deptCanManageAll
+                        ? t.scheduling.noCollaborators
+                        : t.scheduling.noPeopleInGroup}
+                    </Text>
+                  ) : (
+                    collaboratorRows.map((row) => (
+                      <Badge
+                        key={row.value}
+                        size="sm"
+                        variant="light"
+                        color="blue"
+                      >
+                        {row.label}
+                      </Badge>
+                    ))
+                  )}
+                </Group>
+              </Stack>
+
               {section.positions.length === 0 ? (
                 <Text size="sm" c="dimmed">
                   {functions.length === 0
@@ -1391,6 +1425,7 @@ export default function ScaleEditor({
           onSaved={() => {
             const departmentId = collaboratorDepartment.id;
             setCollaboratorDepartment(null);
+            setSavedMessage(t.scheduling.collaboratorSaved);
             loadCandidateRows([departmentId]);
           }}
         />

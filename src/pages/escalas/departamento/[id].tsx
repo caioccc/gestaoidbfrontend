@@ -586,7 +586,11 @@ export default function EscalaDepartamentoPage() {
                 department={department}
                 collaborator={editingCollaborator}
                 fixedTeamId={fixedTeamId}
-                onSaved={reload}
+                onSaved={() => {
+                  setCollaboratorModalOpen(false);
+                  setEditingCollaborator(null);
+                  reload();
+                }}
               />
               <DepartmentImportModal
                 opened={importOpen}

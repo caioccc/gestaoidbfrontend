@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import {
   Alert,
@@ -8,8 +8,10 @@ import {
   Container,
   Group,
   Loader,
+  Modal,
   Stack,
   Text,
+  Textarea,
   ThemeIcon,
 } from '@mantine/core';
 import {
@@ -17,6 +19,8 @@ import {
   IconCalendarEvent,
   IconCheck,
   IconClock,
+  IconCopy,
+  IconDownload,
   IconRefresh,
   IconUserX,
 } from '@tabler/icons-react';
@@ -32,6 +36,7 @@ import type {
   SchedulingParticipationStatus,
 } from '../../types/scheduling';
 import { formatActivityDate } from '../../utils/schedulingFormat';
+import { copyToClipboard } from '../../utils/share';
 
 const STATUS_VISUAL: Record<
   SchedulingParticipationStatus,
@@ -59,6 +64,54 @@ const STATUS_VISUAL: Record<
   },
 };
 
+function localIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function participationStatusLabel(
+  item: SchedulingMyScheduleItem,
+  awaitingLabel: string,
+): string {
+  return item.status === 'PENDING' ? awaitingLabel : item.status_label;
+}
+
+function buildMyScheduleText(
+  items: SchedulingMyScheduleItem[],
+  t: ReturnType<typeof useLanguage>['t'],
+): string {
+  const lines: string[] = [t.scheduling.mySchedulesTitle, ''];
+  items.forEach((item) => {
+    const when = formatActivityDate(
+      item.date,
+      item.start_time,
+      t.scheduling.weekdayShort,
+      { withYear: true },
+    );
+    const status = participationStatusLabel(
+      item, t.scheduling.awaitingLeaderRecordLabel,
+    );
+    lines.push(`${when} — ${item.activity_title}`);
+    lines.push(
+      `${item.department_name} · ${item.function_name}`
+      + (item.team_name ? ` · ${item.team_name}` : ''),
+    );
+    lines.push(
+      `${t.scheduling.statusLabel}: ${status}`
+      + (item.source === 'LEADER' && item.status === 'CONFIRMED'
+        ? ` (${t.scheduling.confirmedByLeader})`
+        : ''),
+    );
+    if (item.location) {
+      lines.push(`${t.scheduling.myScheduleWhereLabel}: ${item.location}`);
+    }
+    lines.push('');
+  });
+  return lines.join('\n').trim();
+}
+
 export default function MinhasEscalasPage() {
   const { t } = useLanguage();
   const router = useRouter();
@@ -67,6 +120,8 @@ export default function MinhasEscalasPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -87,6 +142,44 @@ export default function MinhasEscalasPage() {
       active = false;
     };
   }, [reloadKey]);
+
+  const sortedItems = useMemo(
+    () => [...items].sort((a, b) => (
+      a.date.localeCompare(b.date)
+      || (a.start_time ?? '').localeCompare(b.start_time ?? '')
+      || a.participation - b.participation
+    )),
+    [items],
+  );
+  const nextParticipationId = useMemo(() => {
+    const today = localIsoDate(new Date());
+    return sortedItems.find((item) => item.date >= today)?.participation;
+  }, [sortedItems]);
+  const exportText = useMemo(
+    () => buildMyScheduleText(sortedItems, t),
+    [sortedItems, t],
+  );
+
+  const handleCopy = async () => {
+    try {
+      await copyToClipboard(exportText);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handleDownload = () => {
+    const blob = new Blob([exportText], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'minhas-escalas.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <AuthGuard>
@@ -134,9 +227,25 @@ export default function MinhasEscalasPage() {
               />
             ) : null}
 
-            {!loading && !error && items.length > 0 ? (
+            {!loading && !error && sortedItems.length > 0 ? (
+              <Group justify="flex-end">
+                <Button
+                  variant="light"
+                  leftSection={<IconDownload size={16} aria-hidden="true" />}
+                  onClick={() => {
+                    setCopied(false);
+                    setExportOpen(true);
+                  }}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.myScheduleExportAction}
+                </Button>
+              </Group>
+            ) : null}
+
+            {!loading && !error && sortedItems.length > 0 ? (
               <Stack gap="sm">
-                {items.map((item) => {
+                {sortedItems.map((item) => {
                   const visual = STATUS_VISUAL[item.status];
                   const when = formatActivityDate(
                     item.date,
@@ -180,14 +289,20 @@ export default function MinhasEscalasPage() {
                             </Stack>
                           </Group>
                           <Group gap={6} wrap="wrap">
+                            {item.participation === nextParticipationId ? (
+                              <Badge color="blue" variant="light">
+                                {t.scheduling.myScheduleNextLabel}
+                              </Badge>
+                            ) : null}
                             <Badge
                               color={visual.color}
                               variant="light"
                               leftSection={visual.icon}
                             >
-                              {item.status === 'PENDING'
-                                ? t.scheduling.awaitingLeaderRecordLabel
-                                : item.status_label}
+                              {participationStatusLabel(
+                                item,
+                                t.scheduling.awaitingLeaderRecordLabel,
+                              )}
                             </Badge>
                             {item.source === 'LEADER'
                               && item.status === 'CONFIRMED' ? (
@@ -222,6 +337,56 @@ export default function MinhasEscalasPage() {
               </Stack>
             ) : null}
           </Stack>
+
+          <Modal
+            opened={exportOpen}
+            onClose={() => setExportOpen(false)}
+            title={t.scheduling.myScheduleExportTitle}
+            size="md"
+            closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+          >
+            <Stack gap="md">
+              <Text size="sm" c="dimmed">
+                {t.scheduling.myScheduleExportHint}
+              </Text>
+              <Textarea
+                value={exportText}
+                readOnly
+                rows={8}
+                aria-label={t.scheduling.myScheduleExportTitle}
+                styles={{ input: { minHeight: 48 } }}
+              />
+              {copied ? (
+                <Text size="sm" c="teal" role="status" aria-live="polite">
+                  {t.scheduling.myScheduleCopied}
+                </Text>
+              ) : null}
+              <Group justify="flex-end" gap="sm" wrap="wrap">
+                <Button
+                  variant="default"
+                  onClick={() => setExportOpen(false)}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.exportClose}
+                </Button>
+                <Button
+                  variant="light"
+                  leftSection={<IconDownload size={16} aria-hidden="true" />}
+                  onClick={handleDownload}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.myScheduleDownloadAction}
+                </Button>
+                <Button
+                  leftSection={<IconCopy size={16} aria-hidden="true" />}
+                  onClick={handleCopy}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.myScheduleCopyAction}
+                </Button>
+              </Group>
+            </Stack>
+          </Modal>
         </Container>
       </Layout>
     </AuthGuard>

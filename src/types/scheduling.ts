@@ -598,7 +598,6 @@ export interface SchedulingMyScheduleItem {
   department_name: string;
   function_name: string;
   team_name: string;
-  can_respond?: boolean;
 }
 
 export interface SchedulingParticipationStatusResponse {
@@ -624,6 +623,8 @@ export interface SchedulingAbsenceResponse {
   status: SchedulingAbsenceStatus;
   status_label: string;
   created_at: string;
+  requested_by_name?: string;
+  owner_name?: string;
   participation?: SchedulingParticipationStatusResponse | null;
   group_assignment?: SchedulingGroupAssignmentStatusResponse | null;
 }
@@ -770,8 +771,6 @@ export interface SchedulingCandidates {
 
 export interface SchedulingAbsencePayload {
   reason?: string;
-  reason_text?: string;
-  reason_visibility?: 'DEPARTMENT_PASTOR' | 'DEPARTMENT_PASTOR_ADMIN';
 }
 
 export interface SchedulingCoverageClosePayload {

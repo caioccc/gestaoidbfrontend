@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import { hasMinimumTouchTarget } from '../../test/schedulingA11y';
 import {
   schedulingActivityDetailFixture,
   schedulingDepartmentDetailFixture,
@@ -81,9 +82,23 @@ describe('página de detalhe da atividade', () => {
     apiMocks.getActivity.mockResolvedValue(schedulingActivityDetailFixture);
     apiMocks.confirmOnBehalf.mockResolvedValue({ id: 55, status: 'CONFIRMED' });
     apiMocks.undoConfirmOnBehalf.mockResolvedValue({ id: 55, status: 'PENDING' });
-    apiMocks.noticeAbsence.mockResolvedValue({ id: 3 });
+    apiMocks.noticeAbsence.mockResolvedValue({
+      id: 3,
+      status: 'OPEN',
+      status_label: 'Aberto',
+      created_at: '2026-12-21T15:30:00Z',
+      requested_by_name: 'Liderança Fictícia',
+      owner_name: 'Liderança Fictícia',
+    });
     apiMocks.confirmGroupAssignment.mockResolvedValue({ id: 77, status: 'CONFIRMED' });
-    apiMocks.noticeGroupAssignmentAbsence.mockResolvedValue({ id: 4 });
+    apiMocks.noticeGroupAssignmentAbsence.mockResolvedValue({
+      id: 4,
+      status: 'OPEN',
+      status_label: 'Aberto',
+      created_at: '2026-12-21T16:45:00Z',
+      requested_by_name: 'Liderança Fictícia',
+      owner_name: 'Liderança Fictícia',
+    });
     apiMocks.listDepartments.mockResolvedValue([
       schedulingDepartmentDetailFixture,
     ]);
@@ -322,11 +337,15 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     const actions = await screen.findByRole('group', {
       name: 'Ações de Pessoa Fictícia',
     });
-    fireEvent.click(
-      within(actions).getByRole('button', {
-        name: 'Confirmar presença de Pessoa Fictícia',
-      }),
-    );
+    const confirmButton = within(actions).getByRole('button', {
+      name: 'Confirmar presença de Pessoa Fictícia',
+    });
+    const absenceButton = within(actions).getByRole('button', {
+      name: 'Registrar ausência de Pessoa Fictícia',
+    });
+    expect(hasMinimumTouchTarget(confirmButton)).toBe(true);
+    expect(hasMinimumTouchTarget(absenceButton)).toBe(true);
+    fireEvent.click(confirmButton);
     expect(apiMocks.confirmOnBehalf).toHaveBeenCalledWith(55);
     expect(await screen.findByText('Presença confirmada.')).toBeTruthy();
     const toast = screen.getByTestId('scheduling-action-toast');
@@ -352,6 +371,8 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     expect(
       within(dialog).getByText('Registrar ausência de Pessoa Fictícia'),
     ).toBeTruthy();
+    expect(within(dialog).getByLabelText(/motivo/i)).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/colegas|substitut/i);
     fireEvent.change(
       within(dialog).getByLabelText(/motivo/i),
       { target: { value: 'Compromisso familiar' } },
@@ -364,6 +385,152 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
       reason: 'Compromisso familiar',
     });
     expect(await screen.findByText('Ausência registrada.')).toBeTruthy();
+    expect(await within(dialog).findByText('Ausência registrada')).toBeTruthy();
+    expect(
+      within(dialog).getByText('Liderança Fictícia'),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/21\/12\/2026/)).toBeTruthy();
+  });
+
+  it('envia ausência sem motivo e exibe o comprovante com data, hora e responsável', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Registrar ausência de Pessoa Fictícia',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /registrar ausência/i }),
+    );
+
+    expect(apiMocks.noticeAbsence).toHaveBeenCalledWith(55, {});
+    expect(await within(dialog).findByText('Ausência registrada')).toBeTruthy();
+    expect(
+      within(dialog).getByText('Liderança Fictícia'),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/21\/12\/2026.*12:30/)).toBeTruthy();
+  });
+
+  it('permite desfazer uma confirmação registrada e registrar ausência depois', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [
+        {
+          ...schedulingActivityDetailFixture.departments[0],
+          positions: [
+            {
+              ...schedulingActivityDetailFixture.departments[0].positions[0],
+              people: [
+                {
+                  ...schedulingActivityDetailFixture.departments[0]
+                    .positions[0].people[0],
+                  status: 'CONFIRMED',
+                  status_label: 'Confirmada',
+                  source: 'LEADER',
+                  can_update_status: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect(await screen.findByText('Confirmado pela liderança')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Desfazer confirmação de Pessoa Fictícia',
+      }),
+    );
+    await waitFor(() => expect(apiMocks.undoConfirmOnBehalf)
+      .toHaveBeenCalledWith(55));
+    expect(await screen.findByText('Confirmação desfeita.')).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Registrar ausência de Pessoa Fictícia',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('não mostra ações de confirmação quando can_update_status é falso', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: false,
+      departments: [
+        {
+          ...schedulingActivityDetailFixture.departments[0],
+          positions: [
+            {
+              ...schedulingActivityDetailFixture.departments[0].positions[0],
+              people: [
+                {
+                  ...schedulingActivityDetailFixture.departments[0]
+                    .positions[0].people[0],
+                  can_update_status: false,
+                },
+              ],
+            },
+          ],
+          group_assignments: [{
+            id: 77,
+            team: 2,
+            team_name: 'Câmera',
+            status: 'PENDING' as const,
+            status_label: 'Aguardando confirmação',
+            state: 'PENDING' as const,
+            state_label: 'aguardando confirmação',
+            source: 'APP' as const,
+            can_update_status: false,
+          }],
+        },
+      ],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect((await screen.findAllByText('Pessoa Fictícia')).length)
+      .toBeGreaterThan(0);
+    expect(screen.getByText('Grupo Câmera')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /confirmar presença/i }))
+      .toBeNull();
+    expect(screen.queryByRole('button', { name: /registrar ausência/i }))
+      .toBeNull();
+    expect(screen.queryByRole('button', { name: /desfazer/i })).toBeNull();
+  });
+
+  it('mostra Desfazer e Registrar ausência para grupo confirmado pela liderança', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      departments: [{
+        ...schedulingActivityDetailFixture.departments[0],
+        positions: [],
+        group_assignments: [{
+          id: 77,
+          team: 2,
+          team_name: 'Câmera',
+          status: 'CONFIRMED' as const,
+          status_label: 'Confirmado',
+          state: 'CONFIRMED' as const,
+          state_label: 'confirmado',
+          source: 'LEADER' as const,
+          can_update_status: true,
+        }],
+      }],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect(await screen.findByText('Grupo Câmera')).toBeTruthy();
+    expect(screen.getByText('Confirmado pela liderança')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Desfazer confirmação de Grupo Câmera',
+      }),
+    );
+    await waitFor(() => expect(apiMocks.confirmGroupAssignment)
+      .toHaveBeenCalledWith(77, true));
   });
 
   it('mostra grupo escalado como unidade e confirma com desfazer', async () => {

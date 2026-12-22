@@ -1,4 +1,5 @@
 import React from 'react';
+import { useRouter } from 'next/router';
 import { Container } from '@mantine/core';
 import AuthGuard from '../../components/AuthGuard';
 import Layout from '../../components/Layout';
@@ -9,6 +10,8 @@ import { useLanguage } from '../../i18n';
 
 export default function HistoricoEscalasPage() {
   const { t } = useLanguage();
+  const router = useRouter();
+  const memberEntry = router.query.entry === 'member';
 
   return (
     <AuthGuard>
@@ -19,7 +22,7 @@ export default function HistoricoEscalasPage() {
             title={t.scheduling.historyTitle}
             description={t.scheduling.historyDescription}
           />
-          <SchedulingModuleNav />
+          <SchedulingModuleNav showChurchTab={!memberEntry} />
           <SchedulingEmptyState
             title={t.scheduling.emptyTitle}
             description={t.scheduling.emptyDescription}
