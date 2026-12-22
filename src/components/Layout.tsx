@@ -859,7 +859,17 @@ function HeaderControls() {
           <Menu.Target>
             <UnstyledButton>
               <Flex align="center" gap={8}>
-                <Avatar size="sm" radius="xl" color="blue">
+                <Avatar
+                  size="sm"
+                  radius="xl"
+                  color="blue"
+                  src={user.member_photo || null}
+                  styles={{
+                    image: {
+                      objectPosition: `${user.member_photo_position_x ?? 50}% ${user.member_photo_position_y ?? 50}%`,
+                    },
+                  }}
+                >
                   {user.name?.charAt(0)?.toUpperCase()}
                 </Avatar>
                 <Box style={{ textAlign: "left" }} w={300} visibleFrom="sm">

@@ -40,14 +40,17 @@ import {
   toUpperCamelWords,
 } from '../utils/format';
 import type {
+  AdministrativeRole,
+  CardConfig,
   ChurchEntry,
   EducationLevel,
+  Gender,
   Kinship,
   MaritalStatus,
   Member,
   MemberStatus,
+  MinisterialRole,
   MinistryArea,
-  CardConfig,
 } from '../types';
 import type { ChurchContact } from '../hooks/useChurchCardConfig';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -101,6 +104,12 @@ export interface MemberFormValues {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  ministerial_role: MinisterialRole | '';
+  administrative_role: AdministrativeRole | '';
+  is_leader: boolean;
+  leader_area: string;
+  leader_area_other: string;
   education_level: EducationLevel | '';
   marital_status: MaritalStatus | '';
   marriage_date: Date | null;
@@ -140,6 +149,12 @@ const EMPTY_FORM: MemberFormValues = {
   born_in_city: '',
   born_in_state: '',
   profession: '',
+  gender: '',
+  ministerial_role: 'MEMBRO',
+  administrative_role: '',
+  is_leader: false,
+  leader_area: '',
+  leader_area_other: '',
   education_level: '',
   marital_status: '',
   marriage_date: null,
@@ -234,6 +249,12 @@ export default function MemberFormModal({
     born_in_city: m.born_in_city || '',
     born_in_state: m.born_in_state || '',
     profession: m.profession || '',
+    gender: (m.gender as Gender | '') || '',
+    ministerial_role: (m.ministerial_role as MinisterialRole | '') || 'MEMBRO',
+    administrative_role: (m.administrative_role as AdministrativeRole | '') || '',
+    is_leader: !!m.is_leader,
+    leader_area: m.leader_area ? String(m.leader_area) : (m.leader_area_other ? '__OTHER__' : ''),
+    leader_area_other: m.leader_area_other || '',
     education_level: m.education_level || '',
     marital_status: m.marital_status && MARITAL_STATUS_VALUES.has(m.marital_status)
       ? m.marital_status
@@ -447,7 +468,46 @@ export default function MemberFormModal({
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
     { value: 'RECONCILIACAO', label: t.membersPage.entryReconciliacao },
     { value: 'TRANSFERENCIA', label: t.membersPage.entryTransferencia },
+    { value: 'ECC', label: t.membersPage.entryEcc },
+    { value: 'CONVITE', label: t.membersPage.entryConvite },
+    { value: 'EJC', label: t.membersPage.entryEjc },
+    { value: 'GC', label: t.membersPage.entryGc },
     { value: 'OUTRO', label: t.membersPage.entryOther },
+  ];
+
+  const genderOptions = [
+    { value: 'M', label: t.membersPage.genderMale },
+    { value: 'F', label: t.membersPage.genderFemale },
+  ];
+
+  const ministerialRoleOptions = [
+    { value: 'MEMBRO', label: t.membersPage.ministerialRoleMember },
+    { value: 'AUXILIAR', label: t.membersPage.ministerialRoleAuxiliar },
+    { value: 'DIACONO', label: t.membersPage.ministerialRoleDiacono },
+    { value: 'DIACONISA', label: t.membersPage.ministerialRoleDiaconisa },
+    { value: 'MISSIONARIO', label: t.membersPage.ministerialRoleMissionario },
+    { value: 'EVANGELISTA', label: t.membersPage.ministerialRoleEvangelista },
+    { value: 'PASTOR', label: t.membersPage.ministerialRolePastor },
+    { value: 'PASTORA', label: t.membersPage.ministerialRolePastora },
+    { value: 'BISPO', label: t.membersPage.ministerialRoleBispo },
+  ];
+
+  const administrativeRoleOptions = [
+    { value: 'PRESIDENTE', label: t.membersPage.adminRolePresidente },
+    { value: 'VICE_PRESIDENTE', label: t.membersPage.adminRoleVicePresidente },
+    { value: 'SECRETARIO', label: t.membersPage.adminRoleSecretario },
+    { value: 'TESOUREIRO', label: t.membersPage.adminRoleTesoureiro },
+    { value: 'CONSELHO_FISCAL', label: t.membersPage.adminRoleConselhoFiscal },
+    { value: 'CONSELHO_GERAL', label: t.membersPage.adminRoleConselhoGeral },
+    { value: 'SUPERINTENDENTE_NACIONAL', label: t.membersPage.adminRoleSuperintendenteNacional },
+    { value: 'SUPERVISOR_REGIONAL', label: t.membersPage.adminRoleSupervisorRegional },
+    { value: 'DIRETOR', label: t.membersPage.adminRoleDiretor },
+    { value: 'COORDENADOR', label: t.membersPage.adminRoleCoordenador },
+  ];
+
+  const leaderAreaOptions = [
+    ...areaOptions,
+    { value: '__OTHER__', label: t.membersPage.otherOption },
   ];
 
   const maritalOptions = [
@@ -670,6 +730,18 @@ export default function MemberFormModal({
     born_in_city: toUpperCamelWords(form.values.born_in_city.trim()),
     born_in_state: form.values.born_in_state.trim().toUpperCase(),
     profession: toUpperCamelWords(form.values.profession.trim()),
+    gender: form.values.gender || '',
+    ministerial_role: form.values.ministerial_role || 'MEMBRO',
+    administrative_role: form.values.administrative_role || '',
+    is_leader: form.values.is_leader,
+    leader_area:
+      form.values.is_leader && form.values.leader_area && form.values.leader_area !== '__OTHER__'
+        ? Number(form.values.leader_area)
+        : null,
+    leader_area_other:
+      form.values.is_leader && form.values.leader_area === '__OTHER__'
+        ? toUpperCamelWords(form.values.leader_area_other.trim())
+        : '',
     education_level: form.values.education_level || '',
     marital_status: form.values.marital_status || '',
     marriage_date:
@@ -1044,6 +1116,15 @@ export default function MemberFormModal({
                             form.setFieldValue('cpf', value)
                           }
                         />
+                        <Select
+                          label={t.membersPage.gender}
+                          placeholder={t.membersPage.genderPlaceholder}
+                          clearable
+                          disabled={viewOnly}
+                          data={genderOptions}
+                          data-testid="member-gender"
+                          {...form.getInputProps('gender')}
+                        />
                       </SimpleGrid>
                       <SimpleGrid cols={{ base: 1, sm: 2 }}>
                         <DateInput
@@ -1091,7 +1172,7 @@ export default function MemberFormModal({
                         data-testid="member-education"
                         {...form.getInputProps('education_level')}
                       />
-                    </Stack>
+</Stack>
                   </Grid.Col>
                 </Grid>
               </Stack>
@@ -1179,22 +1260,6 @@ export default function MemberFormModal({
                         />
                       </Grid.Col>
                     </Grid>
-                    <Stack gap="xs" mt="md">
-                      {canEditCoordinates && (
-                        <Button
-                          leftSection={<IconMapPin size={16} />}
-                          onClick={handleGeolocate}
-                          disabled={!hasGeolocateFields}
-                          loading={geocodeUiStatus === 'searching'}
-                          data-testid="member-geolocate"
-                        >
-                          {t.memberMap.geolocate}
-                        </Button>
-                      )}
-                      <Text size="xs" c={geocodeStatusColor}>
-                        {geocodeStatusText}
-                      </Text>
-                    </Stack>
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, md: 5 }}>
                     <Stack
@@ -1233,6 +1298,21 @@ export default function MemberFormModal({
                         {canEditCoordinates
                           ? t.memberMap.formHint
                           : t.memberMap.formHintReadOnly}
+                      </Text>
+                      {canEditCoordinates && (
+                        <Button
+                          leftSection={<IconMapPin size={16} />}
+                          onClick={handleGeolocate}
+                          disabled={!hasGeolocateFields}
+                          loading={geocodeUiStatus === 'searching'}
+                          data-testid="member-geolocate"
+                          fullWidth
+                        >
+                          {t.memberMap.geolocate}
+                        </Button>
+                      )}
+                      <Text size="xs" c={geocodeStatusColor}>
+                        {geocodeStatusText}
                       </Text>
                       <Text
                         size="xs"
@@ -1357,6 +1437,25 @@ export default function MemberFormModal({
                     />
                   )}
                 </SimpleGrid>
+                <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                  <Select
+                    label={t.membersPage.ministerialRole}
+                    placeholder={t.membersPage.ministerialRolePlaceholder}
+                    disabled={viewOnly}
+                    data={ministerialRoleOptions}
+                    data-testid="member-ministerial-role"
+                    {...form.getInputProps('ministerial_role')}
+                  />
+                  <Select
+                    label={t.membersPage.administrativeRole}
+                    placeholder={t.membersPage.administrativeRolePlaceholder}
+                    clearable
+                    disabled={viewOnly}
+                    data={administrativeRoleOptions}
+                    data-testid="member-administrative-role"
+                    {...form.getInputProps('administrative_role')}
+                  />
+                </SimpleGrid>
                 <MultiSelect
                   label={t.membersPage.ministryAreas}
                   placeholder={t.membersPage.ministryAreas}
@@ -1368,6 +1467,48 @@ export default function MemberFormModal({
                   data-testid="member-ministry-areas"
                   {...form.getInputProps('ministry_areas')}
                 />
+                <Switch
+                  label={t.membersPage.isLeader}
+                  description={t.membersPage.isLeaderHint}
+                  checked={form.values.is_leader}
+                  disabled={viewOnly}
+                  data-testid="member-is-leader"
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    form.setFieldValue('is_leader', checked);
+                    if (!checked) {
+                      form.setFieldValue('leader_area', '');
+                      form.setFieldValue('leader_area_other', '');
+                    }
+                  }}
+                />
+                {form.values.is_leader && (
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <Select
+                      label={t.membersPage.leaderArea}
+                      placeholder={t.membersPage.leaderAreaPlaceholder}
+                      clearable
+                      searchable
+                      disabled={viewOnly}
+                      data={leaderAreaOptions}
+                      data-testid="member-leader-area"
+                      value={form.values.leader_area || null}
+                      onChange={(v) => {
+                        form.setFieldValue('leader_area', v ?? '');
+                        if (v !== '__OTHER__') form.setFieldValue('leader_area_other', '');
+                      }}
+                    />
+                    {form.values.leader_area === '__OTHER__' && (
+                      <TextInput
+                        label={t.membersPage.leaderAreaOther}
+                        placeholder={t.membersPage.leaderAreaOtherPlaceholder}
+                        readOnly={viewOnly}
+                        data-testid="member-leader-area-other"
+                        {...form.getInputProps('leader_area_other')}
+                      />
+                    )}
+                  </SimpleGrid>
+                )}
                 <MultiSelect
                   label={t.membersPage.growthGroups}
                   placeholder={t.membersPage.growthGroupsPlaceholder}

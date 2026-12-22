@@ -850,6 +850,10 @@ export type ChurchEntry =
   | 'BATISMO'
   | 'RECONCILIACAO'
   | 'TRANSFERENCIA'
+  | 'ECC'
+  | 'CONVITE'
+  | 'EJC'
+  | 'GC'
   | 'OUTRO';
 
 export type MaritalStatus =
@@ -868,6 +872,31 @@ export type EducationLevel =
   | 'SUPERIOR_INCOMPLETO'
   | 'SUPERIOR'
   | 'POS_GRADUACAO';
+
+export type Gender = 'M' | 'F';
+
+export type MinisterialRole =
+  | 'MEMBRO'
+  | 'AUXILIAR'
+  | 'DIACONO'
+  | 'DIACONISA'
+  | 'MISSIONARIO'
+  | 'EVANGELISTA'
+  | 'PASTOR'
+  | 'PASTORA'
+  | 'BISPO';
+
+export type AdministrativeRole =
+  | 'PRESIDENTE'
+  | 'VICE_PRESIDENTE'
+  | 'SECRETARIO'
+  | 'TESOUREIRO'
+  | 'CONSELHO_FISCAL'
+  | 'CONSELHO_GERAL'
+  | 'SUPERINTENDENTE_NACIONAL'
+  | 'SUPERVISOR_REGIONAL'
+  | 'DIRETOR'
+  | 'COORDENADOR';
 
 export type Kinship =
   | 'CONJUGE'
@@ -895,6 +924,7 @@ export interface MinistryArea {
   id: number;
   church: number;
   name: string;
+  image?: string | null;
   created_at: string;
 }
 
@@ -953,6 +983,16 @@ export interface Member {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender?: Gender | '';
+  gender_display?: string;
+  ministerial_role?: MinisterialRole | '';
+  ministerial_role_display?: string;
+  administrative_role?: AdministrativeRole | '';
+  administrative_role_display?: string;
+  is_leader?: boolean;
+  leader_area?: number | null;
+  leader_area_name?: string;
+  leader_area_other?: string;
   education_level: EducationLevel | '';
   education_level_display: string;
   marital_status: MaritalStatus | '';
