@@ -107,14 +107,14 @@ export default function SundaySchoolPage() {
       <Layout>
         <PageHeader title={t.sundaySchool.title} description={t.sundaySchool.subtitle} />
         <Tabs value={tab} onChange={setTab} variant="default" mb="lg">
-          <Tabs.List>
-            <Tabs.Tab value="classes" leftSection={<IconChecklist size={16} />}>
+          <Tabs.List style={{ flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden' }}>
+            <Tabs.Tab value="classes" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconChecklist size={16} />}>
               {t.sundaySchool.tabClasses}
             </Tabs.Tab>
-            <Tabs.Tab value="students" leftSection={<IconUsers size={16} />}>
+            <Tabs.Tab value="students" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconUsers size={16} />}>
               {t.sundaySchool.tabStudents}
             </Tabs.Tab>
-            <Tabs.Tab value="report" leftSection={<IconReportAnalytics size={16} />}>
+            <Tabs.Tab value="report" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconReportAnalytics size={16} />}>
               {t.sundaySchool.tabReport}
             </Tabs.Tab>
           </Tabs.List>

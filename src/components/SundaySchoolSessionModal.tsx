@@ -4,24 +4,29 @@ import {
   Badge,
   Box,
   Button,
-  Card,
-  Grid,
   Group,
   Modal,
-  NumberInput,
-  ScrollArea,
+  Paper,
+  SimpleGrid,
+  UnstyledButton,
   Stack,
   Switch,
   Text,
   Textarea,
   TextInput,
-  Tooltip,
 } from '@mantine/core';
-import { IconBrandWhatsapp, IconDeviceFloppy } from '@tabler/icons-react';
+import {
+  IconBrandWhatsapp,
+  IconChecks,
+  IconDeviceFloppy,
+  IconMinus,
+  IconPlus,
+} from '@tabler/icons-react';
+import { useIsCompactList } from '../hooks/useListBreakpoint';
 import { accountsApi } from '../api/accounts';
 import { useLanguage } from '../i18n';
 import type { SundaySchoolAttendance, SundaySchoolSession } from '../types';
-import { toSentenceCase, toUpperCamelWords } from '../utils/format';
+import { formatBRL, toSentenceCase, toUpperCamelWords } from '../utils/format';
 import { SkeletonActionRows, SkeletonFormFields } from './LoadingSkeleton';
 import { useFeedback } from '../hooks/useFeedback';
 
@@ -41,6 +46,52 @@ function formatDate(value: string): string {
   return `${day}/${month}/${year}`;
 }
 
+function Stepper({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <TextInput
+      label={label}
+      inputMode="numeric"
+      value={String(value)}
+      onChange={(e) => onChange(Number(e.currentTarget.value.replace(/\D/g, '')))}
+      onFocus={(e) => e.currentTarget.select()}
+      size="md"
+      styles={{ input: { textAlign: 'center' } }}
+      leftSectionWidth={44}
+      leftSectionPointerEvents="all"
+      leftSection={
+        <ActionIcon
+          variant="light"
+          size="lg"
+          disabled={value <= 0}
+          onClick={() => onChange(Math.max(0, value - 1))}
+          aria-label={`${label} -1`}
+        >
+          <IconMinus size={18} />
+        </ActionIcon>
+      }
+      rightSectionWidth={44}
+      rightSection={
+        <ActionIcon
+          variant="light"
+          size="lg"
+          onClick={() => onChange(value + 1)}
+          aria-label={`${label} +1`}
+        >
+          <IconPlus size={18} />
+        </ActionIcon>
+      }
+    />
+  );
+}
+
 export default function SundaySchoolSessionModal({
   opened,
   onClose,
@@ -51,6 +102,7 @@ export default function SundaySchoolSessionModal({
 }: SundaySchoolSessionModalProps) {
   const { t } = useLanguage();
   const fb = useFeedback();
+  const isCompact = useIsCompactList();
   const [session, setSession] = useState<SundaySchoolSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -137,12 +189,19 @@ export default function SundaySchoolSessionModal({
       onClose={onClose}
       size="xl"
       centered
+      fullScreen={isCompact}
+      styles={{ header: { background: 'var(--mantine-color-body)', zIndex: 10 } }}
       title={
         <Stack gap={2}>
           <Text fw={700}>{t.sundaySchool.tabClasses}</Text>
           <Text size="xs" c="dimmed">
             {className} • {formatDate(date)}
           </Text>
+          {session ? (
+            <Badge color="teal" variant="light" size="lg" aria-live="polite">
+              {t.sundaySchool.present}: {presentCount}/{attendance.length}
+            </Badge>
+          ) : null}
         </Stack>
       }
     >
@@ -165,19 +224,6 @@ export default function SundaySchoolSessionModal({
           </Stack>
         ) : (
         <Stack gap="md">
-          {session && (
-            <Group gap="xs" wrap="wrap">
-              <Badge color="blue" variant="light">
-                {presentCount}/{attendance.length} • {t.sundaySchool.present}
-              </Badge>
-              {attendance.length === 0 ? (
-                <Badge color="gray" variant="light">
-                  {t.sundaySchool.noStudents}
-                </Badge>
-              ) : null}
-            </Group>
-          )}
-
           <TextInput
             label={t.sundaySchool.topicLabel}
             placeholder={t.sundaySchool.topicPlaceholder}
@@ -185,107 +231,93 @@ export default function SundaySchoolSessionModal({
             onChange={(e) => setTopic(e.currentTarget.value)}
           />
 
-          <Grid>
-            <Grid.Col span={{ base: 6, md: 3 }}>
-              <NumberInput
-                label={t.sundaySchool.bibles}
-                min={0}
-                value={bibles}
-                onChange={(v) => setBibles(Number(v) || 0)}
-              />
-            </Grid.Col>
-            <Grid.Col span={{ base: 6, md: 3 }}>
-              <NumberInput
-                label={t.sundaySchool.magazines}
-                min={0}
-                value={magazines}
-                onChange={(v) => setMagazines(Number(v) || 0)}
-              />
-            </Grid.Col>
-            <Grid.Col span={{ base: 6, md: 3 }}>
-              <NumberInput
-                label={t.sundaySchool.visitors}
-                min={0}
-                value={visitors}
-                onChange={(v) => setVisitors(Number(v) || 0)}
-              />
-            </Grid.Col>
-            <Grid.Col span={{ base: 6, md: 3 }}>
-              <NumberInput
-                label={t.sundaySchool.offering}
-                min={0}
-                decimalScale={2}
-                prefix="R$ "
-                value={offering}
-                onChange={(v) => setOffering(v === '' ? '' : String(v))}
-              />
-            </Grid.Col>
-          </Grid>
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
+            <Stepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
+            <Stepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
+            <Stepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
+            <TextInput
+              label={t.sundaySchool.offering}
+              inputMode="decimal"
+              size="md"
+              placeholder={formatBRL(0)}
+              value={offering ? formatBRL(Number(offering)) : ''}
+              onChange={(e) => {
+                const cents = Number(e.currentTarget.value.replace(/\D/g, ''));
+                setOffering(cents ? (cents / 100).toFixed(2) : '');
+              }}
+            />
+          </SimpleGrid>
 
           {attendance.length > 0 ? (
-            <ScrollArea.Autosize mah={360} type="auto">
-              <Stack gap="xs">
-                {attendance.map((a) => (
-                  <Card key={a.id} withBorder radius="md" p="xs">
-                    <Group justify="space-between" wrap="wrap" gap="sm">
-                      <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 160 }}>
-                        <Switch
-                          checked={a.is_present}
-                          onChange={() => toggle(a.id, 'is_present')}
-                          size="lg"
-                          onLabel="P"
-                          offLabel="F"
-                          color="teal"
-                        />
-                        <Text fw={600} size="sm" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <Stack gap="xs">
+              <Button
+                variant="light"
+                color="teal"
+                size="md"
+                leftSection={<IconChecks size={18} />}
+                disabled={presentCount === attendance.length}
+                onClick={() =>
+                  setAttendance((prev) => prev.map((a) => ({ ...a, is_present: true })))
+                }
+              >
+                {t.sundaySchool.markAllPresent}
+              </Button>
+              {attendance.map((a) => (
+                <Paper
+                  key={a.id}
+                  withBorder
+                  radius="md"
+                  bg={`var(--mantine-color-${a.is_present ? 'teal' : 'yellow'}-light)`}
+                >
+                  <Group gap="xs" wrap="nowrap" pr="xs">
+                    <UnstyledButton
+                      onClick={() => toggle(a.id, 'is_present')}
+                      aria-pressed={a.is_present}
+                      p="sm"
+                      mih={52}
+                      style={{ flex: 1, minWidth: 0 }}
+                    >
+                      <Group justify="space-between" wrap="nowrap" gap="xs">
+                        <Text fw={600} size="sm">
                           {a.student_name}
                         </Text>
+                        <Badge color={a.is_present ? 'teal' : 'yellow'} variant="filled">
+                          {a.is_present ? t.sundaySchool.present : t.sundaySchool.absent}
+                        </Badge>
                       </Group>
-                      <Group gap="xs" wrap="wrap">
-                        {a.whatsapp_url ? (
-                          <Tooltip
-                            label={t.sundaySchool.absentWhatsAppTooltip}
-                            disabled={a.is_present}
-                          >
-                            <ActionIcon
-                              component="a"
-                              href={a.whatsapp_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              variant="light"
-                              color="green"
-                              size="md"
-                            >
-                              <IconBrandWhatsapp size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                        ) : null}
-                        {a.is_present ? (
-                          <>
-                            <Switch
-                              label={t.sundaySchool.broughtBible}
-                              checked={a.brought_bible}
-                              onChange={() => toggle(a.id, 'brought_bible')}
-                              size="xs"
-                            />
-                            <Switch
-                              label={t.sundaySchool.broughtMagazine}
-                              checked={a.brought_magazine}
-                              onChange={() => toggle(a.id, 'brought_magazine')}
-                              size="xs"
-                            />
-                          </>
-                        ) : (
-                          <Badge color="gray" variant="light" size="sm">
-                            {t.sundaySchool.absent}
-                          </Badge>
-                        )}
-                      </Group>
+                    </UnstyledButton>
+                    {!a.is_present && a.whatsapp_url ? (
+                      <ActionIcon
+                        component="a"
+                        href={a.whatsapp_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="subtle"
+                        color="green"
+                        size="xl"
+                        aria-label={t.sundaySchool.absentWhatsAppTooltip}
+                      >
+                        <IconBrandWhatsapp size={20} />
+                      </ActionIcon>
+                    ) : null}
+                  </Group>
+                  {a.is_present ? (
+                    <Group gap="lg" px="sm" pb="sm">
+                      <Switch
+                        label={t.sundaySchool.broughtBible}
+                        checked={a.brought_bible}
+                        onChange={() => toggle(a.id, 'brought_bible')}
+                      />
+                      <Switch
+                        label={t.sundaySchool.broughtMagazine}
+                        checked={a.brought_magazine}
+                        onChange={() => toggle(a.id, 'brought_magazine')}
+                      />
                     </Group>
-                  </Card>
-                ))}
-              </Stack>
-            </ScrollArea.Autosize>
+                  ) : null}
+                </Paper>
+              ))}
+            </Stack>
           ) : (
             <Text size="sm" c="dimmed">
               {t.sundaySchool.noStudents}
@@ -300,14 +332,26 @@ export default function SundaySchoolSessionModal({
             maxRows={4}
           />
 
-          <Button
-            leftSection={<IconDeviceFloppy size={16} />}
-            loading={saving}
-            onClick={save}
-            fullWidth
+          <Box
+            pos="sticky"
+            bottom={0}
+            mx="calc(var(--mantine-spacing-md) * -1)"
+            mb="calc(var(--mantine-spacing-md) * -1)"
+            p="md"
+            bg="var(--mantine-color-body)"
+            style={{ zIndex: 10, borderTop: '1px solid var(--mantine-color-default-border)' }}
           >
-            {t.sundaySchool.saveAttendance}
-          </Button>
+            <Button
+              leftSection={<IconDeviceFloppy size={16} />}
+              loading={saving}
+              disabled={!session}
+              onClick={save}
+              size="md"
+              fullWidth
+            >
+              {t.sundaySchool.saveAttendance}
+            </Button>
+          </Box>
         </Stack>
       )}
     </Modal>

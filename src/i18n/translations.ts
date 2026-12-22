@@ -170,6 +170,7 @@ const pt = {
     back: 'Voltar ao site',
   },
   sundaySchool: {
+    markAllPresent: 'Marcar todos presentes',
     title: 'Escola Bíblica (EBD)',
     subtitle: 'Classes, chamada dominical e relatório mensal de assiduidade',
     tabClasses: 'Classes & Chamada',
@@ -4125,6 +4126,7 @@ const en: TranslationDict = {
     back: 'Back to site',
   },
   sundaySchool: {
+    markAllPresent: 'Mark all present',
     title: 'Sunday School',
     subtitle: 'Classes, Sunday call roll and monthly attendance report',
     tabClasses: 'Classes & Call Roll',
@@ -8066,6 +8068,7 @@ users: 'Usuarios y Permisos',
     back: 'Volver al sitio',
   },
   sundaySchool: {
+    markAllPresent: 'Marcar todos como presentes',
     title: 'Escuela Bíblica (EDB)',
     subtitle: 'Clases, llamada dominical e informe mensual de asistencia',
     tabClasses: 'Clases y Llamada',
