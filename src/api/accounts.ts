@@ -752,10 +752,10 @@ export const accountsApi = {
   churchMinistryAreas: (churchId: number): Promise<MinistryArea[]> =>
     apiClient.get(`/api/accounts/churches/${churchId}/ministry-areas/`).then((r) => r.data),
 
-  createChurchMinistryArea: (churchId: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  createChurchMinistryArea: (churchId: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.post(`/api/accounts/churches/${churchId}/ministry-areas/`, payload).then((r) => r.data),
 
-  updateChurchMinistryArea: (churchId: number, id: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  updateChurchMinistryArea: (churchId: number, id: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.patch(`/api/accounts/churches/${churchId}/ministry-areas/${id}/`, payload).then((r) => r.data),
 
   deleteChurchMinistryArea: (churchId: number, id: number): Promise<void> =>
@@ -764,10 +764,10 @@ export const accountsApi = {
   ministryAreas: (): Promise<MinistryArea[]> =>
     apiClient.get('/api/accounts/ministry-areas/').then((r) => r.data),
 
-  createMinistryArea: (payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  createMinistryArea: (payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.post('/api/accounts/ministry-areas/', payload).then((r) => r.data),
 
-  updateMinistryArea: (id: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  updateMinistryArea: (id: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.patch(`/api/accounts/ministry-areas/${id}/`, payload).then((r) => r.data),
 
   deleteMinistryArea: (id: number): Promise<void> =>

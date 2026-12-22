@@ -38,6 +38,10 @@ export interface UserSession {
   can_manage_church_users?: boolean;
   assignable_roles?: Role[];
   can_access_sede_congregations?: boolean;
+  member_id?: number | null;
+  member_photo?: string | null;
+  member_photo_position_x?: number;
+  member_photo_position_y?: number;
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;

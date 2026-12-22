@@ -474,7 +474,7 @@ async function drawFacesPages(pdf: jsPDF, nodes: HTMLElement[]): Promise<number>
         row += 1;
       }
     } catch {
-      // pula carteirinha com falha de captura para n?o abortar o lote
+      // pula carteirinha com falha de captura para não abortar o lote
     }
   }
   return count;
