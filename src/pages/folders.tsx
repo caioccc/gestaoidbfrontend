@@ -309,7 +309,7 @@ export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
   );
 
   return (
-    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'TESOUREIRO', 'SECRETARIA']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'TESOUREIRO', 'SECRETARIA', 'LIDER']}>
       <Layout>
         <PageHeader title={t.folders.title} description={t.folders.subtitle}>
           <Group gap="xs" wrap="nowrap">

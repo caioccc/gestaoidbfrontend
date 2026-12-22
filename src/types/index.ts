@@ -14,6 +14,7 @@ export type Role =
   | 'PROFESSOR_EBD'
   | 'PROFESSOR_CFO'
   | 'LIDER_CFO'
+  | 'LIDER'
   | 'LIDER_GERAL_GC'
   | 'LIDER_GC';
 
@@ -1312,6 +1313,9 @@ export type AppAlertType =
   | 'loan_return_today'
   | 'loan_return_soon'
   | 'loan_return_overdue'
+  | 'library_loan_return_today'
+  | 'library_loan_return_soon'
+  | 'library_loan_return_overdue'
   | 'visitor_sla_critical'
   | 'visitor_unassigned';
 
@@ -1446,6 +1450,183 @@ export interface MemberDocument {
   uploaded_by: number | null;
   uploaded_by_name: string;
   uploaded_at: string;
+}
+
+export interface Shelf {
+  id: number;
+  church: number;
+  name: string;
+  code: string;
+  room: string;
+  bookcase: string;
+  shelf: string;
+  notes: string;
+  is_active: boolean;
+  books_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type BookAvailability = 'available' | 'loaned' | 'unavailable';
+export type BookCondition = 'NEW' | 'GOOD' | 'DAMAGED' | 'LOST' | 'DISCARDED';
+
+export interface Book {
+  id: number;
+  church: number;
+  shelf: number | null;
+  shelf_name: string;
+  shelf_label: string;
+  shelf_position: number | null;
+  title: string;
+  subtitle: string;
+  authors: string;
+  isbn: string;
+  isbn_display: string;
+  copy_code: string;
+  publisher: string;
+  edition: string;
+  publication_year: number | null;
+  language: string;
+  pages: number | null;
+  subject: string;
+  acquired_at: string | null;
+  acquisition_source: string;
+  value: string | null;
+  classification: string;
+  cutter: string;
+  call_number: string;
+  cover: string | null;
+  cover_url: string | null;
+  condition: BookCondition;
+  condition_display: string;
+  availability: BookAvailability;
+  notes: string;
+  current_loan: {
+    loan_id: number;
+    borrower_display: string;
+    borrowed_at: string;
+    expected_return: string;
+  } | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type BookLoanStatus = 'active' | 'overdue' | 'returned';
+
+export interface BookLoan {
+  id: number;
+  book: number;
+  book_title: string;
+  book_isbn: string;
+  book_call_number: string;
+  member: number | null;
+  member_name: string | null;
+  borrower_name: string;
+  borrower_phone: string;
+  borrower_display: string;
+  contact_phone: string | null;
+  whatsapp_url: string | null;
+  borrowed_at: string;
+  expected_return: string;
+  returned_at: string | null;
+  status: BookLoanStatus;
+  notes: string;
+  created_by_name: string | null;
+  returned_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LibraryPublicLink {
+  hash: string;
+  url: string;
+}
+
+export interface LibraryPublicBook {
+  title: string;
+  authors: string;
+  isbn: string;
+  isbn_display: string;
+  publisher: string;
+  edition: string;
+  publication_year: number | null;
+  classification: string;
+  cutter: string;
+  call_number: string;
+  shelf_label: string;
+  availability: BookAvailability;
+}
+
+export interface LibraryPublicCatalogResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  church_name: string;
+  results: LibraryPublicBook[];
+}
+
+export interface ShelfPayload {
+  name: string;
+  code: string;
+  room?: string;
+  bookcase?: string;
+  shelf?: string;
+  notes?: string;
+  is_active?: boolean;
+}
+
+export interface BookPayload {
+  shelf?: number | null;
+  shelf_position?: number | null;
+  title: string;
+  subtitle?: string;
+  authors: string;
+  isbn?: string;
+  copy_code?: string;
+  publisher?: string;
+  edition?: string;
+  publication_year?: number | null;
+  language?: string;
+  pages?: number | null;
+  subject?: string;
+  acquired_at?: string | null;
+  acquisition_source?: string;
+  value?: string | number | null;
+  classification?: string;
+  cutter?: string;
+  cover?: File | null;
+  condition?: BookCondition;
+  notes?: string;
+}
+
+export interface BookLoanPayload {
+  book: number;
+  member?: number | null;
+  borrower_name?: string;
+  borrower_phone?: string;
+  borrowed_at: string;
+  expected_return: string;
+  notes?: string;
+}
+
+export interface SuggestOrderPayload {
+  shelf?: number | null;
+  classification?: string;
+  cutter?: string;
+  authors?: string;
+  title?: string;
+  subject?: string;
+}
+
+export interface SuggestOrderResponse {
+  classification: string;
+  cutter: string;
+  call_number: string;
+  shelf: number | null;
+  shelf_name: string;
+  shelf_position: number | null;
+  reason: string;
+  natural_sort_key: string;
 }
 
 export interface BirthdayMember {

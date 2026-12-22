@@ -67,6 +67,9 @@ const APP_ROUTES = [
   '/prayer-requests',
   '/settings',
   '/validation',
+  '/library/books',
+  '/library/loans',
+  '/library/shelves',
   '/cfo',
   '/cfo/academico',
   '/cfo/matriculas',
@@ -108,6 +111,7 @@ const PUBLIC_ROUTES = [
   '/check-in/[token]',
   '/inscricao/[token]',
   '/cfo/requerimento/[token]',
+  '/catalogo-livros/[hash]',
   '/cartao',
   '/cartao/[token]',
   '/midias',
@@ -121,6 +125,7 @@ const ALL_ROLES = [
   'PASTOR',
   'ADMIN_TECNICO',
   'SECRETARIA',
+  'LIDER',
   'TESOUREIRO',
   'INTERCESSAO',
   'LOUVOR',
@@ -128,15 +133,20 @@ const ALL_ROLES = [
   'PROFESSOR_EBD',
 ];
 
+const LIBRARY_ACCESS_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER', 'ADMIN'];
+
 const ROUTE_ROLES: Record<string, string[]> = {
-  '/sunday-school': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD'],
-  '/growth-groups': ['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER_GERAL_GC', 'LIDER_GC'],
-  // Módulos de secretaria/administrativa: PROFESSOR_EBD fica de fora.
+  '/sunday-school': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD', 'LIDER'],
+  '/growth-groups': ['MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER', 'LIDER_GERAL_GC', 'LIDER_GC'],
+  // M��dulos de secretaria/administrativa: PROFESSOR_EBD fica de fora.
   '/cultos': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
   '/atas': ALL_ROLES.filter((r) => r !== 'PROFESSOR_EBD'),
-  '/folders': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'],
-  '/medias': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'],
-  '/admin/events/[eventId]/check-in': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'ADMIN'],
+  '/folders': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER'],
+  '/medias': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER'],
+  '/library/books': LIBRARY_ACCESS_ROLES,
+  '/library/loans': LIBRARY_ACCESS_ROLES,
+  '/library/shelves': LIBRARY_ACCESS_ROLES,
+  '/admin/events/[eventId]/check-in': ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER', 'ADMIN'],
 };
 
 const PUBLIC_ROOT_ID = 'public-root';

@@ -478,7 +478,7 @@ export default function PrayerRequestsPage() {
   );
 
   return (
-    <AuthGuard roles={['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA']}>
+    <AuthGuard roles={['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER']}>
       <>
         <PageHeader title={t.prayerRequestsPage.title} description={t.prayerRequestsPage.subtitle}>
           {isCompact ? (

@@ -45,8 +45,9 @@ export interface UserSession {
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
-const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
-const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA'] as const;
+const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN_TECNICO', 'LIDER', 'ADMIN'] as const;
+const LIBRARY_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER', 'ADMIN'] as const;
+const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER'] as const;
 const MUSIC_MANAGER_ROLES = ['LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
 const MUSIC_VIEW_ROLES = ['MUSICO', 'LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
 
@@ -155,6 +156,7 @@ export function useRoleHelpers(user: UserSession | null) {
     isAdmin || (role !== null && (roles as string[]).includes(role));
   const canFinance = hasRole(...FINANCE_ROLES);
   const canSecretary = hasRole(...SECRETARY_ROLES);
+  const canManageLibrary = hasRole(...LIBRARY_ROLES);
   const canIntercession = hasRole(...INTERCESSION_ROLES);
   const canManageMusic = hasRole(...MUSIC_MANAGER_ROLES);
   const canViewMusic = hasRole(...MUSIC_VIEW_ROLES);
@@ -199,6 +201,7 @@ export function useRoleHelpers(user: UserSession | null) {
     can,
     canFinance,
     canSecretary,
+    canManageLibrary,
     canIntercession,
     canManageMusic,
     canViewMusic,

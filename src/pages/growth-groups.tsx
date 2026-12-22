@@ -111,7 +111,7 @@ export default function GrowthGroupsPage() {
 
   const isAdmin = !!user?.is_staff;
   const role = (user?.role || '') as string;
-  const canManageAll = isAdmin || ['PASTOR','ADMIN_TECNICO','SECRETARIA','LIDER_GERAL_GC'].includes(role);
+  const canManageAll = isAdmin || ['PASTOR','ADMIN_TECNICO','SECRETARIA','LIDER','LIDER_GERAL_GC'].includes(role);
   const canEditAny = canManageAll || role === 'TESOUREIRO' || role === 'LIDER_GC';
   const canDelete = canManageAll; // tesoureiro e l��der de GC nǜo excluem
   const canDeleteMeeting = isAdmin || role === 'LIDER_GERAL_GC';

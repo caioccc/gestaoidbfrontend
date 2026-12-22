@@ -61,6 +61,7 @@ import {
   IconUserCircle,
     IconChartFunnel,
     IconQrcode,
+    IconBuildingWarehouse,
   } from "@tabler/icons-react";
 import { useAuth, useRoleHelpers } from "../contexts/AuthContext";
 import { layoutRoleVisibility } from "../utils/rolePermissions";
@@ -185,6 +186,7 @@ function SidebarContent({
     canSeePrayerRequests,
     canSeeUsers,
   } = layoutRoleVisibility(user);
+  const canSeeLibrary = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER');
   const isMusicRole = user?.role === "MUSICO" || user?.role === "LOUVOR";
   const isEbdRole = user?.role === "PROFESSOR_EBD";
   const hideDashboard = isMusicRole || user?.role === "INTERCESSAO" || isEbdRole;
@@ -252,7 +254,7 @@ function SidebarContent({
           icon: <IconListCheck size={18} />,
           href: "/events",
           fixed: true,
-          roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "ADMIN"],
+          roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER", "ADMIN"],
         } as NavItem,
       ],
     },
@@ -267,100 +269,131 @@ function SidebarContent({
                 label: t.nav.members,
                 icon: <IconUsersGroup size={18} />,
                 href: "/members",
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.memberReports,
                 icon: <IconChartPie size={18} />,
                 href: "/members-reports",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.visitors,
                 icon: <IconChartFunnel size={18} />,
                 href: "/visitors",
                 fixed: true,
-                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.invites,
                 icon: <IconQrcode size={18} />,
                 href: "/convites",
                 fixed: true,
-                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.cultos,
                 icon: <IconBuildingChurch size={18} />,
                 href: "/cultos",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.inventory,
                 icon: <IconPackage size={18} />,
                 href: "/inventory",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.minutes,
                 icon: <IconFileText size={18} />,
                 href: "/atas",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.folders.navTitle,
                 icon: <IconFolders size={18} />,
                 href: "/folders",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.media,
                 icon: <IconPhoto size={18} />,
                 href: "/medias",
                 fixed: true,
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.certificates,
                 icon: <IconCertificate size={18} />,
                 href: "/certificates",
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.links,
                 icon: <IconLink size={18} />,
                 href: "/links",
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.growthGroups,
                 icon: <IconHomeHeart size={18} />,
                 href: "/growth-groups",
                 fixed: true,
-                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD", "LIDER_GERAL_GC", "LIDER_GC"],
+                roles: ["MEMBRO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "INTERCESSAO", "PROFESSOR_EBD", "LIDER", "LIDER_GERAL_GC", "LIDER_GC"],
               } as NavItem,
               {
                 label: t.nav.visitation,
                 icon: <IconMap size={18} />,
                 href: "/visitation",
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "INTERCESSAO"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "INTERCESSAO", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.prayerRequests,
                 icon: <IconPray size={18} />,
                 href: "/prayer-requests",
-                roles: ["INTERCESSAO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA"],
+                roles: ["INTERCESSAO", "PASTOR", "ADMIN_TECNICO", "SECRETARIA", "LIDER"],
               } as NavItem,
               {
                 label: t.nav.sundaySchool,
                 icon: <IconSchool size={18} />,
                 href: "/sunday-school",
-                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "PROFESSOR_EBD"],
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "PROFESSOR_EBD", "LIDER"],
+              } as NavItem,
+            ],
+          },
+        ]
+      : []),
+    ...(showChurchSections && canSeeLibrary
+      ? [
+          {
+            title: t.section.library,
+            requiresChurch: true,
+            items: [
+              {
+                label: t.nav.libraryBooks,
+                icon: <IconBooks size={18} />,
+                href: "/library/books",
+                fixed: true,
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
+              } as NavItem,
+              {
+                label: t.nav.libraryLoans,
+                icon: <IconArrowUpCircle size={18} />,
+                href: "/library/loans",
+                fixed: true,
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
+              } as NavItem,
+              {
+                label: t.nav.libraryShelves,
+                icon: <IconBuildingWarehouse size={18} />,
+                href: "/library/shelves",
+                fixed: true,
+                roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "TESOUREIRO", "LIDER"],
               } as NavItem,
             ],
           },

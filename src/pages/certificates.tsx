@@ -66,7 +66,7 @@ export default function CertificatesPage() {
   }, [router.query.tab]);
 
   return (
-    <AuthGuard roles={["PASTOR", "ADMIN_TECNICO", "SECRETARIA"]}>
+    <AuthGuard roles={["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "LIDER"]}>
       <Layout>
         <PageHeader
           title={t.certificates.title}
