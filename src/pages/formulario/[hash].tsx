@@ -15,6 +15,7 @@ import {
   Skeleton,
   Stack,
   Stepper,
+  Switch,
   Table,
   Text,
   TextInput,
@@ -46,7 +47,7 @@ import {
   toSentenceCase,
   toUpperCamelWords,
 } from '../../utils/format';
-import type { Kinship, Member, PublicFormMeta, PublicFormPrefill } from '../../types';
+import type { Gender, Kinship, Member, PublicFormMeta, PublicFormPrefill } from '../../types';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   buildMemberGeocodeQuery,
@@ -73,6 +74,10 @@ interface FormValues {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  is_leader: boolean;
+  leader_area: string;
+  leader_area_other: string;
   education_level: string | null;
   marital_status: string | null;
   marriage_date: Date | null;
@@ -105,6 +110,10 @@ const EMPTY_FORM: FormValues = {
   born_in_city: '',
   born_in_state: '',
   profession: '',
+  gender: '',
+  is_leader: false,
+  leader_area: '',
+  leader_area_other: '',
   education_level: null,
   marital_status: null,
   marriage_date: null,
@@ -152,6 +161,14 @@ const buildCompletionValues = (prefill: PublicFormPrefill): FormValues => ({
   born_in_city: prefill.born_in_city || '',
   born_in_state: prefill.born_in_state || '',
   profession: prefill.profession || '',
+  gender: prefill.gender || '',
+  is_leader: !!prefill.is_leader,
+  leader_area: prefill.leader_area
+    ? String(prefill.leader_area)
+    : prefill.leader_area_other
+      ? '__OTHER__'
+      : '',
+  leader_area_other: prefill.leader_area_other || '',
   education_level: prefill.education_level || null,
   marital_status: prefill.marital_status || null,
   marriage_date: toDateValue(prefill.marriage_date),
@@ -258,6 +275,19 @@ export default function PublicMemberFormPage() {
     { value: 'SUPERIOR_INCOMPLETO', label: t.membersPage.collegeIncomplete },
     { value: 'SUPERIOR', label: t.membersPage.college },
     { value: 'POS_GRADUACAO', label: t.membersPage.graduate },
+  ];
+
+  const genderOptions = [
+    { value: 'M', label: t.membersPage.genderMale },
+    { value: 'F', label: t.membersPage.genderFemale },
+  ];
+
+  const leaderAreaOptions = [
+    ...(meta?.leader_area_options || []).map((area) => ({
+      value: String(area.id),
+      label: area.name,
+    })),
+    { value: '__OTHER__', label: t.membersPage.otherOption },
   ];
 
   const maritalOptions = [
@@ -440,6 +470,18 @@ export default function PublicMemberFormPage() {
     born_in_city: toUpperCamelWords(form.values.born_in_city.trim()),
     born_in_state: form.values.born_in_state.trim().toUpperCase(),
     profession: toUpperCamelWords(form.values.profession.trim()),
+    gender: form.values.gender,
+    is_leader: form.values.is_leader,
+    leader_area:
+      form.values.is_leader &&
+      form.values.leader_area &&
+      form.values.leader_area !== '__OTHER__'
+        ? Number(form.values.leader_area)
+        : null,
+    leader_area_other:
+      form.values.is_leader && form.values.leader_area === '__OTHER__'
+        ? toUpperCamelWords(form.values.leader_area_other.trim())
+        : '',
     education_level: form.values.education_level || '',
     marital_status: form.values.marital_status || '',
     marriage_date:
@@ -525,6 +567,13 @@ export default function PublicMemberFormPage() {
     born_in_city: form.values.born_in_city,
     born_in_state: form.values.born_in_state,
     profession: form.values.profession,
+    gender: form.values.gender,
+    is_leader: form.values.is_leader,
+    leader_area:
+      form.values.leader_area && form.values.leader_area !== '__OTHER__'
+        ? Number(form.values.leader_area)
+        : null,
+    leader_area_other: form.values.leader_area_other,
     education_level: (form.values.education_level || '') as Member['education_level'],
     education_level_display:
       educationOptions.find((option) => option.value === form.values.education_level)?.label || '',
@@ -776,6 +825,14 @@ export default function PublicMemberFormPage() {
                               }
                               error={form.errors.cpf}
                             />
+                            <Select
+                              label={t.membersPage.gender}
+                              placeholder={t.membersPage.genderPlaceholder}
+                              clearable
+                              data={genderOptions}
+                              data-testid="pf-gender"
+                              {...form.getInputProps('gender')}
+                            />
                           </SimpleGrid>
                           <SimpleGrid cols={{ base: 1, sm: 2 }}>
                             <DateInput
@@ -872,6 +929,48 @@ export default function PublicMemberFormPage() {
                         data-testid="pf-church_entry_other"
                         {...form.getInputProps('church_entry_other')}
                       />
+                    )}
+                    <Switch
+                      label={t.membersPage.isLeader}
+                      description={t.membersPage.isLeaderHint}
+                      checked={form.values.is_leader}
+                      data-testid="pf-is-leader"
+                      onChange={(e) => {
+                        const checked = e.currentTarget.checked;
+                        form.setFieldValue('is_leader', checked);
+                        if (!checked) {
+                          form.setFieldValue('leader_area', '');
+                          form.setFieldValue('leader_area_other', '');
+                        }
+                      }}
+                    />
+                    {form.values.is_leader && (
+                      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                        <Select
+                          label={t.membersPage.leaderArea}
+                          placeholder={t.membersPage.leaderAreaPlaceholder}
+                          clearable
+                          searchable
+                          data={leaderAreaOptions}
+                          data-testid="pf-leader-area"
+                          value={form.values.leader_area || null}
+                          onChange={(value) => {
+                            form.setFieldValue('leader_area', value ?? '');
+                            if (value !== '__OTHER__') {
+                              form.setFieldValue('leader_area_other', '');
+                            }
+                          }}
+                        />
+                        {form.values.leader_area === '__OTHER__' && (
+                          <TextInput
+                            label={t.membersPage.leaderAreaOther}
+                            placeholder={t.membersPage.leaderAreaOtherPlaceholder}
+                            maxLength={100}
+                            data-testid="pf-leader-area-other"
+                            {...form.getInputProps('leader_area_other')}
+                          />
+                        )}
+                      </SimpleGrid>
                     )}
                     <Textarea
                       label={t.membersPage.notes}

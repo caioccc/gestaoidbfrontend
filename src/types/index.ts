@@ -1203,6 +1203,10 @@ export interface PublicFormPrefill {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  is_leader: boolean;
+  leader_area: number | null;
+  leader_area_other: string;
   education_level: string | null;
   marital_status: string | null;
   marriage_date: string | null;
@@ -1244,6 +1248,7 @@ export interface PublicFormMeta {
     city: string;
     state: string;
   };
+  leader_area_options: { id: number; name: string }[];
   member_name?: string | null;
   card_number?: string | null;
   qr_hash?: string | null;

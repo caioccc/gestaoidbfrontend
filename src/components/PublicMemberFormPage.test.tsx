@@ -67,6 +67,7 @@ const meta: PublicFormMeta = {
     city: 'Recife',
     state: 'PE',
   },
+  leader_area_options: [{ id: 8, name: 'Louvor' }],
 };
 
 const renderForm = () => renderWithProviders(<PublicMemberFormPage />);
@@ -130,6 +131,48 @@ describe('formulário público: campos condicionais', () => {
       expect(
         listbox?.querySelectorAll('[role="option"]').length,
       ).toBeGreaterThan(0);
+    });
+
+    it('envia gênero e área de liderança selecionados no cadastro público', async () => {
+      renderForm();
+      await selectOption('pf-gender', 'Masculino');
+      await goToMinistry();
+      fireEvent.click(screen.getByTestId('pf-is-leader'));
+      await selectOption('pf-leader-area', 'Louvor');
+      fireEvent.click(screen.getByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-submit'));
+
+      await waitFor(() => expect(submit).toHaveBeenCalled());
+      expect(submit.mock.calls[0][1]).toMatchObject({
+        gender: 'M',
+        is_leader: true,
+        leader_area: 8,
+        leader_area_other: '',
+      });
+    });
+
+    it('limpa a área de liderança ao desativar o switch', async () => {
+      renderForm();
+      await goToMinistry();
+      const leaderSwitch = screen.getByTestId('pf-is-leader');
+      fireEvent.click(leaderSwitch);
+      await selectOption('pf-leader-area', 'Louvor');
+      fireEvent.click(leaderSwitch);
+      expect(screen.queryByTestId('pf-leader-area')).toBeNull();
+
+      fireEvent.click(screen.getByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+      fireEvent.click(await screen.findByTestId('pf-submit'));
+
+      await waitFor(() => expect(submit).toHaveBeenCalled());
+      expect(submit.mock.calls[0][1]).toMatchObject({
+        is_leader: false,
+        leader_area: null,
+        leader_area_other: '',
+      });
     });
 
     const option = Array.from(
