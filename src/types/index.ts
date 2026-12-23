@@ -2431,8 +2431,16 @@ export interface SundaySchoolClass {
   room_location: string;
   is_active: boolean;
   enrollment_count: number;
+  month_presence_percent: number;
+  month_sessions_count: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface SundaySchoolSummary {
+  active_classes: number;
+  enrolled_total: number;
+  present_today: number;
 }
 
 export interface SundaySchoolClassPayload {
@@ -2447,6 +2455,7 @@ export interface SundaySchoolClassPayload {
 export interface SundaySchoolEnrollment {
   id: number;
   sunday_school_class: number;
+  class_name?: string;
   member: number | null;
   member_name: string;
   student_name: string;
@@ -2454,6 +2463,8 @@ export interface SundaySchoolEnrollment {
   whatsapp_url: string | null;
   is_active: boolean;
   joined_at: string;
+  presence_percent?: number;
+  last_presence_date?: string | null;
 }
 
 export interface SundaySchoolEnrollmentPayload {

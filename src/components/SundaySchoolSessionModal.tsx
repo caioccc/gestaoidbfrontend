@@ -4,16 +4,17 @@ import {
   Badge,
   Box,
   Button,
+  Divider,
   Group,
   Modal,
   Paper,
   SimpleGrid,
-  UnstyledButton,
   Stack,
   Switch,
   Text,
   Textarea,
   TextInput,
+  UnstyledButton,
 } from '@mantine/core';
 import {
   IconBrandWhatsapp,
@@ -148,10 +149,19 @@ export default function SundaySchoolSessionModal({
     [attendance]
   );
 
+  const syncCounts = (next: SundaySchoolAttendance[]) => {
+    setBibles(next.filter((a) => a.is_present && a.brought_bible).length);
+    setMagazines(next.filter((a) => a.is_present && a.brought_magazine).length);
+  };
+
   const toggle = (id: number, field: 'is_present' | 'brought_bible' | 'brought_magazine') => {
-    setAttendance((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, [field]: !a[field] } : a))
-    );
+    setAttendance((prev) => {
+      const next = prev.map((a) => (a.id === id ? { ...a, [field]: !a[field] } : a));
+      if (field === 'is_present' || field === 'brought_bible' || field === 'brought_magazine') {
+        syncCounts(next);
+      }
+      return next;
+    });
   };
 
   const save = async () => {
@@ -195,7 +205,7 @@ export default function SundaySchoolSessionModal({
         <Stack gap={2}>
           <Text fw={700}>{t.sundaySchool.tabClasses}</Text>
           <Text size="xs" c="dimmed">
-            {className} • {formatDate(date)}
+            {className} - {formatDate(date)}
           </Text>
           {session ? (
             <Badge color="teal" variant="light" size="lg" aria-live="polite">
@@ -224,6 +234,7 @@ export default function SundaySchoolSessionModal({
           </Stack>
         ) : (
         <Stack gap="md">
+          <Divider />
           <TextInput
             label={t.sundaySchool.topicLabel}
             placeholder={t.sundaySchool.topicPlaceholder}
@@ -231,7 +242,7 @@ export default function SundaySchoolSessionModal({
             onChange={(e) => setTopic(e.currentTarget.value)}
           />
 
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
+          <SimpleGrid cols={{ base: 2, sm: 2, md: 4 }}>
             <Stepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
             <Stepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
             <Stepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
@@ -249,7 +260,11 @@ export default function SundaySchoolSessionModal({
           </SimpleGrid>
 
           {attendance.length > 0 ? (
-            <Stack gap="xs">
+            <Stack gap="sm" mt="sm">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text fw={600} size="sm">{t.sundaySchool.attendanceList}</Text>
+                <Badge color="teal" variant="light">{presentCount}/{attendance.length}</Badge>
+              </Group>
               <Button
                 variant="light"
                 color="teal"
@@ -257,7 +272,11 @@ export default function SundaySchoolSessionModal({
                 leftSection={<IconChecks size={18} />}
                 disabled={presentCount === attendance.length}
                 onClick={() =>
-                  setAttendance((prev) => prev.map((a) => ({ ...a, is_present: true })))
+                  setAttendance((prev) => {
+                    const next = prev.map((a) => ({ ...a, is_present: true }));
+                    syncCounts(next);
+                    return next;
+                  })
                 }
               >
                 {t.sundaySchool.markAllPresent}

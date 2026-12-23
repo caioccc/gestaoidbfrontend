@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Accordion,
   ActionIcon,
+  Avatar,
   Badge,
   Box,
   Button,
@@ -23,9 +24,12 @@ import {
   Text,
   TextInput,
   Tooltip,
+  UnstyledButton,
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import {
+  IconArrowDownRight,
+  IconArrowUpRight,
   IconBrandWhatsapp,
   IconCalendarEvent,
   IconChecklist,
@@ -33,6 +37,7 @@ import {
   IconDeviceFloppy,
   IconDotsVertical,
   IconFileSpreadsheet,
+  IconMinus,
   IconPencil,
   IconPhone,
   IconPlus,
@@ -40,6 +45,8 @@ import {
   IconSearch,
   IconSchool,
   IconTrash,
+  IconTrendingDown,
+  IconTrendingUp,
   IconUser,
   IconUsers,
 } from '@tabler/icons-react';
@@ -68,6 +75,7 @@ import type {
   SundaySchoolClassReport,
   SundaySchoolEnrollment,
   SundaySchoolMonthlyReport,
+  SundaySchoolSession,
   SundaySchoolWhatsAppRow,
 } from '../types';
 import { useFeedback } from '../hooks/useFeedback';
@@ -99,6 +107,23 @@ const CATEGORY_OPTIONS: { value: SundaySchoolCategory; key: string }[] = [
   { value: 'DISCIPLESHIP', key: 'categoryDiscipleship' },
 ];
 
+const CATEGORY_COLORS: Record<SundaySchoolCategory, string> = {
+  CHILDREN: 'pink',
+  TEENS: 'violet',
+  YOUTH: 'cyan',
+  ADULTS: 'blue',
+  COUPLES: 'grape',
+  DISCIPLESHIP: 'teal',
+};
+
+function frequencyTone(percent: number) {
+  if (percent >= 80) return { color: 'teal', label: 'high', Icon: IconTrendingUp };
+  if (percent >= 60) return { color: 'blue', label: 'good', Icon: IconArrowUpRight };
+  if (percent >= 40) return { color: 'yellow', label: 'mid', Icon: IconMinus };
+  if (percent >= 20) return { color: 'orange', label: 'low', Icon: IconArrowDownRight };
+  return { color: 'red', label: 'verylow', Icon: IconTrendingDown };
+}
+
 export default function SundaySchoolPage() {
   const { t } = useLanguage();
   const [tab, setTab] = useState<string | null>('classes');
@@ -119,6 +144,9 @@ export default function SundaySchoolPage() {
             <Tabs.Tab value="students" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconUsers size={16} />}>
               {t.sundaySchool.tabStudents}
             </Tabs.Tab>
+            <Tabs.Tab value="calls" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconClipboardCheck size={16} />}>
+              {t.sundaySchool.tabCalls}
+            </Tabs.Tab>
             <Tabs.Tab value="report" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} leftSection={<IconReportAnalytics size={16} />}>
               {t.sundaySchool.tabReport}
             </Tabs.Tab>
@@ -130,6 +158,7 @@ export default function SundaySchoolPage() {
             setTab('students');
           }}
         /> : null}
+        {tab === 'calls' ? <CallsTab /> : null}
         {tab === 'report' ? <ReportTab /> : null}
         {tab === 'students' ? <StudentsTab enrollClassId={enrollClassId} /> : null}
       </Layout>
@@ -141,6 +170,9 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
   const { t } = useLanguage();
   const fb = useFeedback();
   const isCompact = useIsCompactList();
+  const now = new Date();
+  const [year, setYear] = useState<number>(now.getFullYear());
+  const [month, setMonth] = useState<number>(now.getMonth() + 1);
   const [classes, setClasses] = useState<SundaySchoolClass[]>([]);
   const [loading, setLoading] = useState(true);
   const [classSearch, setClassSearch] = useState('');
@@ -156,15 +188,21 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
   const [sessionClass, setSessionClass] = useState<SundaySchoolClass | null>(null);
   const [sessionDate, setSessionDate] = useState('');
   const [announceFor, setAnnounceFor] = useState<SundaySchoolClass | null>(null);
+  const [summary, setSummary] = useState<{ active_classes: number; enrolled_total: number; present_today: number } | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
-    accountsApi
-      .sundaySchoolClasses()
-      .then(setClasses)
+    Promise.all([
+      accountsApi.sundaySchoolClasses({ year, month }),
+      accountsApi.sundaySchoolSummary({ year, month }).catch(() => null),
+    ])
+      .then(([cls, sum]) => {
+        setClasses(cls);
+        setSummary(sum);
+      })
       .catch(() => fb.error(t.sundaySchool.noReportData))
       .finally(() => setLoading(false));
-  }, [t.sundaySchool.noReportData]);
+  }, [t.sundaySchool.noReportData, year, month]);
 
   useEffect(() => {
     load();
@@ -205,44 +243,102 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
     }
   };
 
+  const activeCount = summary?.active_classes ?? classes.filter((c) => c.is_active).length;
+  const enrolledCount = summary?.enrolled_total ?? classes.reduce((acc, c) => acc + (c.enrollment_count || 0), 0);
+  const classesWithFreq = classes.filter((c) => (c.month_sessions_count ?? 0) > 0);
+  const avgFrequency = classesWithFreq.length
+    ? Math.round(classesWithFreq.reduce((acc, c) => acc + (c.month_presence_percent || 0), 0) / classesWithFreq.length)
+    : null;
+  const tone = avgFrequency === null ? null : frequencyTone(avgFrequency);
+
   return (
     <Stack gap="md">
-      {isCompact ? (
-        <MobileListToolbar
-          searchValue={classSearch}
-          onSearchChange={setClassSearch}
-          searchPlaceholder={t.common.search}
-          filtersLabel={t.sundaySchool.filtersClasses}
-          onOpenFilters={() => setClassFiltersOpen(true)}
-          filterCount={classFilterCount}
-          primary={
-            <Tooltip label={t.sundaySchool.newClass} withArrow>
-              <ActionIcon
-                variant="filled"
-                size="lg"
-                onClick={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-                aria-label={t.sundaySchool.newClass}
-                data-testid="new-class"
-              >
-                <IconPlus size={18} />
+      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+        <Paper withBorder p="sm" radius="md">
+          <Group justify="space-between" align="flex-start" wrap="nowrap">
+            <Box>
+              <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t.sundaySchool.avgFrequency}</Text>
+              <Text fw={700} size="xl" c={tone?.color ?? 'dimmed'}>{avgFrequency === null ? '—' : `${avgFrequency}%`}</Text>
+              <Text size="xs" c="dimmed">
+                {avgFrequency === null ? t.sundaySchool.noSessionsMonth : `${classesWithFreq.length}/${classes.length || 0}`}
+              </Text>
+            </Box>
+            {tone ? (
+              <ActionIcon variant="light" color={tone.color} size="xl" radius="xl" aria-hidden>
+                <tone.Icon size={22} />
               </ActionIcon>
-            </Tooltip>
-          }
-          testId="ebd-classes-toolbar"
-        />
+            ) : (
+              <ActionIcon variant="light" color="gray" size="xl" radius="xl" aria-hidden>
+                <IconMinus size={22} />
+              </ActionIcon>
+            )}
+          </Group>
+          <Progress value={avgFrequency ?? 0} size="sm" radius="xl" mt="sm" color={tone?.color ?? 'gray'} />
+        </Paper>
+        <Paper withBorder p="sm" radius="md">
+          <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t.sundaySchool.activeClasses}</Text>
+          <Text fw={700} size="xl" c="blue">{activeCount}</Text>
+        </Paper>
+        <Paper withBorder p="sm" radius="md">
+          <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t.sundaySchool.enrolledStudents}</Text>
+          <Text fw={700} size="xl" c="grape">{enrolledCount}</Text>
+        </Paper>
+      </SimpleGrid>
+
+      {isCompact ? (
+        <>
+          <MonthYearPicker
+            label={`${t.common.month}/${t.common.year}`}
+            year={year}
+            month={month}
+            onChange={(y, m) => { setYear(y); setMonth(m); }}
+          />
+          <MobileListToolbar
+            searchValue={classSearch}
+            onSearchChange={setClassSearch}
+            searchPlaceholder={t.sundaySchool.searchClass}
+            filtersLabel={t.sundaySchool.filtersClasses}
+            onOpenFilters={() => setClassFiltersOpen(true)}
+            filterCount={classFilterCount}
+            primary={
+              <Tooltip label={t.sundaySchool.newClass} withArrow>
+                <ActionIcon
+                  variant="filled"
+                  size="lg"
+                  onClick={() => { setEditing(null); setFormOpen(true); }}
+                  aria-label={t.sundaySchool.newClass}
+                  data-testid="new-class"
+                >
+                  <IconPlus size={18} />
+                </ActionIcon>
+              </Tooltip>
+            }
+            testId="ebd-classes-toolbar"
+          />
+        </>
       ) : (
-        <Group justify="flex-end" mb="md">
+        <Group justify="space-between" mb="md" wrap="wrap" gap="sm" align="flex-end">
+          <Group gap="sm" wrap="wrap" align="flex-end">
+            <MonthYearPicker
+              label={`${t.common.month}/${t.common.year}`}
+              year={year}
+              month={month}
+              onChange={(y, m) => { setYear(y); setMonth(m); }}
+              w={200}
+            />
+            <TextInput
+              placeholder={t.sundaySchool.searchClass}
+              value={classSearch}
+              onChange={(e) => setClassSearch(e.currentTarget.value)}
+              leftSection={<IconSearch size={16} />}
+              w={280}
+            />
+          </Group>
           <Button
             leftSection={<IconPlus size={16} />}
             variant="filled"
             color="blue"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
+            onClick={() => { setEditing(null); setFormOpen(true); }}
             data-testid="new-class"
           >
             {t.sundaySchool.newClass}
@@ -295,14 +391,14 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
               style={{ display: 'flex', flexDirection: 'column' }}
             >
               <Group justify="space-between" align="flex-start" mb={6} wrap="nowrap" gap="xs">
-                <Group gap="xs" wrap="nowrap" align="center" style={{ flex: 1, minWidth: 0 }}>
-                  <Text fw={700} size="md" truncate style={{ minWidth: 0 }}>
-                    {c.name}
-                  </Text>
-                  <Badge size="sm" variant="light" color="grape" style={{ flexShrink: 0 }}>
+                <Box style={{ flex: 1, minWidth: 0 }}>
+                  <Badge size="sm" variant="light" color={CATEGORY_COLORS[c.category] || 'gray'} mb={4}>
                     {c.category_display}
                   </Badge>
-                </Group>
+                  <Text fw={700} size="md" truncate>
+                    {c.name}
+                  </Text>
+                </Box>
                 <Menu position="bottom-end" shadow="md">
                   <Menu.Target>
                     <ActionIcon
@@ -339,25 +435,29 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
               <Group gap={6} c="dimmed" wrap="nowrap" mb="xs">
                 <IconUser size={14} style={{ flexShrink: 0 }} />
                 <Text size="xs" c="dimmed" truncate style={{ minWidth: 0 }}>
-                  {c.teacher_name || '—'}
+                  {c.teacher_name || '-'}
                 </Text>
-                <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-                  •
-                </Text>
+                <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>•</Text>
                 <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
                   {t.sundaySchool.studentsCount.replace('{count}', String(c.enrollment_count))}
                 </Text>
                 {c.room_location ? (
                   <>
-                    <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-                      •
-                    </Text>
+                    <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>•</Text>
                     <Text size="xs" c="dimmed" truncate style={{ minWidth: 0 }}>
                       {c.room_location}
                     </Text>
                   </>
                 ) : null}
               </Group>
+
+              <Box mb="xs">
+                <Group justify="space-between" mb={4}>
+                  <Text size="xs" c="dimmed">{t.sundaySchool.classFrequency}</Text>
+                  <Text size="xs" fw={600}>{c.month_sessions_count ? `${c.month_presence_percent}%` : t.sundaySchool.noSessionsMonth}</Text>
+                </Group>
+                <Progress value={c.month_presence_percent || 0} size="sm" radius="xl" color={c.month_presence_percent >= 75 ? 'teal' : c.month_presence_percent >= 50 ? 'yellow' : 'red'} />
+              </Box>
 
               {c.enrollment_count === 0 ? (
                 <Paper p="xs" radius="md" bg="var(--mantine-color-default-hover)">
@@ -408,6 +508,25 @@ function ClassesTab({ onEnroll }: { onEnroll: (classId: number) => void }) {
               </Group>
             </Paper>
           ))}
+          <UnstyledButton
+            onClick={() => { setEditing(null); setFormOpen(true); }}
+            style={{ width: '100%' }}
+            data-testid="new-class-card"
+          >
+            <Paper
+              withBorder
+              p="md"
+              radius="md"
+              style={{ borderStyle: 'dashed', minHeight: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Stack gap={6} align="center">
+                <ActionIcon variant="light" size="xl" radius="xl" aria-hidden>
+                  <IconPlus size={20} />
+                </ActionIcon>
+                <Text fw={600}>{t.sundaySchool.newClass}</Text>
+              </Stack>
+            </Paper>
+          </UnstyledButton>
         </SimpleGrid>
       )}
 
@@ -946,7 +1065,8 @@ function StudentsTab({ enrollClassId }: { enrollClassId: number | null }) {
         />
       ) : null}
 
-      <Group justify="flex-end">
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Text size="sm" c="dimmed" fw={600}>{t.sundaySchool.totalStudents}: {filteredStudents.length}</Text>
         <Button
           leftSection={<IconPlus size={16} />}
           onClick={() => setFormOpen(true)}
@@ -1026,8 +1146,8 @@ function StudentsTab({ enrollClassId }: { enrollClassId: number | null }) {
 
           {loading ? (
             <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-              <Table.ScrollContainer minWidth={560}>
-                <SkeletonTableOnly rows={8} columns={3} rowHeight={44} />
+              <Table.ScrollContainer minWidth={760}>
+                <SkeletonTableOnly rows={8} columns={6} rowHeight={44} />
               </Table.ScrollContainer>
             </Paper>
           ) : students.length === 0 ? (
@@ -1042,13 +1162,11 @@ function StudentsTab({ enrollClassId }: { enrollClassId: number | null }) {
               <Paper key={s.id} withBorder radius="md" p="sm">
                 <Group gap="sm" wrap="nowrap" align="flex-start">
                   {selectBox(s)}
-                  <Box style={{ minWidth: 0 }}>
-                    <Text fw={600} size="sm">
-                      {s.student_name}
-                    </Text>
-                    <Text size="sm" c="dimmed">
-                      {s.phone || '—'}
-                    </Text>
+                  <Avatar radius="xl" size="sm" color="blue">{s.student_name?.slice(0,1)?.toUpperCase()}</Avatar>
+                  <Box style={{ minWidth: 0, flex: 1 }}>
+                    <Text fw={600} size="sm">{s.student_name}</Text>
+                    <Text size="xs" c="dimmed">{s.class_name || '-'} • {s.phone || '-'}</Text>
+                    <Text size="xs" c="dimmed">{t.sundaySchool.frequency}: {s.presence_percent ?? 0}% • {t.sundaySchool.lastPresence}: {s.last_presence_date ? formatKey(s.last_presence_date) : '-'}</Text>
                   </Box>
                 </Group>
                 {actions(s)}
@@ -1057,14 +1175,17 @@ function StudentsTab({ enrollClassId }: { enrollClassId: number | null }) {
           </Stack>
         ) : (
           <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-            <Table.ScrollContainer minWidth={560}>
+            <Table.ScrollContainer minWidth={760}>
               <Table highlightOnHover striped>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th w={40} />
                     <Table.Th>{t.sundaySchool.studentName}</Table.Th>
+                    <Table.Th>{t.sundaySchool.classColumn}</Table.Th>
+                    <Table.Th>{t.sundaySchool.frequency}</Table.Th>
+                    <Table.Th>{t.sundaySchool.lastPresence}</Table.Th>
                     <Table.Th>{t.sundaySchool.studentPhone}</Table.Th>
-                    <Table.Th ta="right" />
+                    <Table.Th ta="right">{t.sundaySchool.actionsColumn}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -1073,24 +1194,20 @@ function StudentsTab({ enrollClassId }: { enrollClassId: number | null }) {
                       <Table.Td>{selectBox(s)}</Table.Td>
                       <Table.Td>
                         <Group gap="sm" wrap="nowrap">
-                          <Text fw={600} size="sm">
-                            {s.student_name}
-                          </Text>
-                          {s.member_name ? (
-                            <Badge color="blue" variant="light" size="xs">
-                              {s.member_name}
-                            </Badge>
-                          ) : null}
+                          <Avatar radius="xl" size="sm" color="blue">{s.student_name?.slice(0,1)?.toUpperCase()}</Avatar>
+                          <Box>
+                            <Text fw={600} size="sm">{s.student_name}</Text>
+                            {s.member_name ? (
+                              <Badge color="blue" variant="light" size="xs">{s.member_name}</Badge>
+                            ) : null}
+                          </Box>
                         </Group>
                       </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" c="dimmed">
-                          {s.phone || '—'}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        {actions(s)}
-                      </Table.Td>
+                      <Table.Td><Text size="sm">{s.class_name || '-'}</Text></Table.Td>
+                      <Table.Td><Text size="sm">{s.presence_percent ?? 0}%</Text></Table.Td>
+                      <Table.Td><Text size="sm" c="dimmed">{s.last_presence_date ? formatKey(s.last_presence_date) : '-'}</Text></Table.Td>
+                      <Table.Td><Text size="sm" c="dimmed">{s.phone || '-'}</Text></Table.Td>
+                      <Table.Td>{actions(s)}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
@@ -1213,6 +1330,162 @@ function EditStudentModal({ opened, onClose, classId, enrollment, onSaved }: Edi
         </Group>
       </Stack>
     </Modal>
+  );
+}
+
+function CallsTab() {
+  const { t } = useLanguage();
+  const fb = useFeedback();
+  const isCompact = useIsCompactList();
+  const now = new Date();
+  const [year, setYear] = useState<number>(now.getFullYear());
+  const [month, setMonth] = useState<number>(now.getMonth() + 1);
+  const [classes, setClasses] = useState<SundaySchoolClass[]>([]);
+  const [classId, setClassId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<SundaySchoolSession[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState<SundaySchoolSession | null>(null);
+  const [deleting, setDeleting] = useState<SundaySchoolSession | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  useEffect(() => {
+    accountsApi.sundaySchoolClasses().then((data) => {
+      setClasses(data);
+      if (data.length > 0) setClassId((prev) => prev ?? String(data[0].id));
+    }).catch(() => null);
+  }, []);
+
+  const load = useCallback(() => {
+    if (!classId) return;
+    setLoading(true);
+    accountsApi.sundaySchoolSessions({ class_id: Number(classId), year, month })
+      .then((rows) => setSessions([...rows].sort((a, b) => String(b.date).localeCompare(String(a.date)))))
+      .catch(() => fb.error(t.sundaySchool.noReportData))
+      .finally(() => setLoading(false));
+  }, [classId, t.sundaySchool.noReportData, year, month]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const remove = async () => {
+    if (!deleting) return;
+    setDeletingBusy(true);
+    try {
+      await accountsApi.deleteSundaySchoolSession(deleting.id);
+      fb.success(t.sundaySchool.callDeleted);
+      setDeleting(null);
+      load();
+    } catch {
+      fb.error(t.sundaySchool.noReportData);
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
+  return (
+    <Stack gap="md">
+      <Group align="flex-end" wrap="wrap" gap="sm">
+        <MonthYearPicker
+          label={`${t.common.month}/${t.common.year}`}
+          year={year}
+          month={month}
+          onChange={(y, m) => { setYear(y); setMonth(m); }}
+          w={200}
+        />
+      </Group>
+      {classes.length > 0 ? (
+        <SegmentedControl
+          size="sm"
+          radius="md"
+          value={classId ?? (classes[0] ? String(classes[0].id) : '')}
+          onChange={setClassId}
+          data={classes.map((c) => ({ value: String(c.id), label: c.name }))}
+          style={{ overflowX: 'auto' }}
+        />
+      ) : null}
+
+      {loading ? (
+        <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+          <Table.ScrollContainer minWidth={640}>
+            <SkeletonTableOnly rows={6} columns={5} rowHeight={44} />
+          </Table.ScrollContainer>
+        </Paper>
+      ) : sessions.length === 0 ? (
+        <EmptyState variant="panel" icon={<IconClipboardCheck size={24} />} title={t.sundaySchool.noCallsFound} />
+      ) : isCompact ? (
+        <Stack gap="xs">
+          {sessions.map((s) => (
+            <Paper key={s.id} withBorder radius="md" p="sm">
+              <Group justify="space-between" align="flex-start" wrap="nowrap">
+                <Box style={{ minWidth: 0 }}>
+                  <Text fw={600} size="sm">{formatKey(s.date)}</Text>
+                  <Text size="xs" c="dimmed" lineClamp={1}>{s.topic || '-'}</Text>
+                  <Text size="xs" c="dimmed">{t.sundaySchool.present}: {s.present_count ?? 0} • {t.sundaySchool.visitors}: {s.visitors_count} • {t.sundaySchool.offering}: {formatBRL(Number(s.offering_amount || 0))}</Text>
+                </Box>
+                <Group gap={4} wrap="nowrap">
+                  <ActionIcon variant="subtle" color="blue" aria-label={t.sundaySchool.editCall} onClick={() => setEditing(s)}><IconPencil size={18} /></ActionIcon>
+                  <ActionIcon variant="subtle" color="red" aria-label={t.common.delete} onClick={() => setDeleting(s)}><IconTrash size={18} /></ActionIcon>
+                </Group>
+              </Group>
+            </Paper>
+          ))}
+        </Stack>
+      ) : (
+        <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+          <Table.ScrollContainer minWidth={760}>
+            <Table highlightOnHover striped>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>{t.sundaySchool.sessionDate}</Table.Th>
+                  <Table.Th>{t.sundaySchool.topicLabel}</Table.Th>
+                  <Table.Th ta="center">{t.sundaySchool.present}</Table.Th>
+                  <Table.Th ta="center">{t.sundaySchool.visitors}</Table.Th>
+                  <Table.Th ta="right">{t.sundaySchool.offering}</Table.Th>
+                  <Table.Th ta="right">{t.sundaySchool.actionsColumn}</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {sessions.map((s) => (
+                  <Table.Tr key={s.id}>
+                    <Table.Td><Text size="sm" fw={600}>{formatKey(s.date)}</Text></Table.Td>
+                    <Table.Td><Text size="sm" lineClamp={1}>{s.topic || '-'}</Text></Table.Td>
+                    <Table.Td ta="center"><Badge color="teal" variant="light">{s.present_count ?? 0}</Badge></Table.Td>
+                    <Table.Td ta="center"><Text size="sm">{s.visitors_count}</Text></Table.Td>
+                    <Table.Td ta="right"><Text size="sm">{formatBRL(Number(s.offering_amount || 0))}</Text></Table.Td>
+                    <Table.Td>
+                      <Group gap={4} justify="flex-end" wrap="nowrap">
+                        <ActionIcon variant="subtle" color="blue" aria-label={t.sundaySchool.editCall} onClick={() => setEditing(s)}><IconPencil size={18} /></ActionIcon>
+                        <ActionIcon variant="subtle" color="red" aria-label={t.common.delete} onClick={() => setDeleting(s)}><IconTrash size={18} /></ActionIcon>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </Paper>
+      )}
+
+      {editing ? (
+        <SundaySchoolSessionModal
+          opened={!!editing}
+          onClose={() => setEditing(null)}
+          classId={editing.sunday_school_class}
+          className={editing.class_name || classes.find((c) => c.id === editing.sunday_school_class)?.name || ''}
+          date={editing.date}
+          onSaved={load}
+        />
+      ) : null}
+
+      <Modal opened={!!deleting} onClose={() => setDeleting(null)} title={t.sundaySchool.deleteCallTitle} centered>
+        <Stack gap="md">
+          <Text size="sm">{t.sundaySchool.deleteCallBody}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setDeleting(null)}>{t.common.cancel}</Button>
+            <Button color="red" loading={deletingBusy} onClick={remove}>{t.common.delete}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Stack>
   );
 }
 
