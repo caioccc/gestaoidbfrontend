@@ -78,6 +78,7 @@ PrayerRequestPreferredPeriod,
   SundaySchoolMonthlyReport,
   SundaySchoolSession,
   SundaySchoolSessionPayload,
+  SundaySchoolSummary,
   SundaySchoolWhatsAppRow,
 } from '../types';
 import type {
@@ -577,8 +578,13 @@ export const accountsApi = {
       .post(`/api/accounts/public/churches/${slug}/visitantes/`, payload)
       .then((r) => r.data),
 
-  sundaySchoolClasses: (): Promise<SundaySchoolClass[]> =>
-    apiClient.get('/api/accounts/sunday-school/classes/').then((r) => r.data),
+  sundaySchoolClasses: (params?: { year?: number; month?: number }): Promise<SundaySchoolClass[]> =>
+    apiClient.get('/api/accounts/sunday-school/classes/', { params }).then((r) => r.data),
+
+  sundaySchoolSummary: (params?: { year?: number; month?: number }): Promise<SundaySchoolSummary> =>
+    apiClient
+      .get('/api/accounts/sunday-school/classes/summary/', { params })
+      .then((r) => r.data),
 
   createSundaySchoolClass: (payload: SundaySchoolClassPayload): Promise<SundaySchoolClass> =>
     apiClient.post('/api/accounts/sunday-school/classes/', payload).then((r) => r.data),
@@ -630,8 +636,16 @@ export const accountsApi = {
       })
       .then((r) => r.data),
 
+  sundaySchoolSessions: (params?: { class_id?: number; year?: number; month?: number }): Promise<SundaySchoolSession[]> =>
+    apiClient
+      .get('/api/accounts/sunday-school/sessions/', { params })
+      .then((r) => r.data),
+
   saveSundaySchoolSession: (payload: SundaySchoolSessionPayload): Promise<SundaySchoolSession> =>
     apiClient.post('/api/accounts/sunday-school/sessions/', payload).then((r) => r.data),
+
+  deleteSundaySchoolSession: (id: number): Promise<void> =>
+    apiClient.delete(`/api/accounts/sunday-school/sessions/${id}/`).then(() => undefined),
 
   prepareSundaySchoolWhatsApp: (
     classId: number,
