@@ -1041,6 +1041,14 @@ export const accountsApi = {
       })
       .then((r) => r.data),
 
+  updateMemberSubmission: (
+    id: number,
+    payload: Record<string, unknown>,
+  ): Promise<MemberSubmission> =>
+    apiClient
+      .patch(`/api/accounts/member-submissions/${id}/`, { data: payload })
+      .then((r) => r.data),
+
   reviewMemberSubmission: (
     id: number,
     action: 'approve' | 'reject',

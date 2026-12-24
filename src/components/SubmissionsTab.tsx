@@ -26,6 +26,7 @@ import {
   IconCopy,
   IconEye,
   IconLink,
+  IconPencil,
   IconQrcode,
   IconRefresh,
   IconUserCheck,
@@ -40,11 +41,13 @@ import { useFeedback } from '../hooks/useFeedback';
 import { formatDate } from '../utils/format';
 import { buildFormUrl, copyToClipboard } from '../utils/share';
 import ShareLinkModal from './ShareLinkModal';
+import MemberFormModal from './MemberFormModal';
 import MobileItemCard from './MobileItemCard';
 import RegistrationAnalysisBadges from './RegistrationAnalysisBadges';
 import { SkeletonResponsiveTable } from './LoadingSkeleton';
+import { useChurchCardConfig } from '../hooks/useChurchCardConfig';
 
-import type { MemberSubmission, MemberSubmissionStatus } from '../types';
+import type { MemberSubmission, MemberSubmissionStatus, MinistryArea } from '../types';
 
 type Filter = MemberSubmissionStatus | 'ALL';
 
@@ -59,7 +62,10 @@ export default function SubmissionsTab() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [viewing, setViewing] = useState<MemberSubmission | null>(null);
+  const [editing, setEditing] = useState<MemberSubmission | null>(null);
+  const [areas, setAreas] = useState<MinistryArea[]>([]);
   const [reviewing, setReviewing] = useState<MemberSubmission | null>(null);
+  const cardData = useChurchCardConfig();
   const [bulkIds, setBulkIds] = useState<number[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
@@ -103,6 +109,10 @@ export default function SubmissionsTab() {
       .churchMemberFormLink()
       .then((res) => setFormLink(buildFormUrl(res.hash)))
       .catch(() => undefined);
+    accountsApi
+      .ministryAreas()
+      .then(setAreas)
+      .catch(() => setAreas([]));
   }, []);
 
   const regenerateFormLink = async () => {
@@ -116,6 +126,17 @@ export default function SubmissionsTab() {
     } finally {
       setRegeneratingFormLink(false);
     }
+  };
+
+  const openEdit = (item: MemberSubmission) => {
+    setViewing(null);
+    setEditing(item);
+  };
+
+  const saveEdit = async (payload: Record<string, unknown>) => {
+    if (!editing) return;
+    await accountsApi.updateMemberSubmission(editing.id, payload);
+    load();
   };
 
   const openReview = (item: MemberSubmission, action: 'approve' | 'reject') => {
@@ -189,6 +210,13 @@ export default function SubmissionsTab() {
       </Menu.Item>
       {item.status === 'PENDING' && (
         <>
+          <Menu.Item
+            leftSection={<IconPencil size={16} />}
+            onClick={() => openEdit(item)}
+            data-testid={`submission-edit-${item.id}`}
+          >
+            {t.memberSubmissions.edit}
+          </Menu.Item>
           <Menu.Item
             leftSection={<IconCheck size={16} />}
             color="green"
@@ -269,6 +297,15 @@ export default function SubmissionsTab() {
           </Button>
           {item.status === 'PENDING' && (
             <>
+              <Button
+                size="xs"
+                variant="subtle"
+                leftSection={<IconPencil size={14} />}
+                onClick={() => openEdit(item)}
+                data-testid={`submission-edit-${item.id}`}
+              >
+                {t.memberSubmissions.edit}
+              </Button>
               <Button
                 size="xs"
                 color="green"
@@ -528,6 +565,7 @@ export default function SubmissionsTab() {
         opened={!!viewing}
         onClose={() => setViewing(null)}
         item={viewing}
+        onEdit={openEdit}
       />
 
       <Modal
@@ -625,6 +663,19 @@ export default function SubmissionsTab() {
           })
         }
       />
+
+      <MemberFormModal
+        opened={!!editing}
+        onClose={() => setEditing(null)}
+        member={null}
+        submissionData={editing?.data}
+        areas={areas}
+        churchName={cardData.profile?.name || ''}
+        cardConfig={cardData.config}
+        churchContact={cardData.contact}
+        successMessage={t.memberSubmissions.updatedPendingMsg}
+        onSave={saveEdit}
+      />
     </>
   );
 }
@@ -690,10 +741,12 @@ function SubmissionsDataModal({
   opened,
   onClose,
   item,
+  onEdit,
 }: {
   opened: boolean;
   onClose: () => void;
   item: MemberSubmission | null;
+  onEdit?: (item: MemberSubmission) => void;
 }) {
   const { t } = useLanguage();
   return (
@@ -788,7 +841,15 @@ function SubmissionsDataModal({
         </>
       )}
       <Group justify="flex-end" mt="md">
-
+        {item?.status === 'PENDING' && onEdit && (
+          <Button
+            leftSection={<IconPencil size={14} />}
+            onClick={() => onEdit(item)}
+            data-testid={`submission-edit-from-view-${item.id}`}
+          >
+            {t.memberSubmissions.edit}
+          </Button>
+        )}
         <Button variant="default" onClick={onClose}>
           {t.memberCard.close}
         </Button>

@@ -1204,6 +1204,8 @@ export interface PublicFormPrefill {
   born_in_state: string;
   profession: string;
   gender: Gender | '';
+  ministerial_role?: MinisterialRole | '';
+  administrative_role?: AdministrativeRole | '';
   is_leader: boolean;
   leader_area: number | null;
   leader_area_other: string;
@@ -1279,6 +1281,12 @@ export interface MemberSubmissionData {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  ministerial_role: MinisterialRole | '';
+  administrative_role: AdministrativeRole | '';
+  is_leader: boolean;
+  leader_area: number | null;
+  leader_area_other: string;
   education_level: string;
   marital_status: string;
   marriage_date: string | null;
@@ -1293,6 +1301,17 @@ export interface MemberSubmissionData {
   city: string;
   state: string;
   cep: string;
+  latitude: number | null;
+  longitude: number | null;
+  location_source: 'UNKNOWN' | 'MANUAL' | 'GEOCODED';
+  photo: string;
+  photo_removed?: boolean;
+  relatives: {
+    name: string;
+    kinship: Kinship | '';
+    birth_date: string | null;
+    phone: string;
+  }[];
   notes: string;
 }
 

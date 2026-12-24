@@ -47,7 +47,15 @@ import {
   toSentenceCase,
   toUpperCamelWords,
 } from '../../utils/format';
-import type { Gender, Kinship, Member, PublicFormMeta, PublicFormPrefill } from '../../types';
+import type {
+  AdministrativeRole,
+  Gender,
+  Kinship,
+  Member,
+  MinisterialRole,
+  PublicFormMeta,
+  PublicFormPrefill,
+} from '../../types';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   buildMemberGeocodeQuery,
@@ -75,6 +83,8 @@ interface FormValues {
   born_in_state: string;
   profession: string;
   gender: Gender | '';
+  ministerial_role: MinisterialRole | '';
+  administrative_role: AdministrativeRole | '';
   is_leader: boolean;
   leader_area: string;
   leader_area_other: string;
@@ -111,6 +121,8 @@ const EMPTY_FORM: FormValues = {
   born_in_state: '',
   profession: '',
   gender: '',
+  ministerial_role: 'MEMBRO',
+  administrative_role: '',
   is_leader: false,
   leader_area: '',
   leader_area_other: '',
@@ -162,6 +174,9 @@ const buildCompletionValues = (prefill: PublicFormPrefill): FormValues => ({
   born_in_state: prefill.born_in_state || '',
   profession: prefill.profession || '',
   gender: prefill.gender || '',
+  ministerial_role: (prefill.ministerial_role as MinisterialRole | '') || 'MEMBRO',
+  administrative_role:
+    (prefill.administrative_role as AdministrativeRole | '') || '',
   is_leader: !!prefill.is_leader,
   leader_area: prefill.leader_area
     ? String(prefill.leader_area)
@@ -282,6 +297,31 @@ export default function PublicMemberFormPage() {
     { value: 'F', label: t.membersPage.genderFemale },
   ];
 
+  const ministerialRoleOptions = [
+    { value: 'MEMBRO', label: t.membersPage.ministerialRoleMember },
+    { value: 'AUXILIAR', label: t.membersPage.ministerialRoleAuxiliar },
+    { value: 'DIACONO', label: t.membersPage.ministerialRoleDiacono },
+    { value: 'DIACONISA', label: t.membersPage.ministerialRoleDiaconisa },
+    { value: 'MISSIONARIO', label: t.membersPage.ministerialRoleMissionario },
+    { value: 'EVANGELISTA', label: t.membersPage.ministerialRoleEvangelista },
+    { value: 'PASTOR', label: t.membersPage.ministerialRolePastor },
+    { value: 'PASTORA', label: t.membersPage.ministerialRolePastora },
+    { value: 'BISPO', label: t.membersPage.ministerialRoleBispo },
+  ];
+
+  const administrativeRoleOptions = [
+    { value: 'PRESIDENTE', label: t.membersPage.adminRolePresidente },
+    { value: 'VICE_PRESIDENTE', label: t.membersPage.adminRoleVicePresidente },
+    { value: 'SECRETARIO', label: t.membersPage.adminRoleSecretario },
+    { value: 'TESOUREIRO', label: t.membersPage.adminRoleTesoureiro },
+    { value: 'CONSELHO_FISCAL', label: t.membersPage.adminRoleConselhoFiscal },
+    { value: 'CONSELHO_GERAL', label: t.membersPage.adminRoleConselhoGeral },
+    { value: 'SUPERINTENDENTE_NACIONAL', label: t.membersPage.adminRoleSuperintendenteNacional },
+    { value: 'SUPERVISOR_REGIONAL', label: t.membersPage.adminRoleSupervisorRegional },
+    { value: 'DIRETOR', label: t.membersPage.adminRoleDiretor },
+    { value: 'COORDENADOR', label: t.membersPage.adminRoleCoordenador },
+  ];
+
   const leaderAreaOptions = [
     ...(meta?.leader_area_options || []).map((area) => ({
       value: String(area.id),
@@ -307,6 +347,10 @@ export default function PublicMemberFormPage() {
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
     { value: 'RECONCILIACAO', label: t.membersPage.entryReconciliacao },
     { value: 'TRANSFERENCIA', label: t.membersPage.entryTransferencia },
+    { value: 'ECC', label: t.membersPage.entryEcc },
+    { value: 'CONVITE', label: t.membersPage.entryConvite },
+    { value: 'EJC', label: t.membersPage.entryEjc },
+    { value: 'GC', label: t.membersPage.entryGc },
     { value: 'OUTRO', label: t.membersPage.entryOther },
   ];
 
@@ -471,6 +515,8 @@ export default function PublicMemberFormPage() {
     born_in_state: form.values.born_in_state.trim().toUpperCase(),
     profession: toUpperCamelWords(form.values.profession.trim()),
     gender: form.values.gender,
+    ministerial_role: form.values.ministerial_role || 'MEMBRO',
+    administrative_role: form.values.administrative_role,
     is_leader: form.values.is_leader,
     leader_area:
       form.values.is_leader &&
@@ -568,6 +614,8 @@ export default function PublicMemberFormPage() {
     born_in_state: form.values.born_in_state,
     profession: form.values.profession,
     gender: form.values.gender,
+    ministerial_role: form.values.ministerial_role || 'MEMBRO',
+    administrative_role: form.values.administrative_role,
     is_leader: form.values.is_leader,
     leader_area:
       form.values.leader_area && form.values.leader_area !== '__OTHER__'
@@ -930,6 +978,24 @@ export default function PublicMemberFormPage() {
                         {...form.getInputProps('church_entry_other')}
                       />
                     )}
+                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                      <Select
+                        label={t.membersPage.ministerialRole}
+                        placeholder={t.membersPage.ministerialRolePlaceholder}
+                        clearable
+                        data={ministerialRoleOptions}
+                        data-testid="pf-ministerial-role"
+                        {...form.getInputProps('ministerial_role')}
+                      />
+                      <Select
+                        label={t.membersPage.administrativeRole}
+                        placeholder={t.membersPage.administrativeRolePlaceholder}
+                        clearable
+                        data={administrativeRoleOptions}
+                        data-testid="pf-administrative-role"
+                        {...form.getInputProps('administrative_role')}
+                      />
+                    </SimpleGrid>
                     <Switch
                       label={t.membersPage.isLeader}
                       description={t.membersPage.isLeaderHint}

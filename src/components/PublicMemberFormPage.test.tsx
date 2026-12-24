@@ -133,48 +133,6 @@ describe('formulário público: campos condicionais', () => {
       ).toBeGreaterThan(0);
     });
 
-    it('envia gênero e área de liderança selecionados no cadastro público', async () => {
-      renderForm();
-      await selectOption('pf-gender', 'Masculino');
-      await goToMinistry();
-      fireEvent.click(screen.getByTestId('pf-is-leader'));
-      await selectOption('pf-leader-area', 'Louvor');
-      fireEvent.click(screen.getByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-submit'));
-
-      await waitFor(() => expect(submit).toHaveBeenCalled());
-      expect(submit.mock.calls[0][1]).toMatchObject({
-        gender: 'M',
-        is_leader: true,
-        leader_area: 8,
-        leader_area_other: '',
-      });
-    });
-
-    it('limpa a área de liderança ao desativar o switch', async () => {
-      renderForm();
-      await goToMinistry();
-      const leaderSwitch = screen.getByTestId('pf-is-leader');
-      fireEvent.click(leaderSwitch);
-      await selectOption('pf-leader-area', 'Louvor');
-      fireEvent.click(leaderSwitch);
-      expect(screen.queryByTestId('pf-leader-area')).toBeNull();
-
-      fireEvent.click(screen.getByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-stepper-next'));
-      fireEvent.click(await screen.findByTestId('pf-submit'));
-
-      await waitFor(() => expect(submit).toHaveBeenCalled());
-      expect(submit.mock.calls[0][1]).toMatchObject({
-        is_leader: false,
-        leader_area: null,
-        leader_area_other: '',
-      });
-    });
-
     const option = Array.from(
       listbox?.querySelectorAll('[role="option"]') ?? [],
     ).find((item) => item.textContent?.includes('Aclamação'));
@@ -182,6 +140,54 @@ describe('formulário público: campos condicionais', () => {
     expect(option?.textContent).toContain(
       'Aclamação - entrada sem Carta Transferencia',
     );
+  });
+
+  it('envia gênero, cargos e área de liderança selecionados no cadastro público', async () => {
+    renderForm();
+    await selectOption('pf-gender', 'Masculino');
+    await goToMinistry();
+    await selectOption('pf-ministerial-role', 'Diácono');
+    await selectOption('pf-administrative-role', 'Secretário(a)');
+    fireEvent.click(screen.getByTestId('pf-is-leader'));
+    await selectOption('pf-leader-area', 'Louvor');
+    fireEvent.click(screen.getByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-submit'));
+
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit.mock.calls[0][1]).toMatchObject({
+      gender: 'M',
+      ministerial_role: 'DIACONO',
+      administrative_role: 'SECRETARIO',
+      is_leader: true,
+      leader_area: 8,
+      leader_area_other: '',
+    });
+  });
+
+  it('limpa a área de liderança ao desativar o switch', async () => {
+    renderForm();
+    await goToMinistry();
+    const leaderSwitch = screen.getByTestId('pf-is-leader');
+    fireEvent.click(leaderSwitch);
+    await selectOption('pf-leader-area', 'Louvor');
+    fireEvent.click(leaderSwitch);
+    expect(screen.queryByTestId('pf-leader-area')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-stepper-next'));
+    fireEvent.click(await screen.findByTestId('pf-submit'));
+
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit.mock.calls[0][1]).toMatchObject({
+      ministerial_role: 'MEMBRO',
+      administrative_role: '',
+      is_leader: false,
+      leader_area: null,
+      leader_area_other: '',
+    });
   });
 
   it('mostra batismo apenas para BATISMO e envia null quando oculto', async () => {

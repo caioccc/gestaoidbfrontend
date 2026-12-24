@@ -284,4 +284,50 @@ describe('MemberFormModal campos condicionais', () => {
       marriage_date: null,
     });
   });
+
+  it('preenche, oculta campos de membro e salva dados de submissão pendente', async () => {
+    const save = vi.fn(async () => undefined);
+    renderForm({
+      areas: [{ id: 8, name: 'Louvor' }] as any,
+      submissionData: {
+        name: 'Candidato Pendente',
+        phone: '83988887777',
+        gender: 'F',
+        ministerial_role: 'DIACONISA',
+        administrative_role: 'SECRETARIO',
+        is_leader: true,
+        leader_area: 8,
+        notes: 'Observação enviada',
+      } as any,
+      successMessage: 'Pendência atualizada e ainda aguarda revisão.',
+      onSave: save,
+    });
+
+    expect(await screen.findByTestId('member-name')).toHaveValue('Candidato Pendente');
+    fireEvent.click(screen.getByTestId('member-step-ministry'));
+    expect(screen.queryByTestId('member-status')).toBeNull();
+    expect(screen.queryByTestId('member-account')).toBeNull();
+    expect(screen.queryByTestId('member-ministry-areas')).toBeNull();
+    expect(screen.queryByTestId('member-growth-groups')).toBeNull();
+    expect(screen.getByTestId('member-ministerial-role')).toHaveValue('Diaconisa');
+    expect(screen.getByTestId('member-administrative-role')).toHaveValue('Secretário(a)');
+    expect(screen.getByTestId('member-leader-area')).toHaveValue('Louvor');
+
+    fireEvent.click(screen.getByTestId('member-step-card'));
+    fireEvent.click(screen.getByTestId('member-submit'));
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][0]).toMatchObject({
+      name: 'Candidato Pendente',
+      gender: 'F',
+      ministerial_role: 'DIACONISA',
+      administrative_role: 'SECRETARIO',
+      is_leader: true,
+      leader_area: 8,
+    });
+    expect(save.mock.calls[0][1]).toBe(true);
+    expect(feedback.success).toHaveBeenCalledWith(
+      'Pendência atualizada e ainda aguarda revisão.',
+    );
+  });
 });
