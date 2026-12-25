@@ -286,7 +286,7 @@ describe('MemberFormModal campos condicionais', () => {
   });
 
   it('preenche, oculta campos de membro e salva dados de submissão pendente', async () => {
-    const save = vi.fn(async () => undefined);
+    const save = vi.fn(async (_payload: unknown, _isEdit: boolean) => undefined);
     renderForm({
       areas: [{ id: 8, name: 'Louvor' }] as any,
       submissionData: {
