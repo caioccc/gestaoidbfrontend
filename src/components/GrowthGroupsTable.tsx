@@ -5,6 +5,8 @@ import {
   ActionIcon,
   Badge,
   Box,
+  Flex,
+  Button,
   Group,
   Input,
   Menu,
@@ -13,12 +15,11 @@ import {
   Stack,
   Table,
   Text,
-  ThemeIcon,
 } from '@mantine/core';
 import {
+  IconCalendarEvent,
   IconDots,
   IconEdit,
-  IconHomeHeart,
   IconLogout,
   IconMapPin,
   IconSearch,
@@ -31,7 +32,6 @@ import MobileItemCard from './MobileItemCard';
 import { SkeletonMobileCards, SkeletonTableCells } from './LoadingSkeleton';
 import { useLanguage } from '../i18n';
 import type { GrowthGroup, GrowthGroupWeekday } from '../types';
-
 interface GrowthGroupsTableProps {
   groups: GrowthGroup[];
   loading: boolean;
@@ -45,22 +45,20 @@ interface GrowthGroupsTableProps {
   onEdit: (group: GrowthGroup) => void;
   onDelete: (group: GrowthGroup) => void;
   onManageMembers?: (group: GrowthGroup) => void;
+  onRegisterMeeting?: (group: GrowthGroup) => void;
   canJoin?: boolean;
   isJoined?: (group: GrowthGroup) => boolean;
   joiningId?: number | null;
   onJoin?: (group: GrowthGroup) => void;
   onLeave?: (group: GrowthGroup) => void;
 }
-
 const WEEKDAY_VALUES: GrowthGroupWeekday[] = [0, 1, 2, 4];
-
 const WEEKDAY_LABELS: Record<GrowthGroupWeekday, 'monday' | 'tuesday' | 'wednesday' | 'friday'> = {
   0: 'monday',
   1: 'tuesday',
   2: 'wednesday',
   4: 'friday',
 };
-
 export default function GrowthGroupsTable({
   groups,
   loading,
@@ -74,6 +72,7 @@ export default function GrowthGroupsTable({
   onEdit,
   onDelete,
   onManageMembers,
+  onRegisterMeeting,
   canJoin = false,
   isJoined,
   joiningId,
@@ -81,15 +80,18 @@ export default function GrowthGroupsTable({
   onLeave,
 }: GrowthGroupsTableProps) {
   const { t } = useLanguage();
-
   const weekdayName = (w: GrowthGroupWeekday | number) =>
     t.growthGroups[WEEKDAY_LABELS[w as GrowthGroupWeekday]];
-
   const weekdayOptions = WEEKDAY_VALUES.map((w) => ({
     value: String(w),
     label: weekdayName(w),
   }));
-
+  // O anfitrião só aparece quando é outra pessoa que não o líder
+  const otherHost = (g: GrowthGroup) => {
+    const host = (g.host_name || '').trim();
+    return host && host.toLowerCase() !== (g.leader_name || '').trim().toLowerCase() ? host : '';
+  };
+  const hhmm = (time: string | null) => (time || '').slice(0, 5) || '—';
   const groupActions = (g: GrowthGroup) => (
     <>
       <Menu.Item
@@ -147,7 +149,6 @@ export default function GrowthGroupsTable({
       )}
     </>
   );
-
   if (loading) {
     return (
       <Paper withBorder>
@@ -160,7 +161,6 @@ export default function GrowthGroupsTable({
       </Paper>
     );
   }
-
   const rows = groups.map((g) => (
     <Table.Tr key={g.id} data-testid={`gc-row-${g.id}`}>
       <Table.Td>
@@ -198,14 +198,14 @@ export default function GrowthGroupsTable({
         </Group>
       </Table.Td>
       <Table.Td>{g.leader_name}</Table.Td>
-      <Table.Td>{g.host_name || '—'}</Table.Td>
+      <Table.Td>{otherHost(g) || '—'}</Table.Td>
       <Table.Td>
         <Text size="sm" data-testid={`gc-members-count-${g.id}`}>
           {g.member_count}
         </Text>
       </Table.Td>
       <Table.Td>{weekdayName(g.weekday)}</Table.Td>
-      <Table.Td>{g.time}</Table.Td>
+      <Table.Td>{hhmm(g.time)}</Table.Td>
       <Table.Td style={{ maxWidth: 260 }}>
         <Text size="xs" lineClamp={2}>
           {g.address}
@@ -236,10 +236,9 @@ export default function GrowthGroupsTable({
       </Table.Td>
     </Table.Tr>
   ));
-
   return (
     <Paper withBorder>
-      <Group px="md" pt="md" pb="sm">
+      <Flex px="md" pt="md" pb="sm" gap="sm" direction={{ base: 'column', sm: 'row' }}>
         <Input
           placeholder={t.growthGroups.searchPlaceholder}
           leftSection={<IconSearch size={16} />}
@@ -254,10 +253,10 @@ export default function GrowthGroupsTable({
           data={weekdayOptions}
           value={weekdayFilter || null}
           onChange={(v) => onWeekdayFilterChange(v)}
-          w={180}
+          w={{ base: '100%', sm: 180 }}
           data-testid="gc-weekday-filter"
         />
-      </Group>
+      </Flex>
       {rows.length === 0 ? (
         <EmptyState
           variant="center"
@@ -290,27 +289,15 @@ export default function GrowthGroupsTable({
               <MobileItemCard
                 key={g.id}
                 testId={`gc-mobile-${g.id}`}
-                media={
-                  <ThemeIcon
-                    color={g.is_active ? 'teal' : 'gray'}
-                    variant="light"
-                    radius="md"
-                    size="lg"
-                  >
-                    <IconHomeHeart size={20} />
-                  </ThemeIcon>
-                }
                 actions={groupActions(g)}
               >
                 <Stack gap={4}>
-                  <Text fw={600} truncate>
+                  <Text fw={600}>
                     {g.name}
                   </Text>
-                  <Text size="xs" c="dimmed" truncate>
-                    {g.leader_name}
-                  </Text>
-                  <Text size="xs" c="dimmed" truncate>
-                    {g.host_name || '—'}
+                  <Text size="xs" c="dimmed">
+                    {t.growthGroups.leaderLabel}: {g.leader_name}
+                    {otherHost(g) ? ` • ${t.growthGroups.hostLabel}: ${otherHost(g)}` : ''}
                   </Text>
                   <Group gap={4} wrap="nowrap" align="center">
                     <IconUsersGroup
@@ -348,14 +335,11 @@ export default function GrowthGroupsTable({
                     )}
                   </Group>
                   <Group gap={4} wrap="nowrap" align="center">
-                    <Badge variant="light" size="sm">
-                      {weekdayName(g.weekday)}
+                    <Badge variant="filled" size="lg" leftSection={<IconCalendarEvent size={14} />}>
+                      {weekdayName(g.weekday)} • {hhmm(g.time)}
                     </Badge>
-                    <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                      {g.time}
-                    </Text>
                   </Group>
-                  <Text size="sm" c="dimmed" truncate>
+                  <Text size="sm" c="dimmed">
                     {g.address}
                   </Text>
                   {g.latitude != null && g.longitude != null && (
@@ -367,6 +351,20 @@ export default function GrowthGroupsTable({
                       <Text size="xs" c="dimmed">
                         {g.radius_meters}m
                       </Text>
+                    </Group>
+                  )}
+                  {canEdit && (
+                    <Group gap="xs" grow mt="xs">
+                      {onManageMembers && (
+                        <Button variant="default" size="xs" onClick={() => onManageMembers(g)}>
+                          {t.growthGroups.manageMembers}
+                        </Button>
+                      )}
+                      {onRegisterMeeting && (
+                        <Button variant="light" size="xs" onClick={() => onRegisterMeeting(g)}>
+                          Registrar encontro
+                        </Button>
+                      )}
                     </Group>
                   )}
                 </Stack>

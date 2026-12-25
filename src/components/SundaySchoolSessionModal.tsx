@@ -20,9 +20,8 @@ import {
   IconBrandWhatsapp,
   IconChecks,
   IconDeviceFloppy,
-  IconMinus,
-  IconPlus,
 } from '@tabler/icons-react';
+import CountStepper from './CountStepper';
 import { useIsCompactList } from '../hooks/useListBreakpoint';
 import { accountsApi } from '../api/accounts';
 import { useLanguage } from '../i18n';
@@ -45,52 +44,6 @@ function formatDate(value: string): string {
   const [year, month, day] = value.split('-');
   if (!year || !month || !day) return value;
   return `${day}/${month}/${year}`;
-}
-
-function Stepper({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <TextInput
-      label={label}
-      inputMode="numeric"
-      value={String(value)}
-      onChange={(e) => onChange(Number(e.currentTarget.value.replace(/\D/g, '')))}
-      onFocus={(e) => e.currentTarget.select()}
-      size="md"
-      styles={{ input: { textAlign: 'center' } }}
-      leftSectionWidth={44}
-      leftSectionPointerEvents="all"
-      leftSection={
-        <ActionIcon
-          variant="light"
-          size="lg"
-          disabled={value <= 0}
-          onClick={() => onChange(Math.max(0, value - 1))}
-          aria-label={`${label} -1`}
-        >
-          <IconMinus size={18} />
-        </ActionIcon>
-      }
-      rightSectionWidth={44}
-      rightSection={
-        <ActionIcon
-          variant="light"
-          size="lg"
-          onClick={() => onChange(value + 1)}
-          aria-label={`${label} +1`}
-        >
-          <IconPlus size={18} />
-        </ActionIcon>
-      }
-    />
-  );
 }
 
 export default function SundaySchoolSessionModal({
@@ -243,9 +196,9 @@ export default function SundaySchoolSessionModal({
           />
 
           <SimpleGrid cols={{ base: 2, sm: 2, md: 4 }}>
-            <Stepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
-            <Stepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
-            <Stepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
+            <CountStepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
+            <CountStepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
+            <CountStepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
             <TextInput
               label={t.sundaySchool.offering}
               inputMode="decimal"
