@@ -10,12 +10,14 @@ export interface Verification {
   records_checked: boolean;
   records_checked_on: string | null;
   notes: string;
+  updated_at?: string | null;
 }
 
 export interface VerificationResponse extends Verification {
   history: {
     id: number;
     actor_name: string;
+    actor_role: string;
     action: 'VIEW' | 'SAVE';
     summary: string;
     created_at: string;

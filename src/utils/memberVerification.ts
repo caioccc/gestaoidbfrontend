@@ -13,6 +13,16 @@ export function cpfMasked(cpf?: string | null): string {
     : (cpf || '').trim();
 }
 
+/** Idade em anos completos a partir de `AAAA-MM-DD`; `null` sem data válida. */
+export function ageFrom(birth?: string | null, today = new Date()): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(birth || '');
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const before = today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day);
+  const age = today.getFullYear() - year - (before ? 1 : 0);
+  return age >= 0 ? age : null;
+}
+
 type Source = Pick<
   Member,
   'name' | 'cpf' | 'rg' | 'birth_date' | 'mother_name' | 'father_name'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpfMasked, verificationData } from './memberVerification';
+import { ageFrom, cpfMasked, verificationData } from './memberVerification';
 
 const base = { name: 'Maria José', cpf: '', rg: '', birth_date: null, mother_name: '', father_name: '' };
 
@@ -15,6 +15,13 @@ describe('memberVerification', () => {
     expect(verificationData({ ...base, cpf: '529.982.247-25' }).cpfInvalid).toBe(false);
     expect(verificationData({ ...base, cpf: '529.982.247-24' }).cpfInvalid).toBe(true);
     expect(verificationData(base).cpfInvalid).toBe(false);
+  });
+
+  it('calcula a idade respeitando o aniversário', () => {
+    const today = new Date(2026, 11, 25);
+    expect(ageFrom('2000-12-25', today)).toBe(26);
+    expect(ageFrom('2000-12-26', today)).toBe(25);
+    expect(ageFrom(null, today)).toBeNull();
   });
 
   it('omite o que falta e lista as pendências', () => {

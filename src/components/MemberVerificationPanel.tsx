@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Checkbox, CopyButton, Group, Loader, Paper,
-  Select, SimpleGrid, Stack, Text, TextInput, Textarea,
+  ActionIcon, Alert, Avatar, Badge, Button, Checkbox, Group, Loader, Paper,
+  Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon, Timeline, Tooltip,
+  CopyButton,
 } from '@mantine/core';
-import { IconCheck, IconCopy, IconExternalLink, IconTrash } from '@tabler/icons-react';
+import {
+  IconBuildingBank, IconCheck, IconCopy, IconExternalLink, IconShieldCheck, IconTrash, IconWorld,
+} from '@tabler/icons-react';
 import {
   memberVerificationApi as api,
   type ConsultationLink,
@@ -15,35 +18,42 @@ import {
 import { useFeedback } from '../hooks/useFeedback';
 import { useLanguage } from '../i18n';
 import type { Member } from '../types';
-import { verificationData } from '../utils/memberVerification';
+import { ageFrom, verificationData } from '../utils/memberVerification';
 
 const STATUS_COLOR: Record<VerificationStatus, string> = {
   PENDENTE: 'gray', EM_ANALISE: 'blue', VERIFICADO: 'teal', RESSALVA: 'orange',
 };
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+const CATEGORY_ICON = { CPF: IconBuildingBank, ANTECEDENTES: IconShieldCheck, OUTRO: IconWorld };
+
+const dateTime = (iso: string, at: string) => {
+  const date = new Date(iso);
+  return `${date.toLocaleDateString('pt-BR')} ${at} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+function CopyRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const { t } = useLanguage();
   if (!value) return null;
   return (
-    <Paper withBorder radius="md" p="xs">
-      <Group justify="space-between" wrap="nowrap" gap="xs">
+    <Paper withBorder radius="md" px="sm" py={6}>
+      <Group justify="space-between" wrap="nowrap" gap={4}>
         <div style={{ minWidth: 0 }}>
-          <Text size="xs" c="dimmed">{label}</Text>
-          <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{value}</Text>
+          <Text fz={11} c="dimmed">{label}</Text>
+          <Text fz="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>{value}</Text>
+          {hint && <Text fz={11} c="dimmed">{hint}</Text>}
         </div>
         <CopyButton value={value}>
           {({ copied, copy }) => (
-            <Button
-              size="xs"
-              variant="light"
-              color={copied ? 'teal' : 'blue'}
-              leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-              onClick={copy}
-              aria-label={`${t.verification.copy}: ${label}`}
-              style={{ flexShrink: 0 }}
-            >
-              {copied ? t.verification.copied : t.verification.copy}
-            </Button>
+            <Tooltip label={t.verification.copied} opened={copied} withArrow>
+              <ActionIcon
+                variant="subtle"
+                color={copied ? 'teal' : 'gray'}
+                onClick={copy}
+                aria-label={`${t.verification.copy}: ${label}`}
+              >
+                {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+              </ActionIcon>
+            </Tooltip>
           )}
         </CopyButton>
       </Group>
@@ -54,9 +64,12 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 export default function MemberVerificationPanel({
   member,
   onEdit,
+  notices,
 }: {
   member: Member;
   onEdit?: () => void;
+  /** Pendências do cadastro, exibidas no cartão de identificação. */
+  notices?: ReactNode;
 }) {
   const { t } = useLanguage();
   const v = t.verification;
@@ -85,8 +98,9 @@ export default function MemberVerificationPanel({
     };
   }, [member.id]);
 
-  if (failed) return <Alert color="red">{v.loadError}</Alert>;
-  if (!record) return <Loader size="sm" />;
+  if (failed) return <Stack>{notices}<Alert color="red">{v.loadError}</Alert></Stack>;
+  if (!record) return <Stack>{notices}<Loader size="sm" /></Stack>;
+  const age = ageFrom(member.birth_date);
 
   const set = (patch: Partial<Verification>) =>
     setRecord((current) => (current ? { ...current, ...patch } : current));
@@ -121,42 +135,63 @@ export default function MemberVerificationPanel({
   }));
 
   return (
-    <Stack gap="lg" data-testid="member-verification">
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Text fw={700}>{v.title}</Text>
-          <Badge color={STATUS_COLOR[record.status]} variant="light">{v.status[record.status]}</Badge>
+    <Stack
+      gap="md"
+      p="sm"
+      data-testid="member-verification"
+      bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))"
+      style={{ borderRadius: 'var(--mantine-radius-md)' }}
+    >
+      <Paper withBorder radius="md" p="md">
+        <Group justify="space-between" align="flex-start">
+          <Group gap="sm" wrap="nowrap">
+            <Avatar src={member.photo || undefined} name={member.name} color="initials" size={64} radius="xl" />
+            <div>
+              <Text fw={700} fz="lg">{member.name}</Text>
+              <Text fz="xs" c="dimmed" tt="uppercase">{v.registration}: {member.card_number || '—'}</Text>
+              <Badge mt={4} color={STATUS_COLOR[record.status]} variant="light">{v.status[record.status]}</Badge>
+            </div>
+          </Group>
+          <Stack gap={2}>
+            <Text fz="xs">{v.analysisStatus}: <b>{v.status[record.status]}</b></Text>
+            <Text fz="xs" c="dimmed">
+              {v.lastUpdate}: {record.updated_at ? dateTime(record.updated_at, v.at) : v.never}
+            </Text>
+          </Stack>
         </Group>
-        {data.cpfInvalid && (
-          <Alert color="red" title={v.cpfInvalid}>
-            {onEdit && (
-              <Button size="xs" variant="light" color="red" onClick={onEdit}>{v.editMember}</Button>
-            )}
-          </Alert>
-        )}
-        {data.missing.length > 0 && (
-          <Alert color="orange" title={v.missingTitle}>
-            <Text size="sm">{data.missing.map((key) => v.fields[key]).join(', ')}</Text>
-            {onEdit && (
-              <Button size="xs" variant="light" mt="xs" onClick={onEdit}>{v.editMember}</Button>
-            )}
-          </Alert>
-        )}
-      </Stack>
+        <Stack gap="xs" mt="sm">
+          {data.cpfInvalid && <Alert color="red" py={6} title={v.cpfInvalid} />}
+          {data.missing.length > 0 && (
+            <Alert color="orange" py={6} title={v.missingTitle}>
+              <Text size="xs">{data.missing.map((key) => v.fields[key]).join(', ')}</Text>
+            </Alert>
+          )}
+          {notices}
+          {onEdit && (data.cpfInvalid || data.missing.length > 0) && (
+            <Button size="xs" variant="light" onClick={onEdit} style={{ alignSelf: 'flex-start' }}>
+              {v.editMember}
+            </Button>
+          )}
+        </Stack>
+      </Paper>
 
       <Stack gap="xs">
-        <Text fw={600}>{v.copyTitle}</Text>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+        <Text fw={700} fz="sm">{v.copyTitle}</Text>
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="xs">
           <CopyRow label={v.fields.name} value={data.name} />
-          <CopyRow label={v.fields.upperName} value={data.upperName} />
           <CopyRow label={v.fields.cpf} value={data.cpf} />
           <CopyRow label={v.fields.cpfDigits} value={data.cpfDigits} />
-          <CopyRow label={v.fields.birth} value={data.birth} />
-          <CopyRow label={v.fields.mother} value={data.mother} />
-          <CopyRow label={v.fields.father} value={data.father} />
+          <CopyRow label={v.fields.birth} value={data.birth} hint={age === null ? undefined : v.age.replace('{n}', String(age))} />
         </SimpleGrid>
-        <CopyRow label={v.summaryBlock} value={data.summary} />
-        <CopyRow label={v.filiationBlock} value={data.filiation} />
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+          <CopyRow label={v.fields.mother} value={data.mother} />
+          <CopyRow label={v.summaryBlock} value={data.summary} />
+        </SimpleGrid>
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+          <CopyRow label={v.fields.upperName} value={data.upperName} />
+          <CopyRow label={v.fields.father} value={data.father} />
+          <CopyRow label={v.filiationBlock} value={data.filiation} />
+        </SimpleGrid>
       </Stack>
 
       <Stack gap="xs">
@@ -166,36 +201,51 @@ export default function MemberVerificationPanel({
             {managing ? v.done : v.manageLinks}
           </Button>
         </Group>
-        {links.filter((link) => managing || link.is_active).map((link) => (
-          <Paper key={link.id} withBorder radius="md" p="xs">
-            <Group justify="space-between" wrap="nowrap" gap="xs">
-              <div style={{ minWidth: 0 }}>
-                <Anchor href={link.url} target="_blank" rel="noopener noreferrer" size="sm" fw={600}>
-                  {link.title} <IconExternalLink size={12} />
-                </Anchor>
-                <Text size="xs" c="dimmed">{link.description}</Text>
-              </div>
-              {managing && (
-                <Group gap={4} wrap="nowrap">
-                  <Checkbox
-                    label={v.active}
-                    checked={link.is_active}
-                    onChange={() => changeLinks(() => api.updateLink(link.id, { is_active: !link.is_active }))}
-                  />
-                  <ActionIcon
-                    variant="subtle"
-                    color="red"
-                    size="lg"
-                    aria-label={`${t.common.delete}: ${link.title}`}
-                    onClick={() => changeLinks(() => api.removeLink(link.id))}
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
+          {links.filter((link) => managing || link.is_active).map((link) => {
+            const Icon = CATEGORY_ICON[link.category];
+            return (
+              <Paper key={link.id} withBorder radius="md" p="sm">
+                <Stack gap="xs" h="100%">
+                  <Group gap="xs" wrap="nowrap">
+                    <ThemeIcon variant="light" size="lg" radius="md"><Icon size={18} /></ThemeIcon>
+                    <Text fz="sm" fw={600}>{link.title}</Text>
+                  </Group>
+                  <Text fz="xs" c="dimmed" style={{ flex: 1 }}>{link.description}</Text>
+                  <Button
+                    component="a"
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    size="xs"
+                    rightSection={<IconExternalLink size={14} />}
+                    aria-label={`${v.openPortal}: ${link.title}`}
                   >
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                </Group>
-              )}
-            </Group>
-          </Paper>
-        ))}
+                    {v.openPortal}
+                  </Button>
+                  {managing && (
+                    <Group justify="space-between">
+                      <Checkbox
+                        label={v.active}
+                        checked={link.is_active}
+                        onChange={() => changeLinks(() => api.updateLink(link.id, { is_active: !link.is_active }))}
+                      />
+                      <ActionIcon
+                        variant="subtle"
+                        color="red"
+                        size="lg"
+                        aria-label={`${t.common.delete}: ${link.title}`}
+                        onClick={() => changeLinks(() => api.removeLink(link.id))}
+                      >
+                        <IconTrash size={16} />
+                      </ActionIcon>
+                    </Group>
+                  )}
+                </Stack>
+              </Paper>
+            );
+          })}
+        </SimpleGrid>
         {managing && (
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
             <TextInput label={v.linkTitle} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.currentTarget.value })} />
@@ -224,28 +274,34 @@ export default function MemberVerificationPanel({
         )}
       </Stack>
 
-      <Stack gap="xs">
-        <Text fw={600}>{v.recordTitle}</Text>
-        <Checkbox label={v.basicChecked} checked={record.basic_data_checked} onChange={(e) => set({ basic_data_checked: e.currentTarget.checked })} />
-        <Checkbox label={v.cpfChecked} checked={record.cpf_checked} onChange={(e) => set({ cpf_checked: e.currentTarget.checked })} />
-        <Checkbox label={v.recordsChecked} checked={record.records_checked} onChange={(e) => set({ records_checked: e.currentTarget.checked })} />
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-          <TextInput type="date" label={v.recordsDate} value={record.records_checked_on || ''} onChange={(e) => set({ records_checked_on: e.currentTarget.value || null })} />
-          <Select label="Status" data={statusOptions} value={record.status} allowDeselect={false} onChange={(s) => s && set({ status: s as VerificationStatus })} />
-        </SimpleGrid>
-        <Textarea label={v.notes} autosize minRows={2} maxLength={2000} value={record.notes} onChange={(e) => set({ notes: e.currentTarget.value })} />
-        <Button loading={saving} onClick={save} data-testid="save-verification">{v.save}</Button>
-      </Stack>
-
-      <Stack gap={4}>
-        <Text fw={600}>{v.historyTitle}</Text>
-        {record.history.map((entry) => (
-          <Text key={entry.id} size="xs" c="dimmed">
-            {new Date(entry.created_at).toLocaleString('pt-BR')} • {entry.actor_name || '—'} •{' '}
-            {entry.action === 'VIEW' ? v.viewed : entry.summary}
-          </Text>
-        ))}
-      </Stack>
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+        <Paper withBorder radius="md" p="md">
+          <Stack gap="xs" h="100%">
+            <Text fw={700} fz="sm">{v.recordTitle}</Text>
+            <Select size="xs" label="Status" data={statusOptions} value={record.status} allowDeselect={false} onChange={(st) => st && set({ status: st as VerificationStatus })} />
+            <Checkbox size="xs" label={v.basicChecked} checked={record.basic_data_checked} onChange={(e) => set({ basic_data_checked: e.currentTarget.checked })} />
+            <Checkbox size="xs" label={v.cpfChecked} checked={record.cpf_checked} onChange={(e) => set({ cpf_checked: e.currentTarget.checked })} />
+            <Checkbox size="xs" label={v.recordsChecked} checked={record.records_checked} onChange={(e) => set({ records_checked: e.currentTarget.checked })} />
+            <TextInput size="xs" type="date" label={v.recordsDate} value={record.records_checked_on || ''} onChange={(e) => set({ records_checked_on: e.currentTarget.value || null })} />
+            <Textarea size="xs" label={v.notes} autosize minRows={3} maxLength={2000} value={record.notes} onChange={(e) => set({ notes: e.currentTarget.value })} />
+            <Button size="sm" mt="auto" loading={saving} onClick={save} data-testid="save-verification">{v.save}</Button>
+          </Stack>
+        </Paper>
+        <Paper withBorder radius="md" p="md">
+          <Text fw={700} fz="sm" mb="sm">{v.historyTitle}</Text>
+          <Timeline bulletSize={12} lineWidth={2} active={-1} mah={420} style={{ overflowY: 'auto' }}>
+            {record.history.map((entry) => (
+              <Timeline.Item key={entry.id} title={<Text fz="sm" fw={600}>{entry.action === 'VIEW' ? v.viewed : v.saved}</Text>}>
+                {entry.action === 'SAVE' && <Text fz="xs">{entry.summary}</Text>}
+                <Text fz="xs" c="dimmed">
+                  {[entry.actor_name || '—', entry.actor_role].filter(Boolean).join(' • ')}
+                </Text>
+                <Text fz="xs" c="dimmed">{dateTime(entry.created_at, v.at)}</Text>
+              </Timeline.Item>
+            ))}
+          </Timeline>
+        </Paper>
+      </SimpleGrid>
     </Stack>
   );
 }

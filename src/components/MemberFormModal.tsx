@@ -1720,26 +1720,33 @@ export default function MemberFormModal({
               label={t.analysis.title}
               data-testid="member-step-analysis"
             >
-              <Stack gap="md" pt="xs">
-                <Text size="sm" c="dimmed">
-                  {t.analysis.informational}
-                </Text>
-                {member?.analysis?.issues?.length ? (
-                  <RegistrationAnalysisBadges
-                    analysis={member.analysis}
-                    size="sm"
-                  />
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    {t.analysis.noIssues}
-                  </Text>
-                )}
-              </Stack>
               {member && canVerify ? (
-                <div style={{ marginTop: 24 }}>
-                  <MemberVerificationPanel member={member} onEdit={onEdit} />
-                </div>
-              ) : null}
+                <MemberVerificationPanel
+                  member={member}
+                  onEdit={onEdit}
+                  notices={
+                    member.analysis?.issues?.length ? (
+                      <RegistrationAnalysisBadges analysis={member.analysis} size="sm" />
+                    ) : null
+                  }
+                />
+              ) : (
+                <Stack gap="md" pt="xs">
+                  <Text size="sm" c="dimmed">
+                    {t.analysis.informational}
+                  </Text>
+                  {member?.analysis?.issues?.length ? (
+                    <RegistrationAnalysisBadges
+                      analysis={member.analysis}
+                      size="sm"
+                    />
+                  ) : (
+                    <Text size="sm" c="dimmed">
+                      {t.analysis.noIssues}
+                    </Text>
+                  )}
+                </Stack>
+              )}
             </Stepper.Step>
           ) : null}
         </Stepper>
