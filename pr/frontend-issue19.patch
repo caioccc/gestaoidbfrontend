@@ -1,0 +1,1160 @@
+From b17fb6fd15237a5163c4c0eeac60c6d577fe0326 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:48:47 +0000
+Subject: [PATCH] [feat] Grupos de Crescimento: melhorias mobile
+ (caioccc/gestaoidbbackend#19)
+
+---
+ src/components/CountStepper.tsx             |  44 +++++++
+ src/components/GrowthGroupMembersModal.tsx  | 134 +++++++++++--------
+ src/components/GrowthGroupsTable.tsx        |  76 ++++++-----
+ src/components/SundaySchoolSessionModal.tsx |  57 +-------
+ src/components/gc/GCCheckinPanel.tsx        | 137 +++++++++-----------
+ src/components/gc/GCReportsPanel.tsx        | 118 ++++++++++-------
+ src/pages/growth-groups.tsx                 |  52 ++++++--
+ 7 files changed, 343 insertions(+), 275 deletions(-)
+ create mode 100644 src/components/CountStepper.tsx
+
+diff --git a/src/components/CountStepper.tsx b/src/components/CountStepper.tsx
+new file mode 100644
+index 0000000..884717d
+--- /dev/null
++++ b/src/components/CountStepper.tsx
+@@ -0,0 +1,44 @@
++import { ActionIcon, TextInput } from '@mantine/core';
++import { IconMinus, IconPlus } from '@tabler/icons-react';
++
++/** Contador `-` valor `+` com alvos de toque grandes e teclado numérico. */
++export default function CountStepper({
++  label,
++  value,
++  onChange,
++}: {
++  label: string;
++  value: number;
++  onChange: (value: number) => void;
++}) {
++  return (
++    <TextInput
++      label={label}
++      inputMode="numeric"
++      value={String(value)}
++      onChange={(e) => onChange(Number(e.currentTarget.value.replace(/\D/g, '')))}
++      onFocus={(e) => e.currentTarget.select()}
++      size="md"
++      styles={{ input: { textAlign: 'center' } }}
++      leftSectionWidth={44}
++      leftSectionPointerEvents="all"
++      leftSection={
++        <ActionIcon
++          variant="light"
++          size="lg"
++          disabled={value <= 0}
++          onClick={() => onChange(Math.max(0, value - 1))}
++          aria-label={`${label} -1`}
++        >
++          <IconMinus size={18} />
++        </ActionIcon>
++      }
++      rightSectionWidth={44}
++      rightSection={
++        <ActionIcon variant="light" size="lg" onClick={() => onChange(value + 1)} aria-label={`${label} +1`}>
++          <IconPlus size={18} />
++        </ActionIcon>
++      }
++    />
++  );
++}
+diff --git a/src/components/GrowthGroupMembersModal.tsx b/src/components/GrowthGroupMembersModal.tsx
+index 3feeb7d..c2d5271 100644
+--- a/src/components/GrowthGroupMembersModal.tsx
++++ b/src/components/GrowthGroupMembersModal.tsx
+@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
+ import {
+   ActionIcon,
+   Alert,
++  Badge,
++  Box,
+   Button,
+-  Divider,
+   Group,
+   Modal,
+-  MultiSelect,
++  Paper,
++  Select,
++  SimpleGrid,
+   Stack,
+-  Table,
+   Text,
+   TextInput,
+ } from '@mantine/core';
+@@ -18,6 +20,7 @@ import { accountsApi, growthGroupsApi } from '../api/accounts';
+ import { useLanguage } from '../i18n';
+ import { useFeedback } from '../hooks/useFeedback';
+ import { formatDateBR } from '../utils/formatDate';
++import { useIsCompactList } from '../hooks/useListBreakpoint';
+ import MemberFormModal from './MemberFormModal';
+ import type { GrowthGroup, GrowthGroupMembership, Member } from '../types';
+ 
+@@ -32,9 +35,10 @@ interface Props {
+ export default function GrowthGroupMembersModal({ opened, group, onClose, onSaved, canRemove = true }: Props) {
+   const { t } = useLanguage();
+   const fb = useFeedback();
++  const isCompact = useIsCompactList();
+   const [members, setMembers] = useState<Member[]>([]);
+   const [activeMemberships, setActiveMemberships] = useState<GrowthGroupMembership[]>([]);
+-  const [selected, setSelected] = useState<string[]>([]);
++  const [pending, setPending] = useState<number[]>([]);
+   const [loading, setLoading] = useState(false);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+@@ -63,7 +67,6 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
+       setMembers(memberList);
+       const active = memberships.filter((m) => m.status === 'ACTIVE');
+       setActiveMemberships(active);
+-      setSelected(active.filter((m) => !m.is_guest && m.member != null).map((m) => String(m.member)));
+     } catch {
+       setError('Erro ao carregar membros.');
+     } finally {
+@@ -73,24 +76,27 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
+ 
+   useEffect(() => {
+     if (!opened || !group) return;
++    setPending([]);
+     load(group.id);
+     // lazy load aux data for member edit
+     accountsApi.ministryAreas().then(setAreas).catch(() => {});
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [opened, group?.id]);
+ 
+-  const options = members.map((member) => ({ value: String(member.id), label: member.name }));
++  const savedIds = activeMemberships
++    .filter((m) => !m.is_guest && m.member != null)
++    .map((m) => m.member as number);
++  const options = members
++    .filter((m) => !savedIds.includes(m.id) && !pending.includes(m.id))
++    .map((m) => ({ value: String(m.id), label: m.name }));
+ 
+   const handleSaveMembers = async () => {
+     if (!group) return;
+     setSaving(true);
+     setError('');
+     try {
+-      const ids = selected.map(Number);
+-      const payload = canRemove
+-        ? ids
+-        : Array.from(new Set([...activeMemberships.filter((m) => !m.is_guest && m.member != null).map((m) => m.member as number), ...ids]));
+-      await growthGroupsApi.syncGroupMembers(group.id, payload);
++      await growthGroupsApi.syncGroupMembers(group.id, Array.from(new Set([...savedIds, ...pending])));
++      setPending([]);
+       fb.success('Membros do GC atualizados.');
+       await load(group.id);
+       onSaved();
+@@ -192,55 +198,50 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
+ 
+   return (
+     <>
+-      <Modal opened={opened} onClose={onClose} title={group ? `Gerenciar membros: ${group.name}` : 'Gerenciar membros'} centered size="100%">
++      <Modal opened={opened} onClose={onClose} title={group ? `Gerenciar membros: ${group.name}` : 'Gerenciar membros'} centered={!isCompact} fullScreen={isCompact} size="lg" styles={{ header: { background: 'var(--mantine-color-body)', zIndex: 10 }, body: { paddingBottom: 0 } }}>
+         <Stack gap="md">
+-          <Text size="sm" c="dimmed">Selecione membros cadastrados para o GC. Participantes avulsos (sem cadastro no módulo de Membros) podem ser adicionados abaixo.</Text>
+           {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
+ 
+-          <MultiSelect label="Membros cadastrados" placeholder="Selecione membros" data={options} value={selected} onChange={setSelected} searchable clearable disabled={loading || saving} nothingFoundMessage="Nenhum membro" />
+-          <Group justify="space-between">
+-            <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={openAddGuest}>Adicionar pessoa avulsa</Button>
+-            <Group>
++          <Select
++            aria-label="Adicionar membro"
++            placeholder="Adicionar membro cadastrado..."
++            size="md"
++            searchable
++            data={options}
++            value={null}
++            onChange={(v) => v && setPending((prev) => [...prev, Number(v)])}
++            disabled={loading || saving}
++            nothingFoundMessage="Nenhum membro"
++          />
++          <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={openAddGuest}>Pessoa avulsa</Button>
++
++          <Text fw={700} size="sm">Participantes no GC ({activeMemberships.length + pending.length})</Text>
++          <SimpleGrid cols={1} spacing="xs">
++            {pending.map((id) => {
++              const member = members.find((x) => x.id === id);
++              return (
++                <ParticipantCard key={`p-${id}`} name={member?.name || ''} badge="A salvar" color="orange" birth={member?.birth_date}
++                  onRemove={() => setPending((prev) => prev.filter((x) => x !== id))} />
++              );
++            })}
++            {memberRows.map((m) => (
++              <ParticipantCard key={`m-${m.id}`} name={m.member_name || m.display_name || ''} badge="Membro" color="blue"
++                birth={members.find((x) => x.id === m.member)?.birth_date}
++                onEdit={() => handleEditMember(m)} onRemove={canRemove ? () => handleRemoveMember(m) : undefined} />
++            ))}
++            {guestRows.map((m) => (
++              <ParticipantCard key={`g-${m.id}`} name={m.guest_name || m.display_name || ''} badge="Avulso" color="grape" birth={m.guest_birth_date}
++                onEdit={() => openEditGuest(m)} onRemove={canRemove ? () => handleRemoveGuest(m) : undefined} />
++            ))}
++          </SimpleGrid>
++          {activeMemberships.length + pending.length === 0 && <Text c="dimmed" ta="center" size="sm">Nenhum participante ativo.</Text>}
++
++          <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" py="md" style={{ zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>
++            <Group grow>
+               <Button variant="default" onClick={onClose} disabled={saving}>Fechar</Button>
+               <Button loading={saving} disabled={loading} onClick={handleSaveMembers}>Salvar membros</Button>
+             </Group>
+-          </Group>
+-
+-          <Divider label="Participantes no GC" labelPosition="center" />
+-          <Table striped withTableBorder>
+-            <Table.Thead><Table.Tr><Table.Th>Nome</Table.Th><Table.Th>Tipo</Table.Th><Table.Th>Nascimento</Table.Th><Table.Th>Ações</Table.Th></Table.Tr></Table.Thead>
+-            <Table.Tbody>
+-              {memberRows.map((m) => (
+-                <Table.Tr key={`m-${m.id}`}>
+-                  <Table.Td>{m.member_name || m.display_name}</Table.Td>
+-                  <Table.Td><Text size="sm">Membro</Text></Table.Td>
+-                  <Table.Td>{formatDateBR((members.find(x=>x.id===m.member)?.birth_date) || null)}</Table.Td>
+-                  <Table.Td>
+-                    <Group gap="xs">
+-                      <ActionIcon variant="subtle" color="blue" onClick={() => handleEditMember(m)} title="Editar membro"><IconEdit size={16} /></ActionIcon>
+-                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveMember(m)} title="Remover do GC"><IconTrash size={16} /></ActionIcon>}
+-                    </Group>
+-                  </Table.Td>
+-                </Table.Tr>
+-              ))}
+-              {guestRows.map((m) => (
+-                <Table.Tr key={`g-${m.id}`}>
+-                  <Table.Td>{m.guest_name || m.display_name}</Table.Td>
+-                  <Table.Td><Text size="sm">Avulso</Text></Table.Td>
+-                  <Table.Td>{formatDateBR(m.guest_birth_date || null)}</Table.Td>
+-                  <Table.Td>
+-                    <Group gap="xs">
+-                      <ActionIcon variant="subtle" color="blue" onClick={() => openEditGuest(m)} title="Editar avulso"><IconEdit size={16} /></ActionIcon>
+-                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveGuest(m)} title="Remover avulso"><IconTrash size={16} /></ActionIcon>}
+-                    </Group>
+-                  </Table.Td>
+-                </Table.Tr>
+-              ))}
+-              {memberRows.length === 0 && guestRows.length === 0 && (
+-                <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" size="sm">Nenhum participante ativo.</Text></Table.Td></Table.Tr>
+-              )}
+-            </Table.Tbody>
+-          </Table>
++          </Box>
+         </Stack>
+       </Modal>
+ 
+@@ -269,3 +270,28 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
+     </>
+   );
+ }
++
++function ParticipantCard({ name, badge, color, birth, onEdit, onRemove }: {
++  name: string;
++  badge: string;
++  color: string;
++  birth?: string | null;
++  onEdit?: () => void;
++  onRemove?: () => void;
++}) {
++  return (
++    <Paper withBorder radius="md" p="sm">
++      <Group justify="space-between" wrap="nowrap" gap="xs">
++        <Box style={{ minWidth: 0 }}>
++          <Text fw={600} size="sm">{name}</Text>
++          <Badge variant="light" color={color} size="sm">{badge}</Badge>
++          <Text size="xs" c="dimmed">Nasc.: {formatDateBR(birth || null)}</Text>
++        </Box>
++        <Group gap={4} wrap="nowrap">
++          {onEdit && <ActionIcon variant="light" color="blue" size="xl" onClick={onEdit} aria-label={`Editar ${name}`}><IconEdit size={18} /></ActionIcon>}
++          {onRemove && <ActionIcon variant="light" color="red" size="xl" onClick={onRemove} aria-label={`Remover ${name}`}><IconTrash size={18} /></ActionIcon>}
++        </Group>
++      </Group>
++    </Paper>
++  );
++}
+diff --git a/src/components/GrowthGroupsTable.tsx b/src/components/GrowthGroupsTable.tsx
+index fae0772..c57716b 100644
+--- a/src/components/GrowthGroupsTable.tsx
++++ b/src/components/GrowthGroupsTable.tsx
+@@ -5,6 +5,8 @@ import {
+   ActionIcon,
+   Badge,
+   Box,
++  Flex,
++  Button,
+   Group,
+   Input,
+   Menu,
+@@ -13,12 +15,11 @@ import {
+   Stack,
+   Table,
+   Text,
+-  ThemeIcon,
+ } from '@mantine/core';
+ import {
++  IconCalendarEvent,
+   IconDots,
+   IconEdit,
+-  IconHomeHeart,
+   IconLogout,
+   IconMapPin,
+   IconSearch,
+@@ -31,7 +32,6 @@ import MobileItemCard from './MobileItemCard';
+ import { SkeletonMobileCards, SkeletonTableCells } from './LoadingSkeleton';
+ import { useLanguage } from '../i18n';
+ import type { GrowthGroup, GrowthGroupWeekday } from '../types';
+-
+ interface GrowthGroupsTableProps {
+   groups: GrowthGroup[];
+   loading: boolean;
+@@ -45,22 +45,20 @@ interface GrowthGroupsTableProps {
+   onEdit: (group: GrowthGroup) => void;
+   onDelete: (group: GrowthGroup) => void;
+   onManageMembers?: (group: GrowthGroup) => void;
++  onRegisterMeeting?: (group: GrowthGroup) => void;
+   canJoin?: boolean;
+   isJoined?: (group: GrowthGroup) => boolean;
+   joiningId?: number | null;
+   onJoin?: (group: GrowthGroup) => void;
+   onLeave?: (group: GrowthGroup) => void;
+ }
+-
+ const WEEKDAY_VALUES: GrowthGroupWeekday[] = [0, 1, 2, 4];
+-
+ const WEEKDAY_LABELS: Record<GrowthGroupWeekday, 'monday' | 'tuesday' | 'wednesday' | 'friday'> = {
+   0: 'monday',
+   1: 'tuesday',
+   2: 'wednesday',
+   4: 'friday',
+ };
+-
+ export default function GrowthGroupsTable({
+   groups,
+   loading,
+@@ -74,6 +72,7 @@ export default function GrowthGroupsTable({
+   onEdit,
+   onDelete,
+   onManageMembers,
++  onRegisterMeeting,
+   canJoin = false,
+   isJoined,
+   joiningId,
+@@ -81,15 +80,18 @@ export default function GrowthGroupsTable({
+   onLeave,
+ }: GrowthGroupsTableProps) {
+   const { t } = useLanguage();
+-
+   const weekdayName = (w: GrowthGroupWeekday | number) =>
+     t.growthGroups[WEEKDAY_LABELS[w as GrowthGroupWeekday]];
+-
+   const weekdayOptions = WEEKDAY_VALUES.map((w) => ({
+     value: String(w),
+     label: weekdayName(w),
+   }));
+-
++  // O anfitrião só aparece quando é outra pessoa que não o líder
++  const otherHost = (g: GrowthGroup) => {
++    const host = (g.host_name || '').trim();
++    return host && host.toLowerCase() !== (g.leader_name || '').trim().toLowerCase() ? host : '';
++  };
++  const hhmm = (time: string | null) => (time || '').slice(0, 5) || '—';
+   const groupActions = (g: GrowthGroup) => (
+     <>
+       <Menu.Item
+@@ -147,7 +149,6 @@ export default function GrowthGroupsTable({
+       )}
+     </>
+   );
+-
+   if (loading) {
+     return (
+       <Paper withBorder>
+@@ -160,7 +161,6 @@ export default function GrowthGroupsTable({
+       </Paper>
+     );
+   }
+-
+   const rows = groups.map((g) => (
+     <Table.Tr key={g.id} data-testid={`gc-row-${g.id}`}>
+       <Table.Td>
+@@ -198,14 +198,14 @@ export default function GrowthGroupsTable({
+         </Group>
+       </Table.Td>
+       <Table.Td>{g.leader_name}</Table.Td>
+-      <Table.Td>{g.host_name || '—'}</Table.Td>
++      <Table.Td>{otherHost(g) || '—'}</Table.Td>
+       <Table.Td>
+         <Text size="sm" data-testid={`gc-members-count-${g.id}`}>
+           {g.member_count}
+         </Text>
+       </Table.Td>
+       <Table.Td>{weekdayName(g.weekday)}</Table.Td>
+-      <Table.Td>{g.time}</Table.Td>
++      <Table.Td>{hhmm(g.time)}</Table.Td>
+       <Table.Td style={{ maxWidth: 260 }}>
+         <Text size="xs" lineClamp={2}>
+           {g.address}
+@@ -236,10 +236,9 @@ export default function GrowthGroupsTable({
+       </Table.Td>
+     </Table.Tr>
+   ));
+-
+   return (
+     <Paper withBorder>
+-      <Group px="md" pt="md" pb="sm">
++      <Flex px="md" pt="md" pb="sm" gap="sm" direction={{ base: 'column', sm: 'row' }}>
+         <Input
+           placeholder={t.growthGroups.searchPlaceholder}
+           leftSection={<IconSearch size={16} />}
+@@ -254,10 +253,10 @@ export default function GrowthGroupsTable({
+           data={weekdayOptions}
+           value={weekdayFilter || null}
+           onChange={(v) => onWeekdayFilterChange(v)}
+-          w={180}
++          w={{ base: '100%', sm: 180 }}
+           data-testid="gc-weekday-filter"
+         />
+-      </Group>
++      </Flex>
+       {rows.length === 0 ? (
+         <EmptyState
+           variant="center"
+@@ -290,27 +289,15 @@ export default function GrowthGroupsTable({
+               <MobileItemCard
+                 key={g.id}
+                 testId={`gc-mobile-${g.id}`}
+-                media={
+-                  <ThemeIcon
+-                    color={g.is_active ? 'teal' : 'gray'}
+-                    variant="light"
+-                    radius="md"
+-                    size="lg"
+-                  >
+-                    <IconHomeHeart size={20} />
+-                  </ThemeIcon>
+-                }
+                 actions={groupActions(g)}
+               >
+                 <Stack gap={4}>
+-                  <Text fw={600} truncate>
++                  <Text fw={600}>
+                     {g.name}
+                   </Text>
+-                  <Text size="xs" c="dimmed" truncate>
+-                    {g.leader_name}
+-                  </Text>
+-                  <Text size="xs" c="dimmed" truncate>
+-                    {g.host_name || '—'}
++                  <Text size="xs" c="dimmed">
++                    {t.growthGroups.leaderLabel}: {g.leader_name}
++                    {otherHost(g) ? ` • ${t.growthGroups.hostLabel}: ${otherHost(g)}` : ''}
+                   </Text>
+                   <Group gap={4} wrap="nowrap" align="center">
+                     <IconUsersGroup
+@@ -348,14 +335,11 @@ export default function GrowthGroupsTable({
+                     )}
+                   </Group>
+                   <Group gap={4} wrap="nowrap" align="center">
+-                    <Badge variant="light" size="sm">
+-                      {weekdayName(g.weekday)}
++                    <Badge variant="filled" size="lg" leftSection={<IconCalendarEvent size={14} />}>
++                      {weekdayName(g.weekday)} • {hhmm(g.time)}
+                     </Badge>
+-                    <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+-                      {g.time}
+-                    </Text>
+                   </Group>
+-                  <Text size="sm" c="dimmed" truncate>
++                  <Text size="sm" c="dimmed">
+                     {g.address}
+                   </Text>
+                   {g.latitude != null && g.longitude != null && (
+@@ -369,6 +353,20 @@ export default function GrowthGroupsTable({
+                       </Text>
+                     </Group>
+                   )}
++                  {canEdit && (
++                    <Group gap="xs" grow mt="xs">
++                      {onManageMembers && (
++                        <Button variant="default" size="xs" onClick={() => onManageMembers(g)}>
++                          {t.growthGroups.manageMembers}
++                        </Button>
++                      )}
++                      {onRegisterMeeting && (
++                        <Button variant="light" size="xs" onClick={() => onRegisterMeeting(g)}>
++                          Registrar encontro
++                        </Button>
++                      )}
++                    </Group>
++                  )}
+                 </Stack>
+               </MobileItemCard>
+             ))}
+diff --git a/src/components/SundaySchoolSessionModal.tsx b/src/components/SundaySchoolSessionModal.tsx
+index 735ea2d..c8d5a33 100644
+--- a/src/components/SundaySchoolSessionModal.tsx
++++ b/src/components/SundaySchoolSessionModal.tsx
+@@ -20,9 +20,8 @@ import {
+   IconBrandWhatsapp,
+   IconChecks,
+   IconDeviceFloppy,
+-  IconMinus,
+-  IconPlus,
+ } from '@tabler/icons-react';
++import CountStepper from './CountStepper';
+ import { useIsCompactList } from '../hooks/useListBreakpoint';
+ import { accountsApi } from '../api/accounts';
+ import { useLanguage } from '../i18n';
+@@ -47,52 +46,6 @@ function formatDate(value: string): string {
+   return `${day}/${month}/${year}`;
+ }
+ 
+-function Stepper({
+-  label,
+-  value,
+-  onChange,
+-}: {
+-  label: string;
+-  value: number;
+-  onChange: (value: number) => void;
+-}) {
+-  return (
+-    <TextInput
+-      label={label}
+-      inputMode="numeric"
+-      value={String(value)}
+-      onChange={(e) => onChange(Number(e.currentTarget.value.replace(/\D/g, '')))}
+-      onFocus={(e) => e.currentTarget.select()}
+-      size="md"
+-      styles={{ input: { textAlign: 'center' } }}
+-      leftSectionWidth={44}
+-      leftSectionPointerEvents="all"
+-      leftSection={
+-        <ActionIcon
+-          variant="light"
+-          size="lg"
+-          disabled={value <= 0}
+-          onClick={() => onChange(Math.max(0, value - 1))}
+-          aria-label={`${label} -1`}
+-        >
+-          <IconMinus size={18} />
+-        </ActionIcon>
+-      }
+-      rightSectionWidth={44}
+-      rightSection={
+-        <ActionIcon
+-          variant="light"
+-          size="lg"
+-          onClick={() => onChange(value + 1)}
+-          aria-label={`${label} +1`}
+-        >
+-          <IconPlus size={18} />
+-        </ActionIcon>
+-      }
+-    />
+-  );
+-}
+-
+ export default function SundaySchoolSessionModal({
+   opened,
+   onClose,
+@@ -214,7 +167,7 @@ export default function SundaySchoolSessionModal({
+           ) : null}
+         </Stack>
+       }
+-    >
++    >
+         {loading ? (
+           <Stack gap="md" mt="xs">
+             <SkeletonFormFields count={1} cols={{ base: 1 }} />
+@@ -243,9 +196,9 @@ export default function SundaySchoolSessionModal({
+           />
+ 
+           <SimpleGrid cols={{ base: 2, sm: 2, md: 4 }}>
+-            <Stepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
+-            <Stepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
+-            <Stepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
++            <CountStepper label={t.sundaySchool.bibles} value={bibles} onChange={setBibles} />
++            <CountStepper label={t.sundaySchool.magazines} value={magazines} onChange={setMagazines} />
++            <CountStepper label={t.sundaySchool.visitors} value={visitors} onChange={setVisitors} />
+             <TextInput
+               label={t.sundaySchool.offering}
+               inputMode="decimal"
+diff --git a/src/components/gc/GCCheckinPanel.tsx b/src/components/gc/GCCheckinPanel.tsx
+index 43f5317..cf58f07 100644
+--- a/src/components/gc/GCCheckinPanel.tsx
++++ b/src/components/gc/GCCheckinPanel.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useMemo, useRef, useState } from 'react';
+-import { ActionIcon, Badge, Box, Button, Divider, Group, Menu, Modal, NumberInput, Paper, Progress, Select, SimpleGrid, Stack, Stepper, Switch, Table, Text, TextInput, Textarea } from '@mantine/core';
++import { ActionIcon, Badge, Box, Button, Group, Menu, Modal, Paper, Progress, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
+ import { DateInput } from '@mantine/dates';
+ import { IconDots, IconPencil, IconPlus, IconTrash, IconUserPlus } from '@tabler/icons-react';
+ import dayjs from 'dayjs';
+@@ -9,9 +9,10 @@ import { useFeedback } from '../../hooks/useFeedback';
+ import { MonthYearPicker } from '../MonthYearPicker';
+ import { useIsCompactList } from '../../hooks/useListBreakpoint';
+ import MobileItemCard from '../MobileItemCard';
++import CountStepper from '../CountStepper';
+ import type { GrowthGroup, GrowthGroupMeetingAttendance, GrowthGroupMeetingReport } from '../../types';
+ 
+-export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLeaderOnly = false, myMemberId, groups, openSignal }: { canManageAll: boolean; canDelete?: boolean; isGcLeaderOnly?: boolean; myMemberId: number | null; groups: GrowthGroup[]; openSignal?: number }) {
++export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLeaderOnly = false, myMemberId, groups, openSignal, initialGroupId = null }: { canManageAll: boolean; canDelete?: boolean; isGcLeaderOnly?: boolean; myMemberId: number | null; groups: GrowthGroup[]; openSignal?: number; initialGroupId?: number | null }) {
+   const fb = useFeedback();
+   const isCompact = useIsCompactList();
+   const [reports, setReports] = useState<GrowthGroupMeetingReport[]>([]);
+@@ -24,7 +25,6 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+   const [groupMembers, setGroupMembers] = useState<any[]>([]);
+   const [summary, setSummary] = useState<any[]>([]);
+   const [opened, setOpened] = useState(false);
+-  const [step, setStep] = useState(0);
+   const [saving, setSaving] = useState(false);
+   const [editing, setEditing] = useState<GrowthGroupMeetingReport | null>(null);
+   const [toDelete, setToDelete] = useState<GrowthGroupMeetingReport | null>(null);
+@@ -100,11 +100,11 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+   const openNew = async () => {
+     const mg = myGroupsRef.current;
+     const onlyGroup = mg.length === 1 ? mg[0] : (groups.length === 1 && (isGcLeaderOnly || canManageAll) ? groups[0] : null);
+-    const g = onlyGroup
+-      ? String(onlyGroup.id)
++    const preset = mg.find(x => x.id === initialGroupId) ?? onlyGroup;
++    const g = preset
++      ? String(preset.id)
+       : (groupFilterRef.current && mg.some(x => String(x.id) === groupFilterRef.current) ? groupFilterRef.current : '');
+     setEditing(null);
+-    setStep(0);
+     setForm({ group: g, meeting_date: new Date(), status: 'REALIZADO', topic: '', notes: '', prayer_requests: '', visitors_count: 0, attendances: [] });
+     setOpened(true);
+     if (g) await loadMembers(Number(g));
+@@ -120,7 +120,6 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+ 
+   const openEdit = async (r: GrowthGroupMeetingReport) => {
+     setEditing(r);
+-    setStep(0);
+     setForm({
+       group: String(r.group),
+       meeting_date: r.meeting_date ? new Date(`${r.meeting_date}T00:00:00`) : new Date(),
+@@ -139,7 +138,7 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+     setForm((f: any) => { const a = [...f.attendances]; a[idx] = { ...a[idx], present }; return { ...f, attendances: a }; });
+   };
+   const markAll = (present: boolean) => setForm((f: any) => ({ ...f, attendances: f.attendances.map((a: any) => ({ ...a, present })) }));
+-  const addVisitor = () => setForm((f: any) => ({ ...f, attendances: [...f.attendances, { member: null, person_name: '', is_visitor: true, present: true, _fromGroup: false }] }));
++  const addVisitor = () => setForm((f: any) => ({ ...f, visitors_count: Math.max(Number(f.visitors_count || 0), f.attendances.filter((a: any) => !a.member && !a._fromGroup).length + 1), attendances: [...f.attendances, { member: null, person_name: '', is_visitor: true, present: true, _fromGroup: false }] }));
+   const updateVisitorName = (idx: number, name: string) => setForm((f: any) => { const a = [...f.attendances]; a[idx] = { ...a[idx], person_name: name }; return { ...f, attendances: a }; });
+   const removeAttendance = (idx: number) => setForm((f: any) => ({ ...f, attendances: f.attendances.filter((_: any, i: number) => i !== idx) }));
+ 
+@@ -166,8 +165,7 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+       fb.success(editing ? 'Encontro atualizado.' : 'Check-in registrado.');
+       setOpened(false);
+       setEditing(null);
+-      setStep(0);
+-      load();
++        load();
+     } catch (e: any) {
+       const data = e?.response?.data;
+       const msg = data?.detail || data?.group?.[0] || data?.meeting_date?.[0] || data?.non_field_errors?.[0] || 'Erro ao salvar encontro.';
+@@ -189,7 +187,8 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+ 
+   const canEditReport = (r: GrowthGroupMeetingReport) => canManageAll || isGcLeaderOnly || (!!myMemberId && groups.find(g => g.id === r.group)?.leader === myMemberId);
+   const attendanceColor = (value?: 'P' | 'F' | '-') => value === 'P' ? 'green' : value === 'F' ? 'red' : 'gray';
+-  const stepTitles = ['Encontro', 'Detalhes', 'Presenças'];
++  const presentTotal = form.attendances.filter((a: any) => a.present && (a.member || a._fromGroup)).length;
++  const isNamedVisitor = (a: any) => !a.member && !a._fromGroup;
+ 
+   const memberReport = useMemo(() => {
+     if (!selectedGroupId) return { rows: [] as any[], meetings: [] as GrowthGroupMeetingReport[], realizedCount: 0, avgRate: 0, atRisk: 0 };
+@@ -425,70 +424,62 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
+         )}
+       </Paper>
+ 
+-      <Modal opened={opened} onClose={() => { setOpened(false); setEditing(null); setStep(0); }} title={editing ? 'Editar encontro' : 'Registrar encontro'} fullScreen={isCompact} centered={!isCompact} size="lg">
+-        <Stack style={{ height: isCompact ? '100dvh' : 'auto' }} gap="md">
+-          {isCompact && (
+-            <Stack gap={4} mb="xs">
+-              <Text size="sm" fw={600}>Passo {step + 1} de {stepTitles.length}: {stepTitles[step]}</Text>
+-              <Progress value={((step + 1) / stepTitles.length) * 100} size="xs" />
+-            </Stack>
+-          )}
+-          <Stepper active={step} onStepClick={setStep} allowNextStepsSelect color="teal" size={isCompact ? 'sm' : 'md'} iconSize={isCompact ? 26 : 32} styles={isCompact ? { steps: { display: 'none' } } : undefined}>
+-            <Stepper.Step label="Encontro" description={isCompact ? undefined : 'Data e status'}>
+-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'} maw={isCompact ? undefined : 620}>
+-                {isGcLeaderOnly || (!canManageAll && myGroups.length <= 1) ? (
+-                  <TextInput label="GC" value={singleGroupText || myGroups[0]?.name || groups[0]?.name || ''} readOnly />
+-                ) : (
+-                  <Select label="GC" data={myGroups.map(g => ({ value: String(g.id), label: g.name }))} value={form.group} onChange={onGroupChange} required disabled={!!editing && !canManageAll} />
+-                )}
+-                <DateInput label="Data do encontro" value={form.meeting_date} onChange={(v) => setForm({ ...form, meeting_date: v })} valueFormat="DD/MM/YYYY" required />
+-                <Select label="Status do encontro" data={[{ value: 'REALIZADO', label: 'Realizado' }, { value: 'CANCELADO', label: 'Cancelado / Adiado' }]} value={form.status} onChange={(v) => setForm({ ...form, status: v || 'REALIZADO' })} />
+-              </Stack>
+-            </Stepper.Step>
+-            <Stepper.Step label="Detalhes" description={isCompact ? undefined : 'Tema e observações'}>
+-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'} maw={isCompact ? undefined : 620}>
+-                <NumberInput label="Visitantes" min={0} value={form.visitors_count} onChange={(v) => setForm({ ...form, visitors_count: Number(v || 0) })} />
+-                <TextInput label="Tema / palavra (opcional)" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.currentTarget.value })} />
+-                <Textarea label="Pedidos de oração" value={form.prayer_requests} onChange={(e) => setForm({ ...form, prayer_requests: e.currentTarget.value })} minRows={3} />
+-                <Textarea label="Observações / resumo" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} minRows={3} />
+-              </Stack>
+-            </Stepper.Step>
+-            <Stepper.Step label="Presenças" description={isCompact ? undefined : 'Integrantes do GC'}>
+-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'}>
+-                <Group gap="xs" wrap="wrap">
+-                  <Button size="xs" variant="light" fullWidth={isCompact} onClick={() => markAll(true)}>Marcar todos presentes</Button>
+-                  <Button size="xs" variant="subtle" fullWidth={isCompact} onClick={() => markAll(false)}>Limpar</Button>
+-                  <Button size="xs" variant="light" fullWidth={isCompact} leftSection={<IconUserPlus size={14} />} onClick={addVisitor}>Adicionar visitante</Button>
+-                </Group>
+-                <Divider label="Presença dos integrantes" />
+-                <Stack gap={6}>
+-                  {form.attendances.map((a: any, idx: number) => (
+-                    <Paper key={idx} withBorder p="xs" radius="md">
+-                      <Group justify="space-between" gap="xs" wrap="wrap">
+-                        <Switch checked={!!a.present} onChange={(e) => toggle(idx, e.currentTarget.checked)} label={(a.member || a._fromGroup) ? (a.member_name || a.person_name || 'Participante') : undefined} aria-label="Presença" style={{ flex: 1, minWidth: 180 }} />
+-                        {a.is_visitor && <Badge size="xs" color="grape">Visitante</Badge>}
+-                        {!a.member && !a._fromGroup && (
+-                          <Group gap="xs" wrap="nowrap" w="100%">
+-                            <TextInput placeholder="Nome do visitante" value={a.person_name} onChange={(e) => updateVisitorName(idx, e.currentTarget.value)} style={{ flex: 1 }} />
+-                            <ActionIcon variant="subtle" color="red" aria-label="Remover visitante" onClick={() => removeAttendance(idx)}><IconTrash size={16} /></ActionIcon>
+-                          </Group>
+-                        )}
+-                      </Group>
+-                    </Paper>
+-                  ))}
+-                  {form.attendances.length === 0 && <Text size="sm" c="dimmed">Selecione um GC para carregar integrantes.</Text>}
+-                </Stack>
+-              </Stack>
+-            </Stepper.Step>
+-          </Stepper>
+-          <Group justify="flex-end" mt="auto" pt="xl" gap="sm" wrap="wrap" style={{ position: isCompact ? 'sticky' : undefined, bottom: isCompact ? 0 : undefined, backgroundColor: isCompact ? 'var(--mantine-color-body)' : undefined, zIndex: 1 }}>
+-            {step > 0 && <Button variant="default" fullWidth={isCompact} onClick={() => setStep((s) => s - 1)}>Voltar</Button>}
+-            {step < 2 ? (
+-              <Button fullWidth={isCompact} onClick={() => setStep((s) => s + 1)}>Próximo</Button>
++      <Modal opened={opened} onClose={() => { setOpened(false); setEditing(null); }} title={editing ? 'Editar encontro' : 'Registrar encontro'} fullScreen={isCompact} centered={!isCompact} size="lg" styles={{ header: { background: 'var(--mantine-color-body)', zIndex: 10 }, body: { paddingBottom: 0 } }}>
++        <Stack gap="lg">
++          <Stack gap="sm">
++            <Text fw={700}>Dados do encontro</Text>
++            {isGcLeaderOnly || (!canManageAll && myGroups.length <= 1) ? (
++              <TextInput label="GC" value={singleGroupText || myGroups[0]?.name || groups[0]?.name || ''} readOnly />
+             ) : (
+-              <Button fullWidth={isCompact} loading={saving} onClick={save}>Salvar</Button>
++              <Select label="GC" data={myGroups.map(g => ({ value: String(g.id), label: g.name }))} value={form.group} onChange={onGroupChange} required disabled={!!editing && !canManageAll} />
+             )}
+-          </Group>
++            <SimpleGrid cols={2} spacing="sm">
++              <DateInput label="Data" value={form.meeting_date} onChange={(v) => setForm((f: any) => ({ ...f, meeting_date: v }))} valueFormat="DD/MM/YYYY" required />
++              <Select label="Status" data={[{ value: 'REALIZADO', label: 'Realizado' }, { value: 'CANCELADO', label: 'Cancelado / Adiado' }]} value={form.status} onChange={(v) => setForm((f: any) => ({ ...f, status: v || 'REALIZADO' }))} />
++            </SimpleGrid>
++          </Stack>
++
++          <Stack gap="xs">
++            <Text fw={700}>Presenças</Text>
++            <Group gap="xs" grow>
++              <Button variant="light" onClick={() => markAll(true)}>Marcar todos presentes</Button>
++              <Button variant="default" onClick={() => markAll(false)}>Limpar</Button>
++            </Group>
++            {form.attendances.map((a: any, idx: number) => isNamedVisitor(a) ? null : (
++              <Paper key={idx} withBorder radius="md" bg={`var(--mantine-color-${a.present ? 'teal' : 'yellow'}-light)`}>
++                <UnstyledButton w="100%" p="sm" mih={52} aria-pressed={!!a.present} onClick={() => toggle(idx, !a.present)}>
++                  <Group justify="space-between" wrap="nowrap" gap="xs">
++                    <Box style={{ minWidth: 0 }}>
++                      <Text size="sm" fw={600}>{a.member_name || a.person_name || 'Participante'}</Text>
++                      <Text size="xs" c="dimmed">{a.member ? 'Membro' : 'Avulso'}</Text>
++                    </Box>
++                    <Badge variant="filled" color={a.present ? 'teal' : 'yellow'} style={{ flexShrink: 0 }}>{a.present ? 'Presente' : 'Falta'}</Badge>
++                  </Group>
++                </UnstyledButton>
++              </Paper>
++            ))}
++            {form.attendances.length === 0 && <Text size="sm" c="dimmed">Selecione um GC para carregar integrantes.</Text>}
++          </Stack>
++
++          <Stack gap="sm">
++            <Text fw={700}>Detalhes e visitantes</Text>
++            <CountStepper label="Visitantes" value={Number(form.visitors_count || 0)} onChange={(v) => setForm((f: any) => ({ ...f, visitors_count: v }))} />
++            {form.attendances.map((a: any, idx: number) => isNamedVisitor(a) ? (
++              <Group key={idx} gap="xs" wrap="nowrap">
++                <TextInput placeholder="Nome do visitante" aria-label="Nome do visitante" value={a.person_name} onChange={(e) => updateVisitorName(idx, e.currentTarget.value)} style={{ flex: 1 }} />
++                <ActionIcon variant="subtle" color="red" size="xl" aria-label="Remover visitante" onClick={() => removeAttendance(idx)}><IconTrash size={18} /></ActionIcon>
++              </Group>
++            ) : null)}
++            <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={addVisitor}>Adicionar visitante</Button>
++            <TextInput label="Tema / palavra (opcional)" value={form.topic} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, topic: v })); }} />
++            <Textarea label="Pedidos de oração" value={form.prayer_requests} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, prayer_requests: v })); }} minRows={3} autosize />
++            <Textarea label="Observações / resumo" value={form.notes} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, notes: v })); }} minRows={3} autosize />
++          </Stack>
++
++          <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" py="md" style={{ zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>
++            <Text size="sm" c="dimmed" ta="center" mb={6} aria-live="polite">{presentTotal} presentes • {Number(form.visitors_count || 0)} visitantes</Text>
++            <Button fullWidth size="md" loading={saving} onClick={save}>Salvar encontro</Button>
++          </Box>
+         </Stack>
+       </Modal>
+ 
+diff --git a/src/components/gc/GCReportsPanel.tsx b/src/components/gc/GCReportsPanel.tsx
+index 0002770..fc447de 100644
+--- a/src/components/gc/GCReportsPanel.tsx
++++ b/src/components/gc/GCReportsPanel.tsx
+@@ -5,7 +5,7 @@ import { BarChart, DonutChart } from '@mantine/charts';
+ import { Carousel } from '@mantine/carousel';
+ import Autoplay from 'embla-carousel-autoplay';
+ import type { EmblaCarouselType } from 'embla-carousel';
+-import { IconAlertTriangle, IconCalendarEvent, IconChartBar, IconChevronLeft, IconChevronRight, IconDownload, IconTrophy, IconUserCheck, IconUserPlus, IconUsersGroup } from '@tabler/icons-react';
++import { IconAlertTriangle, IconCalendarEvent, IconChartBar, IconChevronLeft, IconChevronRight, IconDownload, IconTrophy, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+ import { gcMeetingReportsApi, growthGroupsApi } from '../../api/accounts';
+ import { MonthYearPicker } from '../MonthYearPicker';
+ import { formatDateBR } from '../../utils/formatDate';
+@@ -14,7 +14,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
+ import MobileItemCard from '../MobileItemCard';
+ import type { GrowthGroup, GrowthGroupMeetingReport } from '../../types';
+ 
+-type SummaryRow = { group_id: number; group_name: string; leader_name: string; reports_count: number; present_total: number; visitors_total: number; realized_count: number; realized_present_total: number; present_average: number; visitor_average: number; last_report_date: string | null; sent: boolean; };
++type SummaryRow = { group_id: number; group_name: string; leader_name: string; reports_count: number; present_total: number; visitors_total: number; realized_count: number; realized_present_total: number; present_average: number; visitor_average: number; last_report_date: string | null; sent: boolean; reminder_whatsapp_url?: string | null; };
+ 
+ function downloadCsv(filename: string, rows: (string | number)[][]) {
+   const escape = (v: string | number) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+@@ -26,7 +26,7 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
+   URL.revokeObjectURL(url);
+ }
+ 
+-export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canManageAll: boolean }) {
++export default function GCReportsPanel({ groups, onRegisterMeeting }: { groups: GrowthGroup[]; canManageAll: boolean; onRegisterMeeting?: (groupId: number | null) => void }) {
+   const isMobile = useIsMobile();
+   const now = new Date();
+   const [year, setYear] = useState<number>(now.getFullYear());
+@@ -35,6 +35,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+   const [summary, setSummary] = useState<SummaryRow[]>([]);
+   const [reports, setReports] = useState<GrowthGroupMeetingReport[]>([]);
+   const [groupMembers, setGroupMembers] = useState<any[]>([]);
++  const [loaded, setLoaded] = useState(false);
+   const carouselApi = useRef<EmblaCarouselType | null>(null);
+   const monthStr = `${year}-${String(month).padStart(2, '0')}`;
+   const autoplay = useRef(Autoplay({
+@@ -45,6 +46,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+   }));
+ 
+   const load = () => {
++    setLoaded(false);
+     const params: any = { month: monthStr };
+     if (groupFilter) params.group = groupFilter;
+     Promise.all([
+@@ -55,6 +57,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+       setSummary(((sum as any)?.results || []) as SummaryRow[]);
+       setReports(Array.isArray(list) ? list : (((list as any).results || []) as GrowthGroupMeetingReport[]));
+       setGroupMembers(Array.isArray(members) ? members : []);
++      setLoaded(true);
+     });
+   };
+ 
+@@ -167,6 +170,32 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+     downloadCsv(`relatorio-gcs-${monthStr}.csv`, rows);
+   };
+ 
++  const isEmpty = loaded && reports.length === 0;
++  const decimal = (v: number | string) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
++
++  const summaryCard = (r: SummaryRow) => (
++    <Paper
++      withBorder
++      p="sm"
++      radius="md"
++      h="100%"
++      style={{ borderLeft: `4px solid var(--mantine-color-${r.sent ? 'teal' : 'orange'}-6)` }}
++    >
++      <Group justify="space-between" align="flex-start" mb={4} wrap="nowrap" gap="xs">
++        <Text fw={600} style={{ minWidth: 0 }}>{r.group_name}</Text>
++        <Badge color={r.sent ? 'teal' : 'orange'} variant="light" style={{ flexShrink: 0 }}>{r.sent ? 'Enviado' : 'Pendente'}</Badge>
++      </Group>
++      <Text size="xs" c="dimmed">Líder: {r.leader_name || '-'}</Text>
++      <Text size="xs" c="dimmed">Encontros: {r.reports_count} • Média: {decimal(r.present_average)} • Visitantes: {r.visitors_total}</Text>
++      <Text size="xs" c="dimmed">Último check-in: {formatDateBR(r.last_report_date)}</Text>
++      {r.reminder_whatsapp_url && (
++        <Button component="a" href={r.reminder_whatsapp_url} target="_blank" rel="noopener noreferrer" variant="default" size="xs" mt="xs" fullWidth>
++          Cobrar líder
++        </Button>
++      )}
++    </Paper>
++  );
++
+   return (
+     <Stack gap="md">
+       <Group justify="space-between" align="end" wrap="wrap">
+@@ -177,6 +206,21 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+         <Button variant="light" leftSection={<IconDownload size={16} />} onClick={exportCsv}>Exportar CSV</Button>
+       </Group>
+ 
++      {isMobile ? (
++        <SimpleGrid cols={2} spacing="xs">
++          {[
++            { label: 'Check-ins', value: `${kpis.sent}/${kpis.activeGroups}` },
++            { label: 'Pendentes', value: kpis.pending },
++            { label: 'Média/enc.', value: decimal(kpis.avgPresent) },
++            { label: 'Visitantes', value: kpis.visitors },
++          ].map((k) => (
++            <Paper key={k.label} withBorder p="xs" radius="md">
++              <Text size="xs" c="dimmed">{k.label}</Text>
++              <Text fw={700} size="xl">{k.value}</Text>
++            </Paper>
++          ))}
++        </SimpleGrid>
++      ) : (
+       <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} spacing="md">
+         <Kpi title="GCs no filtro" value={kpis.activeGroups} color="teal" hint={undefined} />
+         <Kpi title="Check-ins enviados" value={kpis.sent} color="green" hint={`${kpis.rate}%`} />
+@@ -185,7 +229,20 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+         <Kpi title="Presentes (média)" value={Number(kpis.avgPresent).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} color="indigo" hint="por encontro realizado" />
+         <Kpi title="Visitantes" value={kpis.visitors} color="grape" hint={undefined} />
+       </SimpleGrid>
++      )}
+ 
++      {isEmpty && (
++        <Paper withBorder p="md" radius="md" ta="center">
++          <ThemeIcon variant="light" color="orange" size="lg" radius="md"><IconCalendarEvent size={20} /></ThemeIcon>
++          <Text fw={600} mt="xs">Nenhum encontro registrado no período</Text>
++          <Text size="sm" c="dimmed">Registre um encontro ou cobre o check-in dos líderes pendentes abaixo.</Text>
++          {onRegisterMeeting && (
++            <Button mt="sm" leftSection={<IconUserPlus size={16} />} onClick={() => onRegisterMeeting(groupFilter ? Number(groupFilter) : null)}>Registrar encontro</Button>
++          )}
++        </Paper>
++      )}
++
++      {!isEmpty && (
+       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+         <Paper withBorder p="md" radius="md">
+           <Text fw={600} mb="sm">Presentes x Visitantes por encontro</Text>
+@@ -207,8 +264,9 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+           ) : <Text c="dimmed" ta="center" py="xl">Sem dados no período.</Text>}
+         </Paper>
+       </SimpleGrid>
++      )}
+ 
+-      {!groupFilter && (
++      {!isEmpty && !groupFilter && (
+         <Paper withBorder p="md" radius="md">
+           <Text fw={600} mb="sm">Média de presentes x visitantes por GC (mês)</Text>
+           {byGroup.length > 0 ? (
+@@ -217,7 +275,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+         </Paper>
+       )}
+ 
+-      {groupFilter && (
++      {!isEmpty && groupFilter && (
+         <>
+           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+             <InsightCard title="Participação média" color="teal" icon={<IconUserCheck size={18} />}>
+@@ -304,7 +362,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+         </>
+       )}
+ 
+-      {!groupFilter && (
++      {!isEmpty && !groupFilter && (
+         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
+           <InsightCard title="Participação média" color="teal" icon={<IconUserCheck size={18} />}>
+             {groupInsights.groupsWithData > 0 ? (
+@@ -326,7 +384,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+       <Paper withBorder p="md" radius="md">
+         <Group justify="space-between" mb="sm">
+           <Text fw={600}>Resumo por GC</Text>
+-          {filteredSummary.length > 1 && (
++          {!isMobile && filteredSummary.length > 1 && (
+             <Group gap={4}>
+               <ActionIcon
+                 variant="light"
+@@ -347,7 +405,11 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+             </Group>
+           )}
+         </Group>
+-        {filteredSummary.length > 0 ? (
++        {isMobile && filteredSummary.length > 0 ? (
++          <Stack gap="xs">
++            {filteredSummary.map((r) => <div key={r.group_id}>{summaryCard(r)}</div>)}
++          </Stack>
++        ) : filteredSummary.length > 0 ? (
+           <Carousel
+             slideSize={{ base: '100%', sm: '50%', lg: '33.333333%' }}
+             slideGap="sm"
+@@ -364,31 +426,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+           >
+             {filteredSummary.map((r) => (
+               <Carousel.Slide key={r.group_id} h="100%">
+-                <Paper
+-                  withBorder
+-                  p="sm"
+-                  radius="md"
+-                  h="100%"
+-                  bg={r.sent ? 'teal.0' : 'orange.0'}
+-                  style={{ borderLeft: `4px solid var(--mantine-color-${r.sent ? 'teal' : 'orange'}-6)` }}
+-                >
+-                  <Group justify="space-between" mb="xs" wrap="nowrap">
+-                    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+-                      <ThemeIcon size="md" radius="md" color={r.sent ? 'teal' : 'orange'} variant="light">
+-                        <IconUsersGroup size={17} />
+-                      </ThemeIcon>
+-                      <Text fw={600} lineClamp={1}>{r.group_name}</Text>
+-                    </Group>
+-                    {r.sent ? <Badge color="green" variant="light">Enviado</Badge> : <Badge color="gray" variant="light">Pendente</Badge>}
+-                  </Group>
+-                  <Text size="xs" c="dimmed">Líder: {r.leader_name || '-'}</Text>
+-                  <SimpleGrid cols={2} mt={6}>
+-                    <SummaryMetric icon={<IconCalendarEvent size={14} />} label="Encontros" value={r.reports_count} color={r.sent ? 'teal' : 'orange'} />
+-                    <SummaryMetric icon={<IconUserCheck size={14} />} label="Média/encontro" value={Number(r.present_average || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} color={r.sent ? 'teal' : 'orange'} />
+-                    <SummaryMetric icon={<IconUserPlus size={14} />} label="Visitantes" value={r.visitors_total} color={r.sent ? 'teal' : 'orange'} />
+-                  </SimpleGrid>
+-                  <Text size="xs" c="dimmed" mt={4}>Último check-in: {formatDateBR(r.last_report_date)}</Text>
+-                </Paper>
++                {summaryCard(r)}
+               </Carousel.Slide>
+             ))}
+           </Carousel>
+@@ -397,6 +435,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+         )}
+       </Paper>
+ 
++      {!isEmpty && (
+       <Paper withBorder p="md" radius="md">
+         <Text fw={600} mb="sm">Encontros do período</Text>
+         {isMobile ? (
+@@ -441,6 +480,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
+           </ScrollArea.Autosize>
+         )}
+       </Paper>
++      )}
+     </Stack>
+   );
+ }
+@@ -495,15 +535,3 @@ function AttendanceRankList({ rows, emptyText, detailLabel }: { rows: { key: str
+     </Stack>
+   );
+ }
+-
+-function SummaryMetric({ icon, label, value, color }: { icon: ReactNode; label: string; value: number | string; color: string }) {
+-  return (
+-    <Group gap={6} wrap="nowrap">
+-      <ThemeIcon size="sm" radius="xl" color={color} variant="light">{icon}</ThemeIcon>
+-      <div>
+-        <Text size="xs" c="dimmed">{label}</Text>
+-        <Text size="sm" fw={600}>{value}</Text>
+-      </div>
+-    </Group>
+-  );
+-}
+diff --git a/src/pages/growth-groups.tsx b/src/pages/growth-groups.tsx
+index de1b345..54b55d1 100644
+--- a/src/pages/growth-groups.tsx
++++ b/src/pages/growth-groups.tsx
+@@ -44,6 +44,7 @@ import GCReportsPanel from '../components/gc/GCReportsPanel';
+ import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
+ import { useLanguage } from '../i18n';
+ import { useFeedback } from '../hooks/useFeedback';
++import { useIsCompactList } from '../hooks/useListBreakpoint';
+ import { absoluteUrl, copyToClipboard } from '../utils/share';
+ import { nearestGroup, haversineMeters } from '../utils/geo';
+   import type {
+@@ -108,6 +109,9 @@ export default function GrowthGroupsPage() {
+   const { t } = useLanguage();
+   const fb = useFeedback();
+   const router = useRouter();
++  const isCompact = useIsCompactList();
++  const [showKpis, setShowKpis] = useState(false);
++  const [checkinGroupId, setCheckinGroupId] = useState<number | null>(null);
+ 
+   const isAdmin = !!user?.is_staff;
+   const role = (user?.role || '') as string;
+@@ -305,6 +309,15 @@ export default function GrowthGroupsPage() {
+     );
+   });
+ 
++  const registerMeeting = (groupId: number | null) => {
++    setCheckinGroupId(groupId);
++    setActiveTab('checkin');
++    setCheckinOpenSignal((n) => n + 1);
++  };
++
++  // Na aba Relatórios os KPIs globais repetem os do filtro; no celular ficam ocultos
++  const canShowKpis = !isGcLeaderOnly && !(isCompact && activeTab === 'reports');
++
+   const overlapCount = stats?.overlap_count ?? 0;
+   const nearest = simulation
+     ? nearestGroup(groups, simulation)
+@@ -353,7 +366,12 @@ export default function GrowthGroupsPage() {
+         </PageHeader>
+ 
+         <Stack gap="md">
+-          {!isGcLeaderOnly && (loading ? (
++          {canShowKpis && isCompact && (
++            <Button variant="subtle" size="compact-sm" onClick={() => setShowKpis((v) => !v)} aria-expanded={showKpis} style={{ alignSelf: 'flex-start' }}>
++              {showKpis ? 'Ocultar indicadores' : 'Ver indicadores'}
++            </Button>
++          )}
++          {canShowKpis && (!isCompact || showKpis) && (loading ? (
+             <SkeletonKpiRow
+               count={5}
+               cols={{ base: 2, sm: 3, md: 5 }}
+@@ -393,7 +411,7 @@ export default function GrowthGroupsPage() {
+             </SimpleGrid>
+           ))}
+ 
+-          {!isGcLeaderOnly && !loading && overlapCount > 0 && (
++          {!isGcLeaderOnly && !loading && overlapCount > 0 && (!isCompact || activeTab === 'dashboard') && (
+             <Alert
+               color="orange"
+               variant="light"
+@@ -405,14 +423,23 @@ export default function GrowthGroupsPage() {
+             </Alert>
+           )}
+ 
+-          <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
+-            <Tabs.List>
+-              {!isGcLeaderOnly && <Tabs.Tab value="dashboard">Mapa</Tabs.Tab>}
+-              {!isGcLeaderOnly && <Tabs.Tab value="table">Lista de GC&apos;s</Tabs.Tab>}
+-              <Tabs.Tab value="materials">Materiais</Tabs.Tab>
+-              <Tabs.Tab value="notices">Mural de Avisos</Tabs.Tab>
+-              <Tabs.Tab value="checkin">Check-in</Tabs.Tab>
+-              {!isGcLeaderOnly && <Tabs.Tab value="reports">Relatórios</Tabs.Tab>}
++          <Tabs
++            value={activeTab}
++            onChange={(tab) => {
++              // zera o pedido de abertura para o modal não reabrir ao voltar à aba
++              setCheckinOpenSignal(0);
++              setCheckinGroupId(null);
++              setActiveTab(tab);
++            }}
++            keepMounted={false}
++          >
++            <Tabs.List style={{ flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden', whiteSpace: 'nowrap' }}>
++              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="dashboard">Mapa</Tabs.Tab>}
++              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="table">Lista de GC&apos;s</Tabs.Tab>}
++              <Tabs.Tab style={{ flexShrink: 0 }} value="materials">Materiais</Tabs.Tab>
++              <Tabs.Tab style={{ flexShrink: 0 }} value="notices">Mural de Avisos</Tabs.Tab>
++              <Tabs.Tab style={{ flexShrink: 0 }} value="checkin">Check-in</Tabs.Tab>
++              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="reports">Relatórios</Tabs.Tab>}
+             </Tabs.List>
+ 
+             {!isGcLeaderOnly && (
+@@ -481,6 +508,7 @@ export default function GrowthGroupsPage() {
+                   onEdit={openEdit}
+                   onDelete={setToDelete}
+                   onManageMembers={setMembersGroup}
++                  onRegisterMeeting={(g) => registerMeeting(g.id)}
+                   canJoin={!isGcLeaderOnly}
+                   isJoined={isJoined}
+                   joiningId={joiningId}
+@@ -495,7 +523,7 @@ export default function GrowthGroupsPage() {
+             </Tabs.Panel>
+ 
+             <Tabs.Panel value="checkin" pt="md">
+-              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} isGcLeaderOnly={isGcLeaderOnly} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} />
++              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} isGcLeaderOnly={isGcLeaderOnly} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} initialGroupId={checkinGroupId} />
+             </Tabs.Panel>
+ 
+             <Tabs.Panel value="notices" pt="md">
+@@ -504,7 +532,7 @@ export default function GrowthGroupsPage() {
+ 
+             {!isGcLeaderOnly && (
+               <Tabs.Panel value="reports" pt="md">
+-                <GCReportsPanel groups={groups} canManageAll={canManageAll} />
++                <GCReportsPanel groups={groups} canManageAll={canManageAll} onRegisterMeeting={registerMeeting} />
+               </Tabs.Panel>
+             )}
+           </Tabs>
+-- 
+2.43.0
+

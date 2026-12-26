@@ -1,0 +1,86 @@
+From 94a36f4450d1dab3fe617c6baede2e75ea327b31 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:45:28 +0000
+Subject: [PATCH] [feat] GC: link para cobrar check-in pendente no resumo
+
+---
+ accounts/tests.py    | 16 ++++++++++++++++
+ accounts/viewsets.py | 21 +++++++++++++++++++++
+ 2 files changed, 37 insertions(+)
+
+diff --git a/accounts/tests.py b/accounts/tests.py
+index 397329a..b57fef0 100644
+--- a/accounts/tests.py
++++ b/accounts/tests.py
+@@ -217,6 +217,22 @@ class GrowthGroupReportSummaryTests(BaseChurchTestCase):
+         self.assertEqual(row['realized_count'], 2)
+         self.assertEqual(row['present_average'], 3.0)
+         self.assertEqual(row['visitor_average'], 2.0)
++        self.assertIsNone(row['reminder_whatsapp_url'])
++
++    def test_summary_reminder_url_for_pending_group(self):
++        leader = self.group.leader
++        url = reverse('gc-meeting-report-summary')
++        for phone, expected in (('(83) 99800-1234', 'https://wa.me/5583998001234?text='), ('', None)):
++            leader.phone = phone
++            leader.save(update_fields=['phone'])
++
++            response = self._client(self.pastor).get(url, {'month': '2020-06'})
++
++            link = response.data['results'][0]['reminder_whatsapp_url']
++            if expected:
++                self.assertTrue(link.startswith(expected))
++            else:
++                self.assertIsNone(link)
+ 
+ 
+ class LoginFlowTests(BaseChurchTestCase):
+diff --git a/accounts/viewsets.py b/accounts/viewsets.py
+index 9f560ae..6205598 100644
+--- a/accounts/viewsets.py
++++ b/accounts/viewsets.py
+@@ -3945,6 +3945,19 @@ class GrowthGroupMeetingReportViewSet(viewsets.ModelViewSet):
+         ctx['church'] = self.request.user.church
+         return ctx
+ 
++    @staticmethod
++    def _reminder_url(group, month, year):
++        """Link wa.me para cobrar o check-in; `None` sem telefone válido."""
++        leader = group.leader
++        if leader is None or not services.normalize_whatsapp_phone(leader.phone):
++            return None
++        first_name = (leader.name.split() or [''])[0]
++        return services.build_whatsapp_url(
++            leader.phone,
++            f'Olá, {first_name}! Ainda não recebemos o check-in do '
++            f'{group.name} de {month:02d}/{year}. Pode registrar?',
++        )
++
+     @action(detail=False, methods=['get'])
+     def summary(self, request):
+         church = request.user.church
+@@ -3967,6 +3980,11 @@ class GrowthGroupMeetingReportViewSet(viewsets.ModelViewSet):
+                 return Response({'month': f'{y:04d}-{m:02d}', 'results': []})
+             groups = groups.filter(leader=own)
+             reports = reports.filter(group__leader=own)
++        # O link com o telefone do líder só é gerado para quem acompanha todos os GCs
++        can_remind = is_admin(request.user) or role in (
++            'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER_GERAL_GC',
++        )
++        groups = groups.select_related('leader')
+         by_group = {}
+         for r in reports:
+             by_group.setdefault(r.group_id, []).append(r)
+@@ -4002,6 +4020,9 @@ class GrowthGroupMeetingReportViewSet(viewsets.ModelViewSet):
+                 'visitor_average': round(realized_visitors_total / realized_count, 1) if realized_count else 0,
+                 'last_report_date': last_date,
+                 'sent': len(gr) > 0,
++                'reminder_whatsapp_url': (
++                    self._reminder_url(g, m, y) if can_remind and not gr else None
++                ),
+             })
+         return Response({'month': f'{y:04d}-{m:02d}', 'results': results})
+ 
+-- 
+2.43.0
+
