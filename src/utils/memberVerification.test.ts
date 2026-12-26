@@ -11,6 +11,12 @@ describe('memberVerification', () => {
     expect(cpfMasked('123')).toBe('123');
   });
 
+  it('sinaliza CPF com dígitos verificadores errados', () => {
+    expect(verificationData({ ...base, cpf: '529.982.247-25' }).cpfInvalid).toBe(false);
+    expect(verificationData({ ...base, cpf: '529.982.247-24' }).cpfInvalid).toBe(true);
+    expect(verificationData(base).cpfInvalid).toBe(false);
+  });
+
   it('omite o que falta e lista as pendências', () => {
     const data = verificationData({ ...base, mother_name: 'Ana' });
     expect(data.summary).toBe('Nome: Maria José | Mãe: Ana');

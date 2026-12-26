@@ -127,6 +127,13 @@ export default function MemberVerificationPanel({
           <Text fw={700}>{v.title}</Text>
           <Badge color={STATUS_COLOR[record.status]} variant="light">{v.status[record.status]}</Badge>
         </Group>
+        {data.cpfInvalid && (
+          <Alert color="red" title={v.cpfInvalid}>
+            {onEdit && (
+              <Button size="xs" variant="light" color="red" onClick={onEdit}>{v.editMember}</Button>
+            )}
+          </Alert>
+        )}
         {data.missing.length > 0 && (
           <Alert color="orange" title={v.missingTitle}>
             <Text size="sm">{data.missing.map((key) => v.fields[key]).join(', ')}</Text>

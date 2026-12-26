@@ -1,5 +1,5 @@
 import type { Member } from '../types';
-import { formatDate } from './format';
+import { formatDate, isValidCpf } from './format';
 
 export function cpfDigits(cpf?: string | null): string {
   return (cpf || '').replace(/\D/g, '');
@@ -38,6 +38,7 @@ export function verificationData(member: Source) {
     upperName: name.toLocaleUpperCase('pt-BR'),
     cpf,
     cpfDigits: cpfDigits(member.cpf),
+    cpfInvalid: !!cpf && !isValidCpf(cpf),
     birth,
     mother,
     father,

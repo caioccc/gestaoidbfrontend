@@ -3922,6 +3922,7 @@ const pt = {
     loading: 'Carregando folder...',
   },
   verification: {
+    cpfInvalid: 'CPF inválido: confira os dígitos no cadastro',
     title: 'Análise Cadastral',
     copy: 'Copiar',
     copied: 'Copiado!',
@@ -7941,6 +7942,7 @@ mapHint: 'Move the marker on the map to update coordinates.',
     loading: 'Loading folder...',
   },
   verification: {
+    cpfInvalid: 'Invalid CPF: check the digits in the record',
     title: 'Background Review',
     copy: 'Copy',
     copied: 'Copied!',
@@ -11962,6 +11964,7 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     loading: 'Cargando folder...',
   },
   verification: {
+    cpfInvalid: 'CPF inválido: revise los dígitos en el registro',
     title: 'Análisis de Registro',
     copy: 'Copiar',
     copied: '¡Copiado!',
