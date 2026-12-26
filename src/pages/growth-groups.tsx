@@ -44,6 +44,7 @@ import GCReportsPanel from '../components/gc/GCReportsPanel';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
+import { useIsCompactList } from '../hooks/useListBreakpoint';
 import { absoluteUrl, copyToClipboard } from '../utils/share';
 import { nearestGroup, haversineMeters } from '../utils/geo';
   import type {
@@ -108,6 +109,9 @@ export default function GrowthGroupsPage() {
   const { t } = useLanguage();
   const fb = useFeedback();
   const router = useRouter();
+  const isCompact = useIsCompactList();
+  const [showKpis, setShowKpis] = useState(false);
+  const [checkinGroupId, setCheckinGroupId] = useState<number | null>(null);
 
   const isAdmin = !!user?.is_staff;
   const role = (user?.role || '') as string;
@@ -305,6 +309,15 @@ export default function GrowthGroupsPage() {
     );
   });
 
+  const registerMeeting = (groupId: number | null) => {
+    setCheckinGroupId(groupId);
+    setActiveTab('checkin');
+    setCheckinOpenSignal((n) => n + 1);
+  };
+
+  // Na aba Relatórios os KPIs globais repetem os do filtro; no celular ficam ocultos
+  const canShowKpis = !isGcLeaderOnly && !(isCompact && activeTab === 'reports');
+
   const overlapCount = stats?.overlap_count ?? 0;
   const nearest = simulation
     ? nearestGroup(groups, simulation)
@@ -353,7 +366,12 @@ export default function GrowthGroupsPage() {
         </PageHeader>
 
         <Stack gap="md">
-          {!isGcLeaderOnly && (loading ? (
+          {canShowKpis && isCompact && (
+            <Button variant="subtle" size="compact-sm" onClick={() => setShowKpis((v) => !v)} aria-expanded={showKpis} style={{ alignSelf: 'flex-start' }}>
+              {showKpis ? 'Ocultar indicadores' : 'Ver indicadores'}
+            </Button>
+          )}
+          {canShowKpis && (!isCompact || showKpis) && (loading ? (
             <SkeletonKpiRow
               count={5}
               cols={{ base: 2, sm: 3, md: 5 }}
@@ -393,7 +411,7 @@ export default function GrowthGroupsPage() {
             </SimpleGrid>
           ))}
 
-          {!isGcLeaderOnly && !loading && overlapCount > 0 && (
+          {!isGcLeaderOnly && !loading && overlapCount > 0 && (!isCompact || activeTab === 'dashboard') && (
             <Alert
               color="orange"
               variant="light"
@@ -405,14 +423,23 @@ export default function GrowthGroupsPage() {
             </Alert>
           )}
 
-          <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
-            <Tabs.List>
-              {!isGcLeaderOnly && <Tabs.Tab value="dashboard">Mapa</Tabs.Tab>}
-              {!isGcLeaderOnly && <Tabs.Tab value="table">Lista de GC&apos;s</Tabs.Tab>}
-              <Tabs.Tab value="materials">Materiais</Tabs.Tab>
-              <Tabs.Tab value="notices">Mural de Avisos</Tabs.Tab>
-              <Tabs.Tab value="checkin">Check-in</Tabs.Tab>
-              {!isGcLeaderOnly && <Tabs.Tab value="reports">Relatórios</Tabs.Tab>}
+          <Tabs
+            value={activeTab}
+            onChange={(tab) => {
+              // zera o pedido de abertura para o modal não reabrir ao voltar à aba
+              setCheckinOpenSignal(0);
+              setCheckinGroupId(null);
+              setActiveTab(tab);
+            }}
+            keepMounted={false}
+          >
+            <Tabs.List style={{ flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden', whiteSpace: 'nowrap' }}>
+              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="dashboard">Mapa</Tabs.Tab>}
+              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="table">Lista de GC&apos;s</Tabs.Tab>}
+              <Tabs.Tab style={{ flexShrink: 0 }} value="materials">Materiais</Tabs.Tab>
+              <Tabs.Tab style={{ flexShrink: 0 }} value="notices">Mural de Avisos</Tabs.Tab>
+              <Tabs.Tab style={{ flexShrink: 0 }} value="checkin">Check-in</Tabs.Tab>
+              {!isGcLeaderOnly && <Tabs.Tab style={{ flexShrink: 0 }} value="reports">Relatórios</Tabs.Tab>}
             </Tabs.List>
 
             {!isGcLeaderOnly && (
@@ -481,6 +508,7 @@ export default function GrowthGroupsPage() {
                   onEdit={openEdit}
                   onDelete={setToDelete}
                   onManageMembers={setMembersGroup}
+                  onRegisterMeeting={(g) => registerMeeting(g.id)}
                   canJoin={!isGcLeaderOnly}
                   isJoined={isJoined}
                   joiningId={joiningId}
@@ -495,7 +523,7 @@ export default function GrowthGroupsPage() {
             </Tabs.Panel>
 
             <Tabs.Panel value="checkin" pt="md">
-              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} isGcLeaderOnly={isGcLeaderOnly} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} />
+              <GCCheckinPanel canManageAll={canManageAll} canDelete={canDeleteMeeting} isGcLeaderOnly={isGcLeaderOnly} myMemberId={(user as any)?.member_id ?? (user as any)?.member?.id ?? null} groups={groups} openSignal={checkinOpenSignal} initialGroupId={checkinGroupId} />
             </Tabs.Panel>
 
             <Tabs.Panel value="notices" pt="md">
@@ -504,7 +532,7 @@ export default function GrowthGroupsPage() {
 
             {!isGcLeaderOnly && (
               <Tabs.Panel value="reports" pt="md">
-                <GCReportsPanel groups={groups} canManageAll={canManageAll} />
+                <GCReportsPanel groups={groups} canManageAll={canManageAll} onRegisterMeeting={registerMeeting} />
               </Tabs.Panel>
             )}
           </Tabs>
