@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  ActionIcon, Alert, Avatar, Badge, Button, Checkbox, Group, Loader, Paper,
-  Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon, Timeline, Tooltip,
+  ActionIcon, Alert, Avatar, Button, Checkbox, Group, Paper,
+  Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Tooltip,
   CopyButton,
 } from '@mantine/core';
 import {
@@ -11,25 +11,13 @@ import {
   memberVerificationApi as api,
   type ConsultationLink,
   type LinkCategory,
-  type Verification,
-  type VerificationResponse,
-  type VerificationStatus,
 } from '../api/memberVerification';
 import { useFeedback } from '../hooks/useFeedback';
 import { useLanguage } from '../i18n';
 import type { Member } from '../types';
 import { ageFrom, verificationData } from '../utils/memberVerification';
 
-const STATUS_COLOR: Record<VerificationStatus, string> = {
-  PENDENTE: 'gray', EM_ANALISE: 'blue', VERIFICADO: 'teal', RESSALVA: 'orange',
-};
-
 const CATEGORY_ICON = { CPF: IconBuildingBank, ANTECEDENTES: IconShieldCheck, OUTRO: IconWorld };
-
-const dateTime = (iso: string, at: string) => {
-  const date = new Date(iso);
-  return `${date.toLocaleDateString('pt-BR')} ${at} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-};
 
 function CopyRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const { t } = useLanguage();
@@ -75,35 +63,23 @@ export default function MemberVerificationPanel({
   const v = t.verification;
   const fb = useFeedback();
   const data = verificationData(member);
-  const [record, setRecord] = useState<VerificationResponse | null>(null);
   const [links, setLinks] = useState<ConsultationLink[]>([]);
   const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [managing, setManaging] = useState(false);
   const [draft, setDraft] = useState({ title: '', url: '', description: '', category: 'OUTRO' as LinkCategory });
 
   useEffect(() => {
     let active = true;
-    setRecord(null);
     setFailed(false);
-    Promise.all([api.get(member.id), api.links()])
-      .then(([verification, list]) => {
-        if (!active) return;
-        setRecord(verification);
-        setLinks(list);
-      })
+    api.links()
+      .then((list) => active && setLinks(list))
       .catch(() => active && setFailed(true));
     return () => {
       active = false;
     };
-  }, [member.id]);
+  }, []);
 
-  if (failed) return <Stack>{notices}<Alert color="red">{v.loadError}</Alert></Stack>;
-  if (!record) return <Stack>{notices}<Loader size="sm" /></Stack>;
   const age = ageFrom(member.birth_date);
-
-  const set = (patch: Partial<Verification>) =>
-    setRecord((current) => (current ? { ...current, ...patch } : current));
 
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -113,26 +89,11 @@ export default function MemberVerificationPanel({
     }
   };
 
-  const save = async () => {
-    setSaving(true);
-    await run(async () => {
-      const { history: _history, ...values } = record;
-      setRecord(await api.save(member.id, values));
-      fb.success(v.saved);
-    });
-    setSaving(false);
-  };
-
   const changeLinks = (action: () => Promise<unknown>) =>
     run(async () => {
       await action();
       setLinks(await api.links());
     });
-
-  const statusOptions = (Object.keys(STATUS_COLOR) as VerificationStatus[]).map((value) => ({
-    value,
-    label: v.status[value],
-  }));
 
   return (
     <Stack
@@ -149,15 +110,8 @@ export default function MemberVerificationPanel({
             <div>
               <Text fw={700} fz="lg">{member.name}</Text>
               <Text fz="xs" c="dimmed" tt="uppercase">{v.registration}: {member.card_number || '—'}</Text>
-              <Badge mt={4} color={STATUS_COLOR[record.status]} variant="light">{v.status[record.status]}</Badge>
             </div>
           </Group>
-          <Stack gap={2}>
-            <Text fz="xs">{v.analysisStatus}: <b>{v.status[record.status]}</b></Text>
-            <Text fz="xs" c="dimmed">
-              {v.lastUpdate}: {record.updated_at ? dateTime(record.updated_at, v.at) : v.never}
-            </Text>
-          </Stack>
         </Group>
         <Stack gap="xs" mt="sm">
           {data.cpfInvalid && <Alert color="red" py={6} title={v.cpfInvalid} />}
@@ -201,6 +155,7 @@ export default function MemberVerificationPanel({
             {managing ? v.done : v.manageLinks}
           </Button>
         </Group>
+        {failed && <Alert color="red">{v.loadError}</Alert>}
         <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
           {links.filter((link) => managing || link.is_active).map((link) => {
             const Icon = CATEGORY_ICON[link.category];
@@ -274,34 +229,6 @@ export default function MemberVerificationPanel({
         )}
       </Stack>
 
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-        <Paper withBorder radius="md" p="md">
-          <Stack gap="xs" h="100%">
-            <Text fw={700} fz="sm">{v.recordTitle}</Text>
-            <Select size="xs" label="Status" data={statusOptions} value={record.status} allowDeselect={false} onChange={(st) => st && set({ status: st as VerificationStatus })} />
-            <Checkbox size="xs" label={v.basicChecked} checked={record.basic_data_checked} onChange={(e) => set({ basic_data_checked: e.currentTarget.checked })} />
-            <Checkbox size="xs" label={v.cpfChecked} checked={record.cpf_checked} onChange={(e) => set({ cpf_checked: e.currentTarget.checked })} />
-            <Checkbox size="xs" label={v.recordsChecked} checked={record.records_checked} onChange={(e) => set({ records_checked: e.currentTarget.checked })} />
-            <TextInput size="xs" type="date" label={v.recordsDate} value={record.records_checked_on || ''} onChange={(e) => set({ records_checked_on: e.currentTarget.value || null })} />
-            <Textarea size="xs" label={v.notes} autosize minRows={3} maxLength={2000} value={record.notes} onChange={(e) => set({ notes: e.currentTarget.value })} />
-            <Button size="sm" mt="auto" loading={saving} onClick={save} data-testid="save-verification">{v.save}</Button>
-          </Stack>
-        </Paper>
-        <Paper withBorder radius="md" p="md">
-          <Text fw={700} fz="sm" mb="sm">{v.historyTitle}</Text>
-          <Timeline bulletSize={12} lineWidth={2} active={-1} mah={420} style={{ overflowY: 'auto' }}>
-            {record.history.map((entry) => (
-              <Timeline.Item key={entry.id} title={<Text fz="sm" fw={600}>{entry.action === 'VIEW' ? v.viewed : v.saved}</Text>}>
-                {entry.action === 'SAVE' && <Text fz="xs">{entry.summary}</Text>}
-                <Text fz="xs" c="dimmed">
-                  {[entry.actor_name || '—', entry.actor_role].filter(Boolean).join(' • ')}
-                </Text>
-                <Text fz="xs" c="dimmed">{dateTime(entry.created_at, v.at)}</Text>
-              </Timeline.Item>
-            ))}
-          </Timeline>
-        </Paper>
-      </SimpleGrid>
     </Stack>
   );
 }
