@@ -28,6 +28,7 @@ import MaskedTextInput from './MaskedTextInput';
 import MemberCard from './MemberCard';
 import RelativesFormSection from './RelativesFormSection';
 import RegistrationAnalysisBadges from './RegistrationAnalysisBadges';
+import MemberVerificationPanel from './MemberVerificationPanel';
 import { useLanguage } from '../i18n';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { accountsApi, growthGroupsApi } from '../api/accounts';
@@ -374,6 +375,7 @@ export default function MemberFormModal({
 
   const { user: sessionUser } = useAuth();
   const { isAdmin, role, hasRole } = useRoleHelpers(sessionUser);
+  const canVerify = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA');
   // A lista de contas (church/users) só responde a PASTOR e SECRETARIA, então o
   // campo fica oculto para os demais papéis em vez de falhar em silêncio.
   const canLinkAccount =
@@ -1718,21 +1720,33 @@ export default function MemberFormModal({
               label={t.analysis.title}
               data-testid="member-step-analysis"
             >
-              <Stack gap="md" pt="xs">
-                <Text size="sm" c="dimmed">
-                  {t.analysis.informational}
-                </Text>
-                {member?.analysis?.issues?.length ? (
-                  <RegistrationAnalysisBadges
-                    analysis={member.analysis}
-                    size="sm"
-                  />
-                ) : (
+              {member && canVerify ? (
+                <MemberVerificationPanel
+                  member={member}
+                  onEdit={onEdit}
+                  notices={
+                    member.analysis?.issues?.length ? (
+                      <RegistrationAnalysisBadges analysis={member.analysis} size="sm" />
+                    ) : null
+                  }
+                />
+              ) : (
+                <Stack gap="md" pt="xs">
                   <Text size="sm" c="dimmed">
-                    {t.analysis.noIssues}
+                    {t.analysis.informational}
                   </Text>
-                )}
-              </Stack>
+                  {member?.analysis?.issues?.length ? (
+                    <RegistrationAnalysisBadges
+                      analysis={member.analysis}
+                      size="sm"
+                    />
+                  ) : (
+                    <Text size="sm" c="dimmed">
+                      {t.analysis.noIssues}
+                    </Text>
+                  )}
+                </Stack>
+              )}
             </Stepper.Step>
           ) : null}
         </Stepper>
