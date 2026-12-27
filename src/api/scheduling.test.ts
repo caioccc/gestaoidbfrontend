@@ -123,7 +123,11 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.listDepartments(),
       () => schedulingApi.listDepartments({ scope: 'church' }),
       () => schedulingApi.getDepartment(1),
+      () => schedulingApi.createDepartment({ name: 'Mídia' }),
       () => schedulingApi.updateDepartment(1, { name: 'Mídia' }),
+      () => schedulingApi.deleteDepartment(1),
+      () => schedulingApi.deleteDepartmentPermanently(1),
+      () => schedulingApi.listSectors(),
       () => schedulingApi.listTeams(1),
       () => schedulingApi.createTeam({ department: 1, name: 'Câmera' }),
       () => schedulingApi.updateTeam(1, { name: 'Câmera' }),
@@ -184,6 +188,36 @@ describe('cliente de API de escalas', () => {
     expect(client.post).toHaveBeenCalledWith(
       '/api/scheduling/participations/7/confirm-on-behalf/',
       { undo: true },
+    );
+  });
+
+  it('cria, desativa e exclui departamentos nos endpoints corretos', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.post.mockResolvedValue({ data: { id: 3, name: 'Mídia' } });
+    client.delete.mockResolvedValue({ data: undefined });
+    client.get.mockResolvedValue({ data: { results: [] } });
+
+    await schedulingApi.createDepartment({
+      name: 'Mídia',
+      color: '#228be6',
+    });
+    await schedulingApi.deleteDepartment(3);
+    await schedulingApi.deleteDepartmentPermanently(3);
+    await schedulingApi.listSectors();
+
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/departments/',
+      { name: 'Mídia', color: '#228be6' },
+    );
+    expect(client.delete).toHaveBeenCalledWith(
+      '/api/scheduling/departments/3/',
+    );
+    expect(client.delete).toHaveBeenCalledWith(
+      '/api/scheduling/departments/3/?permanent=true',
+    );
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/sectors/',
+      { params: undefined },
     );
   });
 });

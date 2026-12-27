@@ -33,7 +33,7 @@ interface DepartmentSettingsCardProps {
   onChanged: () => void;
 }
 
-const COLOR_OPTIONS = [
+export const COLOR_OPTIONS = [
   { value: '#228be6', labelKey: 'colorBlue' },
   { value: '#7048e8', labelKey: 'colorPurple' },
   { value: '#0c8599', labelKey: 'colorTeal' },

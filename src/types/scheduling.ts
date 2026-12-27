@@ -236,6 +236,11 @@ export interface SchedulingDepartment {
   collaborators?: SchedulingCollaborator[];
 }
 
+export interface SchedulingSector {
+  id: number;
+  name: string;
+}
+
 export interface SchedulingTeam {
   id: number;
   department: number;
@@ -819,6 +824,7 @@ export interface SchedulingActivityPayload {
 export interface SchedulingDepartmentPayload {
   name?: string;
   color?: string;
+  is_active?: boolean;
   sector?: number | null;
   planning_period?: SchedulingPlanningPeriod;
   confirmation_required?: boolean;

@@ -3934,6 +3934,39 @@ const pt = {
     departmentsEmptyDescription:
       'Quando houver um departamento no seu escopo, ele aparece aqui.',
     departmentOpenAction: 'Abrir departamento',
+    newDepartmentAction: 'Novo departamento',
+    createDepartmentTitle: 'Novo departamento',
+    createDepartmentDescription:
+      'Informe o nome e a cor. O setor é opcional; as demais configurações ficam na aba Configurações do departamento.',
+    newDepartmentNameLabel: 'Nome do departamento',
+    newDepartmentNamePlaceholder: 'Ex.: Mídia',
+    newDepartmentSectorLabel: 'Setor (opcional)',
+    newDepartmentSectorPlaceholder: 'Sem setor',
+    createDepartmentSubmit: 'Criar departamento',
+    createDepartmentRequiredError:
+      'Informe o nome do departamento para continuar.',
+    createDepartmentError:
+      'Não foi possível criar o departamento. Tente novamente.',
+    departmentCreated: 'Departamento {name} criado.',
+    confirmDeactivateDepartmentTitle: 'Desativar o departamento {name}?',
+    confirmDeactivateDepartmentDescription:
+      'Ele sai da lista de departamentos ativos e não recebe novas escalas; o histórico é preservado e você pode reativá-lo depois.',
+    deactivateDepartmentAction: 'Desativar departamento',
+    departmentDeactivated: 'Departamento {name} desativado.',
+    inactiveDepartmentsSection: 'Departamentos desativados ({count})',
+    inactiveDepartmentsHint:
+      'Estes departamentos não recebem novas escalas. O histórico foi preservado.',
+    departmentInactiveBadge: 'Inativo',
+    reactivateDepartmentAction: 'Reativar departamento',
+    departmentReactivated: 'Departamento {name} reativado.',
+    confirmDeleteDepartmentTitle:
+      'Excluir definitivamente o departamento {name}?',
+    confirmDeleteDepartmentDescription:
+      'Esta ação não pode ser desfeita. Grupos, funções e pessoas do departamento serão removidos e não poderão ser reativados. O histórico das escalas mantém os nomes registrados, e o nome do departamento pode ser usado em um novo cadastro.',
+    deleteDepartmentPermanentlyAction:
+      'Excluir definitivamente o departamento',
+    departmentDeletedPermanently:
+      'Departamento {name} excluído definitivamente.',
     departmentManageBadge: 'Pode gerenciar a escala',
     departmentTeamsOne: '{count} grupo',
     departmentTeamsMany: '{count} grupos',
@@ -8517,6 +8550,38 @@ mapHint: 'Move the marker on the map to update coordinates.',
     departmentsEmptyDescription:
       'When a department is in your scope, it appears here.',
     departmentOpenAction: 'Open department',
+    newDepartmentAction: 'New department',
+    createDepartmentTitle: 'New department',
+    createDepartmentDescription:
+      'Enter the name and color. The sector is optional; other settings are in the department Settings tab.',
+    newDepartmentNameLabel: 'Department name',
+    newDepartmentNamePlaceholder: 'E.g. Media',
+    newDepartmentSectorLabel: 'Sector (optional)',
+    newDepartmentSectorPlaceholder: 'No sector',
+    createDepartmentSubmit: 'Create department',
+    createDepartmentRequiredError: 'Enter the department name to continue.',
+    createDepartmentError:
+      'Could not create the department. Please try again.',
+    departmentCreated: 'Department {name} created.',
+    confirmDeactivateDepartmentTitle: 'Deactivate the department {name}?',
+    confirmDeactivateDepartmentDescription:
+      'It leaves the active departments list and receives no new schedules; history is kept and you can reactivate it later.',
+    deactivateDepartmentAction: 'Deactivate department',
+    departmentDeactivated: 'Department {name} deactivated.',
+    inactiveDepartmentsSection: 'Deactivated departments ({count})',
+    inactiveDepartmentsHint:
+      'These departments receive no new schedules. History is preserved.',
+    departmentInactiveBadge: 'Inactive',
+    reactivateDepartmentAction: 'Reactivate department',
+    departmentReactivated: 'Department {name} reactivated.',
+    confirmDeleteDepartmentTitle:
+      'Permanently delete the department {name}?',
+    confirmDeleteDepartmentDescription:
+      'This action cannot be undone. The department groups, roles and people will be removed and cannot be reactivated. Schedule history keeps the recorded names, and the department name can be reused in a new registration.',
+    deleteDepartmentPermanentlyAction:
+      'Permanently delete the department',
+    departmentDeletedPermanently:
+      'Department {name} permanently deleted.',
     departmentManageBadge: 'Can manage the schedule',
     departmentTeamsOne: '{count} group',
     departmentTeamsMany: '{count} groups',
@@ -13098,6 +13163,39 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     departmentsEmptyDescription:
       'Cuando haya un departamento en su alcance, aparecerá aquí.',
     departmentOpenAction: 'Abrir departamento',
+    newDepartmentAction: 'Nuevo departamento',
+    createDepartmentTitle: 'Nuevo departamento',
+    createDepartmentDescription:
+      'Informe el nombre y el color. El sector es opcional; las demás configuraciones quedan en la pestaña Configuración del departamento.',
+    newDepartmentNameLabel: 'Nombre del departamento',
+    newDepartmentNamePlaceholder: 'Ej.: Medios',
+    newDepartmentSectorLabel: 'Sector (opcional)',
+    newDepartmentSectorPlaceholder: 'Sin sector',
+    createDepartmentSubmit: 'Crear departamento',
+    createDepartmentRequiredError:
+      'Informe el nombre del departamento para continuar.',
+    createDepartmentError:
+      'No se pudo crear el departamento. Inténtelo de nuevo.',
+    departmentCreated: 'Departamento {name} creado.',
+    confirmDeactivateDepartmentTitle: '¿Desactivar el departamento {name}?',
+    confirmDeactivateDepartmentDescription:
+      'Sale de la lista de departamentos activos y no recibe nuevas escalas; el historial se conserva y puede reactivarlo después.',
+    deactivateDepartmentAction: 'Desactivar departamento',
+    departmentDeactivated: 'Departamento {name} desactivado.',
+    inactiveDepartmentsSection: 'Departamentos desactivados ({count})',
+    inactiveDepartmentsHint:
+      'Estos departamentos no reciben nuevas escalas. El historial se conserva.',
+    departmentInactiveBadge: 'Inactivo',
+    reactivateDepartmentAction: 'Reactivar departamento',
+    departmentReactivated: 'Departamento {name} reactivado.',
+    confirmDeleteDepartmentTitle:
+      '¿Eliminar definitivamente el departamento {name}?',
+    confirmDeleteDepartmentDescription:
+      'Esta acción no se puede deshacer. Los grupos, funciones y personas del departamento se eliminarán y no podrán reactivarse. El historial de las escalas conserva los nombres registrados y el nombre del departamento puede usarse en un nuevo registro.',
+    deleteDepartmentPermanentlyAction:
+      'Eliminar definitivamente el departamento',
+    departmentDeletedPermanently:
+      'Departamento {name} eliminado definitivamente.',
     departmentManageBadge: 'Puede gestionar la escala',
     departmentTeamsOne: '{count} grupo',
     departmentTeamsMany: '{count} grupos',

@@ -1,12 +1,21 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingDepartmentListFixture } from '../../test/schedulingFixtures';
 
 const apiMocks = vi.hoisted(() => ({
   listDepartments: vi.fn(),
   getDepartment: vi.fn(),
+  createDepartment: vi.fn(),
+  updateDepartment: vi.fn(),
+  deleteDepartment: vi.fn(),
+  deleteDepartmentPermanently: vi.fn(),
+  listSectors: vi.fn(),
+}));
+
+const authState = vi.hoisted(() => ({
+  current: null as { is_staff?: boolean; role?: string | null } | null,
 }));
 
 const mediaDetailFixture = {
@@ -131,18 +140,32 @@ vi.mock('../../components/AuthGuard', () => ({
 vi.mock('../../components/Layout', () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('../../contexts/AuthContext', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('../../contexts/AuthContext')
+  >();
+  return {
+    ...actual,
+    useAuth: () => ({ user: authState.current }),
+  };
+});
 vi.mock('../../api/scheduling', () => ({
   schedulingApi: {
     listDepartments: apiMocks.listDepartments,
     getDepartment: apiMocks.getDepartment,
+    createDepartment: apiMocks.createDepartment,
+    updateDepartment: apiMocks.updateDepartment,
+    deleteDepartment: apiMocks.deleteDepartment,
+    deleteDepartmentPermanently: apiMocks.deleteDepartmentPermanently,
+    listSectors: apiMocks.listSectors,
   },
   schedulingListItems: (data: unknown) =>
     Array.isArray(data)
       ? data
       : (data as { results: unknown[] }).results,
-  toSchedulingApiError: (error: { status?: number }) => ({
+  toSchedulingApiError: (error: { detail?: string; status?: number }) => ({
     code: 'scheduling.request_failed',
-    detail: 'Não foi possível concluir a operação.',
+    detail: error?.detail ?? 'Não foi possível concluir a operação.',
     status: error?.status ?? null,
   }),
 }));
@@ -152,6 +175,8 @@ import EscalasDepartamentosPage from '../../pages/escalas/departamentos';
 describe('lista de departamentos', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.current = null;
+    apiMocks.listSectors.mockResolvedValue([]);
     apiMocks.listDepartments.mockResolvedValue(
       schedulingDepartmentListFixture,
     );
@@ -287,5 +312,267 @@ describe('lista de departamentos', () => {
     );
     expect(await screen.findByText('Mídia Fictícia')).toBeTruthy();
     expect(apiMocks.listDepartments).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('lista de departamentos — gestão da igreja', () => {
+  const inactiveDepartment = {
+    ...schedulingDepartmentListFixture[1],
+    id: 12,
+    name: 'Departamento Inativo Fictício',
+    active: false,
+  };
+
+  const mockDetails = (extra: Record<number, unknown> = {}) => {
+    apiMocks.getDepartment.mockImplementation((id: number) => {
+      if (extra[id]) return Promise.resolve(extra[id]);
+      return Promise.resolve(
+        id === 1 ? mediaDetailFixture : somDetailFixture,
+      );
+    });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.current = { is_staff: false, role: 'SECRETARIA' };
+    apiMocks.listDepartments.mockResolvedValue(
+      schedulingDepartmentListFixture,
+    );
+    mockDetails();
+    apiMocks.listSectors.mockResolvedValue([]);
+    apiMocks.updateDepartment.mockResolvedValue({});
+    apiMocks.deleteDepartment.mockResolvedValue(undefined);
+    apiMocks.deleteDepartmentPermanently.mockResolvedValue(undefined);
+  });
+
+  it('mostra Novo departamento para ADMIN, Secretaria, Admin Técnico e Pastor', async () => {
+    const users = [
+      { is_staff: false, role: 'SECRETARIA' },
+      { is_staff: false, role: 'ADMIN_TECNICO' },
+      { is_staff: false, role: 'PASTOR' },
+      { is_staff: true, role: null },
+    ];
+    for (const user of users) {
+      authState.current = user;
+      const { unmount } = renderWithProviders(<EscalasDepartamentosPage />);
+      expect(
+        await screen.findByRole('button', { name: /Novo departamento/i }),
+      ).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('não mostra ações de gestão para liderança ou voluntário', async () => {
+    apiMocks.listDepartments.mockResolvedValue([
+      schedulingDepartmentListFixture[0],
+      inactiveDepartment,
+    ]);
+    mockDetails({
+      12: {
+        ...somDetailFixture,
+        id: 12,
+        name: 'Departamento Inativo Fictício',
+        active: false,
+      },
+    });
+    authState.current = { is_staff: false, role: 'MEMBRO' };
+
+    renderWithProviders(<EscalasDepartamentosPage />);
+
+    expect(await screen.findByText('Mídia Fictícia')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /Novo departamento/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Desativar departamento/i }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Departamentos desativados \(1\)/i }),
+    );
+    expect(await screen.findByText('Departamento Inativo Fictício'))
+      .toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /Reativar departamento/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Excluir definitivamente/i }),
+    ).toBeNull();
+  });
+
+  it('cria departamento, recarrega a lista e oferece abrir o criado', async () => {
+    const created = {
+      ...schedulingDepartmentListFixture[0],
+      id: 9,
+      name: 'Acolhimento',
+      color: '#2f9e44',
+      active: true,
+      teams: [],
+      functions: [],
+      collaborators: [],
+    };
+    apiMocks.listDepartments
+      .mockResolvedValueOnce(schedulingDepartmentListFixture)
+      .mockResolvedValueOnce([...schedulingDepartmentListFixture, created]);
+    mockDetails({ 9: created });
+    apiMocks.createDepartment.mockResolvedValue(created);
+
+    renderWithProviders(<EscalasDepartamentosPage />);
+
+    await screen.findByText('Mídia Fictícia');
+    fireEvent.click(
+      screen.getByRole('button', { name: /Novo departamento/i }),
+    );
+    expect(
+      await screen.findByText(/Informe o nome e a cor/i),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Nome do departamento/i), {
+      target: { value: 'Acolhimento' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Criar departamento/i }),
+    );
+
+    await waitFor(() => {
+      expect(apiMocks.createDepartment).toHaveBeenCalledWith({
+        name: 'Acolhimento',
+        color: '#228be6',
+        sector: null,
+      });
+    });
+    expect(
+      await screen.findByText('Departamento Acolhimento criado.'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(apiMocks.listDepartments).toHaveBeenCalledTimes(2);
+    });
+    const links = await screen.findAllByRole('link', {
+      name: /Abrir departamento: Acolhimento/i,
+    });
+    expect(
+      links.some(
+        (link) => link.getAttribute('href') === '/escalas/departamento/9',
+      ),
+    ).toBe(true);
+  });
+
+  it('confirma e desativa um departamento ativo', async () => {
+    renderWithProviders(<EscalasDepartamentosPage />);
+
+    await screen.findByText('Mídia Fictícia');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Desativar departamento: Mídia Fictícia/i,
+      }),
+    );
+    expect(
+      await screen.findByText('Desativar o departamento Mídia Fictícia?'),
+    ).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Desativar' }),
+    );
+
+    await waitFor(() => {
+      expect(apiMocks.deleteDepartment).toHaveBeenCalledWith(1);
+    });
+    expect(
+      await screen.findByText('Departamento Mídia Fictícia desativado.'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(apiMocks.listDepartments).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('mostra departamentos desativados e permite reativar', async () => {
+    apiMocks.listDepartments.mockResolvedValue([
+      schedulingDepartmentListFixture[0],
+      inactiveDepartment,
+    ]);
+    mockDetails({
+      12: {
+        ...somDetailFixture,
+        id: 12,
+        name: 'Departamento Inativo Fictício',
+        active: false,
+      },
+    });
+
+    renderWithProviders(<EscalasDepartamentosPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Departamentos desativados \(1\)/i,
+      }),
+    );
+    expect(await screen.findByText('Departamento Inativo Fictício'))
+      .toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Reativar departamento: Departamento Inativo Fictício/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(apiMocks.updateDepartment).toHaveBeenCalledWith(12, {
+        is_active: true,
+      });
+    });
+    expect(
+      await screen.findByText(
+        'Departamento Departamento Inativo Fictício reativado.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(apiMocks.listDepartments).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('confirma a exclusão definitiva de um departamento desativado', async () => {
+    apiMocks.listDepartments.mockResolvedValue([
+      schedulingDepartmentListFixture[0],
+      inactiveDepartment,
+    ]);
+    mockDetails({
+      12: {
+        ...somDetailFixture,
+        id: 12,
+        name: 'Departamento Inativo Fictício',
+        active: false,
+      },
+    });
+
+    renderWithProviders(<EscalasDepartamentosPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Departamentos desativados \(1\)/i,
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Excluir definitivamente o departamento: Departamento Inativo Fictício/i,
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Excluir definitivamente o departamento Departamento Inativo Fictício?',
+      ),
+    ).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Excluir definitivamente' }),
+    );
+
+    await waitFor(() => {
+      expect(apiMocks.deleteDepartmentPermanently).toHaveBeenCalledWith(12);
+    });
+    expect(
+      await screen.findByText(
+        'Departamento Departamento Inativo Fictício excluído definitivamente.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(apiMocks.listDepartments).toHaveBeenCalledTimes(2);
+    });
   });
 });

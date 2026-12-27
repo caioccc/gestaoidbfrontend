@@ -39,6 +39,7 @@ import type {
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScopeParam,
+  SchedulingSector,
   SchedulingSettings,
   SchedulingTeam,
 } from '../types/scheduling';
@@ -169,8 +170,16 @@ export const schedulingApi = {
     ),
   getDepartment: (id: number) =>
     get<SchedulingDepartment>(`${BASE}/departments/${id}/`),
+  createDepartment: (payload: SchedulingDepartmentPayload) =>
+    post<SchedulingDepartment>(`${BASE}/departments/`, payload),
   updateDepartment: (id: number, payload: SchedulingDepartmentPayload) =>
     patch<SchedulingDepartment>(`${BASE}/departments/${id}/`, payload),
+  deleteDepartment: (id: number) =>
+    remove<void>(`${BASE}/departments/${id}/`),
+  deleteDepartmentPermanently: (id: number) =>
+    remove<void>(`${BASE}/departments/${id}/?permanent=true`),
+  listSectors: () =>
+    get<SchedulingList<SchedulingSector>>(`${BASE}/sectors/`),
   leaderCandidates: (departmentId: number) =>
     get<Array<{ id: number; name: string }>>(
       `${BASE}/departments/${departmentId}/leader-candidates/`,
