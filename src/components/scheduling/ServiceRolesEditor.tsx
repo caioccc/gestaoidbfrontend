@@ -1,13 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Button,
-  Card,
-  Group,
+  Checkbox,
   Loader,
   Modal,
   Select,
-  Stack,
-  Text,
   TextInput,
 } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -33,12 +29,26 @@ export interface ServiceRoleDraft {
   assignedMemberId: string | null;
   manualName: string;
   notes?: string;
+  inWorshipOrder: boolean;
 }
 
 interface ServiceRolesEditorProps {
   roles: ServiceRoleDraft[];
   onChange: (roles: ServiceRoleDraft[]) => void;
 }
+
+const FIELD_CLASS_NAMES = {
+  label: 'sched-field-label',
+  input: 'sched-input',
+};
+
+const CHECKBOX_CLASS_NAMES = {
+  root: 'sched-checkbox-field',
+  body: 'sched-checkbox-body',
+  label: 'sched-checkbox-label',
+  description: 'sched-checkbox-desc',
+  input: 'sched-checkbox-input',
+};
 
 let roleKeySequence = 0;
 export function nextServiceRoleKey(): string {
@@ -58,6 +68,7 @@ export function createEmptyServiceRole(
     departmentId: null,
     assignedMemberId: null,
     manualName: '',
+    inWorshipOrder: true,
   };
 }
 
@@ -92,6 +103,7 @@ export function serviceRoleDraftsFromView(
         : null,
       manualName: role.manual_name ?? '',
       notes: role.notes ?? '',
+      inWorshipOrder: role.in_worship_order !== false,
     };
   });
 }
@@ -122,6 +134,7 @@ export function serviceRolePayloads(
         ? role.manualName.trim()
         : '',
       ...(role.notes ? { notes: role.notes } : {}),
+      in_worship_order: role.inWorshipOrder,
     }));
 }
 
@@ -209,26 +222,24 @@ export default function ServiceRolesEditor({
   };
 
   return (
-    <Stack gap="md">
+    <div className="sched-role-editor">
       {optionsLoading ? (
-        <Group gap="xs" role="status">
+        <div className="sched-role-editor-loading" role="status">
           <Loader size="sm" />
-          <Text size="sm" c="dimmed">
-            {t.scheduling.loading}
-          </Text>
-        </Group>
+          <span>{t.scheduling.loading}</span>
+        </div>
       ) : null}
 
       {roles.length === 0 ? (
-        <Text size="sm" c="dimmed">
+        <p className="sched-role-editor-empty">
           {t.scheduling.serviceRolesEmpty}
-        </Text>
+        </p>
       ) : null}
 
       {roles.map((role) => (
-        <Card key={role.key} withBorder radius="sm" padding="sm">
-          <Stack gap="sm">
-            <Group align="flex-end" wrap="wrap" gap="sm">
+        <section key={role.key} className="sched-role-editor-card">
+          <div className="sched-role-editor-top">
+            <div className="sched-role-editor-grid">
               <TextInput
                 label={t.scheduling.serviceRoleName}
                 value={role.name}
@@ -237,8 +248,7 @@ export default function ServiceRolesEditor({
                   updateRole(role.key, (item) => ({ ...item, name: value }));
                 }}
                 size="md"
-                style={{ flex: 1, minWidth: 180 }}
-                styles={{ input: { minHeight: 48 } }}
+                classNames={FIELD_CLASS_NAMES}
               />
               <Select
                 label={t.scheduling.targetTypeLabel}
@@ -265,130 +275,141 @@ export default function ServiceRolesEditor({
                   }));
                 }}
                 size="md"
-                style={{ minWidth: 160 }}
-                styles={{ input: { minHeight: 48 } }}
+                classNames={FIELD_CLASS_NAMES}
               />
-              <Button
-                variant="subtle"
-                color="red"
-                leftSection={<IconTrash size={16} />}
-                onClick={() => setRemoveTarget(role)}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.removeServiceRoleAction}
-              </Button>
-            </Group>
+            </div>
+            <button
+              type="button"
+              className="sched-btn sched-btn--ghost sched-btn--icon sched-btn--sm sched-btn--danger-ghost"
+              aria-label={t.scheduling.removeServiceRoleAction}
+              title={t.scheduling.removeServiceRoleAction}
+              onClick={() => setRemoveTarget(role)}
+              style={{ minHeight: 48, minWidth: 44 }}
+            >
+              <IconTrash size={16} aria-hidden="true" />
+            </button>
+          </div>
 
-            {role.targetType === 'MEMBER' ? (
+          <Checkbox
+            checked={role.inWorshipOrder}
+            onChange={(event) => updateRole(role.key, (item) => ({
+              ...item,
+              inWorshipOrder: event.currentTarget.checked,
+            }))}
+            label={t.scheduling.inWorshipOrderLabel}
+            description={t.scheduling.inWorshipOrderHint}
+            size="md"
+            classNames={CHECKBOX_CLASS_NAMES}
+          />
+
+          {role.targetType === 'MEMBER' ? (
+            <Select
+              label={t.scheduling.targetMember}
+              data={memberOptions}
+              value={role.memberId}
+              onChange={(value) => updateRole(
+                role.key,
+                (item) => ({ ...item, memberId: value }),
+              )}
+              searchable
+              size="md"
+              classNames={FIELD_CLASS_NAMES}
+            />
+          ) : null}
+
+          {role.targetType === 'TEAM' ? (
+            <Select
+              label={t.scheduling.targetTeam}
+              data={teamOptions}
+              value={role.teamId}
+              onChange={(value) => updateRole(
+                role.key,
+                (item) => ({ ...item, teamId: value }),
+              )}
+              searchable
+              size="md"
+              classNames={FIELD_CLASS_NAMES}
+            />
+          ) : null}
+
+          {role.targetType === 'DEPARTMENT' ? (
+            <div className="sched-role-editor-grid">
               <Select
-                label={t.scheduling.targetMember}
-                data={memberOptions}
-                value={role.memberId}
+                label={t.scheduling.targetDepartment}
+                data={departments.map((department) => ({
+                  value: String(department.id),
+                  label: department.name,
+                }))}
+                value={role.departmentId}
                 onChange={(value) => updateRole(
                   role.key,
-                  (item) => ({ ...item, memberId: value }),
+                  (item) => ({
+                    ...item,
+                    departmentId: value,
+                    assignedMemberId: null,
+                  }),
                 )}
                 searchable
                 size="md"
-                styles={{ input: { minHeight: 48 } }}
+                classNames={FIELD_CLASS_NAMES}
               />
-            ) : null}
-
-            {role.targetType === 'TEAM' ? (
               <Select
-                label={t.scheduling.targetTeam}
-                data={teamOptions}
-                value={role.teamId}
+                label={t.scheduling.assignedMemberLabel}
+                data={
+                  (departmentMap.get(Number(role.departmentId))
+                    ?.collaborators ?? [])
+                    .filter((collaborator) => (
+                      collaborator.member && collaborator.is_active
+                    ))
+                    .map((collaborator) => ({
+                      value: String(collaborator.member),
+                      label: collaborator.name
+                        ?? collaborator.manual_name
+                        ?? String(collaborator.member),
+                    }))
+                }
+                value={role.assignedMemberId}
                 onChange={(value) => updateRole(
                   role.key,
-                  (item) => ({ ...item, teamId: value }),
+                  (item) => ({ ...item, assignedMemberId: value }),
                 )}
                 searchable
+                clearable
                 size="md"
-                styles={{ input: { minHeight: 48 } }}
+                classNames={FIELD_CLASS_NAMES}
               />
-            ) : null}
+            </div>
+          ) : null}
 
-            {role.targetType === 'DEPARTMENT' ? (
-              <Group align="flex-end" wrap="wrap" gap="sm">
-                <Select
-                  label={t.scheduling.targetDepartment}
-                  data={departments.map((department) => ({
-                    value: String(department.id),
-                    label: department.name,
-                  }))}
-                  value={role.departmentId}
-                  onChange={(value) => updateRole(
-                    role.key,
-                    (item) => ({
-                      ...item,
-                      departmentId: value,
-                      assignedMemberId: null,
-                    }),
-                  )}
-                  searchable
-                  size="md"
-                  style={{ minWidth: 200 }}
-                  styles={{ input: { minHeight: 48 } }}
-                />
-                <Select
-                  label={t.scheduling.assignedMemberLabel}
-                  data={
-                    (departmentMap.get(Number(role.departmentId))
-                      ?.collaborators ?? [])
-                      .filter((collaborator) => (
-                        collaborator.member && collaborator.is_active
-                      ))
-                      .map((collaborator) => ({
-                        value: String(collaborator.member),
-                        label: collaborator.name
-                          ?? collaborator.manual_name
-                          ?? String(collaborator.member),
-                      }))
-                  }
-                  value={role.assignedMemberId}
-                  onChange={(value) => updateRole(
-                    role.key,
-                    (item) => ({ ...item, assignedMemberId: value }),
-                  )}
-                  searchable
-                  clearable
-                  size="md"
-                  style={{ minWidth: 200 }}
-                  styles={{ input: { minHeight: 48 } }}
-                />
-              </Group>
-            ) : null}
-
-            {role.targetType === 'MANUAL' ? (
-              <TextInput
-                label={t.scheduling.manualNameLabel}
-                value={role.manualName}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  updateRole(
-                    role.key,
-                    (item) => ({ ...item, manualName: value }),
-                  );
-                }}
-                size="md"
-                styles={{ input: { minHeight: 48 } }}
-              />
-            ) : null}
-          </Stack>
-        </Card>
+          {role.targetType === 'MANUAL' ? (
+            <TextInput
+              label={t.scheduling.manualNameLabel}
+              value={role.manualName}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                updateRole(
+                  role.key,
+                  (item) => ({ ...item, manualName: value }),
+                );
+              }}
+              size="md"
+              classNames={FIELD_CLASS_NAMES}
+            />
+          ) : null}
+        </section>
       ))}
 
-      <Group>
-        <Button
-          variant="light"
-          leftSection={<IconPlus size={16} />}
+      <div className="sched-role-editor-add">
+        <button
+          type="button"
+          className="sched-btn sched-btn--soft"
           onClick={() => onChange([...roles, createEmptyServiceRole()])}
           style={{ minHeight: 48 }}
         >
+          <IconPlus size={16} aria-hidden="true" />
           {t.scheduling.addServiceRole}
-        </Button>
-      </Group>
+        </button>
+      </div>
 
       <Modal
         opened={removeTarget !== null}
@@ -398,21 +419,30 @@ export default function ServiceRolesEditor({
         )}
         size="md"
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+        classNames={{
+          content: 'scheduling-surface sched-modal-content',
+          header: 'sched-modal-header',
+          title: 'sched-modal-title',
+          body: 'sched-modal-body',
+          close: 'sched-modal-close',
+        }}
       >
-        <Stack gap="md">
-          <Text size="sm">
+        <div className="sched-modal-stack">
+          <p className="sched-modal-text">
             {t.scheduling.confirmRemoveServiceRoleDescription}
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
+          </p>
+          <div className="sched-modal-foot">
+            <button
+              type="button"
+              className="sched-btn sched-btn--secondary"
               onClick={() => setRemoveTarget(null)}
               style={{ minHeight: 48 }}
             >
               {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              color="red"
+            </button>
+            <button
+              type="button"
+              className="sched-btn sched-btn--danger"
               onClick={() => {
                 if (!removeTarget) return;
                 onChange(roles.filter((item) => item.key !== removeTarget.key));
@@ -421,10 +451,10 @@ export default function ServiceRolesEditor({
               style={{ minHeight: 48 }}
             >
               {t.scheduling.removeServiceRoleAction}
-            </Button>
-          </Group>
-        </Stack>
+            </button>
+          </div>
+        </div>
       </Modal>
-    </Stack>
+    </div>
   );
 }

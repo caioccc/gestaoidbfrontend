@@ -97,4 +97,20 @@ describe('AttentionBand', () => {
 
     expect(container.querySelector('[role="status"]')).toBeNull();
   });
+
+  it('nunca usa a variante boa quando há pendências nomeadas', () => {
+    const { container } = renderWithProviders(
+      <AttentionBand
+        summary={{ activities: 1, attention: 0, ready: 1 }}
+        attentionItems={['Culto da Manhã — Falta 1 pessoa.']}
+      />,
+    );
+
+    expect(container.querySelector('.sched-summary--warn')).toBeTruthy();
+    expect(container.querySelector('.sched-summary--good')).toBeNull();
+    expect(screen.queryByText(/tudo pronto/i)).toBeNull();
+    expect(
+      screen.getByText('Culto da Manhã — Falta 1 pessoa.'),
+    ).toBeTruthy();
+  });
 });

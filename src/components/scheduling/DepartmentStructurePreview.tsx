@@ -1,17 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Avatar,
   Box,
-  Collapse,
   Group,
   Stack,
   Text,
-  UnstyledButton,
 } from '@mantine/core';
 import {
-  IconChevronDown,
   IconStar,
-  IconUser,
   IconUsers,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
@@ -26,10 +22,10 @@ interface DepartmentStructurePreviewProps {
 }
 
 /**
- * Prévia somente leitura do departamento na lista: estrutura (liderança,
- * grupos e funções com pessoas alocadas) e o bloco separado de Pessoas, em
- * expandable com rolagem interna. Pessoas vem fechado por padrão quando o
- * departamento tem grupos e aberto quando não tem.
+ * Prévia somente leitura do departamento na lista: liderança, grupos e
+ * funções com as pessoas alocadas, num único padrão por grupo. Não repete o
+ * antigo acordeão de Pessoas — a estrutura já mostra quem está em cada
+ * função ou grupo.
  */
 export default function DepartmentStructurePreview({
   department,
@@ -42,10 +38,6 @@ export default function DepartmentStructurePreview({
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const collaborators = (department.collaborators ?? [])
     .filter((person) => person.is_active);
-
-  const [peopleOpen, setPeopleOpen] = useState(
-    collaborators.length > 0 && teams.length === 0,
-  );
 
   const teamIds = new Set(teams.map((team) => team.id));
   const activeFunctionIds = new Set(functions.map((item) => item.id));
@@ -79,18 +71,19 @@ export default function DepartmentStructurePreview({
   );
   const hasLeadership = leaders.length > 0;
   const hasStructure = teamRows.length > 0 || looseFunctions.length > 0;
-  const showPeople = collaborators.length > 0;
 
   const renderPerson = (person: SchedulingCollaborator) => (
     <Group
       key={person.id}
       component="li"
-      gap={8}
+      className="sched-pick-chip"
+      gap={6}
       wrap="nowrap"
       align="center"
+      style={{ cursor: 'default', listStyle: 'none' }}
     >
       <Avatar
-        size={40}
+        size={24}
         radius="xl"
         src={person.photo_url || undefined}
         name={person.name || person.manual_name || ''}
@@ -98,7 +91,9 @@ export default function DepartmentStructurePreview({
         aria-hidden="true"
         data-testid={`department-person-avatar-${person.id}`}
       />
-      <Text size="sm">{person.name || person.manual_name}</Text>
+      <Text size="xs" fw={600}>
+        {person.name || person.manual_name}
+      </Text>
     </Group>
   );
 
@@ -146,8 +141,6 @@ export default function DepartmentStructurePreview({
     renderedSections += 1;
     return hasPrevious;
   };
-
-  const peopleId = `department-people-panel-${department.id}`;
 
   return (
     <Stack gap="sm">
@@ -263,7 +256,7 @@ export default function DepartmentStructurePreview({
                       row.functions.length > 0 ? (
                         <Stack gap={4}>
                           <Text size="sm" fw={600}>
-                            {t.scheduling.teamGeneralLabel}
+                            {t.scheduling.groupWithoutFunction}
                           </Text>
                           <Box
                             component="ul"
@@ -325,81 +318,10 @@ export default function DepartmentStructurePreview({
         </Stack>
       ) : null}
 
-      {showPeople ? (
-        <Box
-          style={{
-            border: '1px solid var(--mantine-color-default-border)',
-            borderRadius: 'var(--mantine-radius-md)',
-            overflow: 'hidden',
-          }}
-        >
-          <UnstyledButton
-            type="button"
-            onClick={() => setPeopleOpen((value) => !value)}
-            aria-expanded={peopleOpen}
-            aria-controls={peopleId}
-            data-testid={`department-people-toggle-${department.id}`}
-            style={{
-              width: '100%',
-              minHeight: 48,
-              padding: '10px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-            }}
-          >
-            <Group gap={6} align="center" wrap="nowrap">
-              <IconUser size={15} aria-hidden="true" />
-              <Text size="sm" fw={700}>
-                {t.scheduling.peopleLabel}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {collaborators.length}
-              </Text>
-            </Group>
-            <IconChevronDown
-              size={16}
-              aria-hidden="true"
-              style={{
-                transform: peopleOpen ? 'rotate(180deg)' : undefined,
-                transition: 'transform 150ms ease',
-                flexShrink: 0,
-              }}
-            />
-          </UnstyledButton>
-          <Collapse expanded={peopleOpen} keepMounted={false}>
-            <Box
-              id={peopleId}
-              data-testid={`department-people-panel-${department.id}`}
-              style={{
-                borderTop: '1px solid var(--mantine-color-default-border)',
-                maxHeight: 280,
-                overflowY: 'auto',
-                padding: '10px 12px',
-              }}
-            >
-              {collaborators.length > 0 ? (
-                <Box
-                  component="ul"
-                  style={{
-                    margin: 0,
-                    paddingLeft: 0,
-                    listStyle: 'none',
-                    display: 'grid',
-                    gap: 4,
-                  }}
-                >
-                  {collaborators.map(renderPerson)}
-                </Box>
-              ) : (
-                <Text size="xs" c="dimmed">
-                  {t.scheduling.noPeopleInFunction}
-                </Text>
-              )}
-            </Box>
-          </Collapse>
-        </Box>
+      {!hasLeadership && !hasStructure ? (
+        <Text size="xs" c="dimmed">
+          {t.scheduling.departmentStructureEmpty}
+        </Text>
       ) : null}
     </Stack>
   );

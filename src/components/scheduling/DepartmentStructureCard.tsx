@@ -22,9 +22,11 @@ import {
   IconSettings,
   IconStar,
   IconUser,
+  IconUserPlus,
   IconUsers,
 } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import PersonPickerInline from './PersonPickerInline';
 import { useLanguage } from '../../i18n';
 import type {
   SchedulingCollaborator,
@@ -32,6 +34,27 @@ import type {
   SchedulingDepartmentFunction,
   SchedulingTeam,
 } from '../../types/scheduling';
+
+const MODAL_CLASS_NAMES = {
+  content: 'scheduling-surface sched-modal-content',
+  header: 'sched-modal-header',
+  title: 'sched-modal-title',
+  body: 'sched-modal-body',
+  close: 'sched-modal-close',
+};
+
+const FIELD_CLASS_NAMES = {
+  label: 'sched-field-label',
+  input: 'sched-input',
+  description: 'sched-field-hint',
+};
+
+const MULTI_CLASS_NAMES = {
+  ...FIELD_CLASS_NAMES,
+  pill: 'sched-pill',
+  pillsList: 'sched-pills-list',
+  inputField: 'sched-input-field',
+};
 
 interface DepartmentStructureCardProps {
   department: SchedulingDepartment;
@@ -95,6 +118,9 @@ export default function DepartmentStructureCard({
   const [modalError, setModalError] = useState('');
   const [permanentDeleteError, setPermanentDeleteError] = useState('');
   const [inactiveExpanded, setInactiveExpanded] = useState(false);
+  const [pickerFunctionId, setPickerFunctionId] = useState<number | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerSaving, setPickerSaving] = useState(false);
   const [leaderOptions, setLeaderOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -169,31 +195,68 @@ export default function DepartmentStructureCard({
         : t.scheduling.inactiveSectionFunctions
   ).replace('{count}', String(inactiveCount));
 
-  const headerCountLabel = inactiveCount > 0
-    ? [
-      t.scheduling[
-        activeGroupCount === 1
-          ? 'departmentActiveTeamsOne'
-          : 'departmentActiveTeamsMany'
-      ].replace('{count}', String(activeGroupCount)),
-      t.scheduling[
-        activeFunctionCount === 1
-          ? 'departmentActiveFunctionsOne'
-          : 'departmentActiveFunctionsMany'
-      ].replace('{count}', String(activeFunctionCount)),
-    ].join(' · ')
-    : [
-      t.scheduling[
-        activeGroupCount === 1
-          ? 'departmentTeamsOne'
-          : 'departmentTeamsMany'
-      ].replace('{count}', String(activeGroupCount)),
-      t.scheduling[
-        activeFunctionCount === 1
-          ? 'departmentFunctionsOne'
-          : 'departmentFunctionsMany'
-      ].replace('{count}', String(activeFunctionCount)),
-    ].join(' · ');
+  const headerCountLabel = [
+    t.scheduling[
+      activeGroupCount === 1
+        ? 'departmentActiveTeamsOne'
+        : 'departmentActiveTeamsMany'
+    ].replace('{count}', String(activeGroupCount)),
+    t.scheduling[
+      activeFunctionCount === 1
+        ? 'departmentActiveFunctionsOne'
+        : 'departmentActiveFunctionsMany'
+    ].replace('{count}', String(activeFunctionCount)),
+  ].join(' · ');
+
+  const pickerPeopleFor = (functionId: number) => {
+    const linkedIds = new Set(
+      peopleForFunction(functionId).map((person) => person.id),
+    );
+    return collaborators.filter((person) => (
+      person.is_active
+      && !linkedIds.has(person.id)
+      && (canManageDepartment
+        || (person.team != null && managedTeamIds.includes(person.team)))
+    ));
+  };
+
+  const addPersonToFunction = (
+    item: SchedulingDepartmentFunction,
+    person: SchedulingCollaborator,
+  ) => {
+    setPickerSaving(true);
+    setError('');
+    setNotice('');
+    const existing = (person.functions ?? [])
+      .filter((link) => link.is_active !== false)
+      .map((link) => ({
+        function: link.function,
+        is_primary: Boolean(link.is_primary),
+      }));
+    const hasPrimary = existing.some((link) => link.is_primary);
+    const personName = person.name || person.manual_name || '';
+    schedulingApi
+      .updateCollaborator(person.id, {
+        functions: [
+          ...existing,
+          { function: item.id, is_primary: !hasPrimary },
+        ],
+      })
+      .then(() => {
+        setPickerFunctionId(null);
+        setPickerSearch('');
+        setNotice(
+          t.scheduling.functionPersonAdded
+            .replace('{name}', personName)
+            .replace('{function}', item.name),
+        );
+        onChanged();
+      })
+      .catch((requestError) => {
+        setError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setPickerSaving(false));
+  };
 
   useEffect(() => {
     if (
@@ -368,71 +431,118 @@ export default function DepartmentStructureCard({
 
   const renderFunctionRow = (item: SchedulingDepartmentFunction) => {
     const people = peopleForFunction(item.id);
+    const pickerOpen = pickerFunctionId === item.id;
+    const pickerOptions = pickerPeopleFor(item.id).map((person) => ({
+      id: String(person.id),
+      name: person.name || person.manual_name || '',
+      teamName: person.team_name ?? '',
+    }));
     return (
-      <Group
-        key={item.id}
-        justify="space-between"
-        align="flex-start"
-        wrap="wrap"
-        gap="sm"
-        style={{
-          padding: '10px 12px',
-          borderTop: '1px solid var(--mantine-color-default-border)',
-        }}
-      >
-        <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
-          <Text size="sm" fw={600}>
-            {item.name}
-          </Text>
-          {people.length > 0 ? (
-            <Group gap={6} wrap="wrap">
-              {people.map((person) => (
-                <Group key={person.id} gap={4} wrap="nowrap">
-                  <Avatar
-                    size={24}
-                    radius="xl"
-                    src={person.photo_url || undefined}
-                    name={person.name || person.manual_name || ''}
-                    alt=""
-                    aria-hidden="true"
-                  />
-                  <Text size="xs" c="dimmed">
-                    {person.name || person.manual_name}
-                  </Text>
-                </Group>
-              ))}
-            </Group>
-          ) : (
-            <Text size="xs" c="dimmed">
-              {t.scheduling.noPeopleInFunction}
+      <Stack key={item.id} gap={0}>
+        <Group
+          justify="space-between"
+          align="flex-start"
+          wrap="wrap"
+          gap="sm"
+          style={{
+            padding: '10px 12px',
+            borderTop: '1px solid var(--mantine-color-default-border)',
+          }}
+        >
+          <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
+            <Text size="sm" fw={600}>
+              {item.name}
             </Text>
-          )}
-        </Stack>
-        <Group gap={4} wrap="wrap">
-          <Button
-            variant="light"
-            size="xs"
-            onClick={() => openEditFunction(item)}
-            style={{ minHeight: 48 }}
-          >
-            {t.scheduling.editAction}
-          </Button>
-          <Button
-            variant="subtle"
-            color="red"
-            size="xs"
-            onClick={() => setDeactivateTarget({
-              kind: 'function',
-              id: item.id,
-              name: item.name,
-            })}
-            loading={saving}
-            style={{ minHeight: 48 }}
-          >
-            {t.scheduling.deactivateFunctionAction}
-          </Button>
+            {people.length > 0 ? (
+              <Group gap={6} wrap="wrap">
+                {people.map((person) => (
+                  <Group key={person.id} gap={4} wrap="nowrap">
+                    <Avatar
+                      size={24}
+                      radius="xl"
+                      src={person.photo_url || undefined}
+                      name={person.name || person.manual_name || ''}
+                      alt=""
+                      aria-hidden="true"
+                    />
+                    <Text size="xs" c="dimmed">
+                      {person.name || person.manual_name}
+                    </Text>
+                  </Group>
+                ))}
+              </Group>
+            ) : (
+              <Text size="xs" c="dimmed">
+                {t.scheduling.noPeopleInFunction}
+              </Text>
+            )}
+          </Stack>
+          <Group gap={4} wrap="wrap">
+            <Button
+              variant="subtle"
+              size="xs"
+              leftSection={<IconUserPlus size={15} aria-hidden="true" />}
+              aria-label={`${t.scheduling.addCollaborator}: ${item.name}`}
+              onClick={() => {
+                setPickerFunctionId(pickerOpen ? null : item.id);
+                setPickerSearch('');
+              }}
+              aria-expanded={pickerOpen}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.addCollaborator}
+            </Button>
+            <Button
+              variant="light"
+              size="xs"
+              onClick={() => openEditFunction(item)}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.editAction}
+            </Button>
+            <Button
+              variant="subtle"
+              color="red"
+              size="xs"
+              onClick={() => setDeactivateTarget({
+                kind: 'function',
+                id: item.id,
+                name: item.name,
+              })}
+              loading={saving}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.deactivateFunctionAction}
+            </Button>
+          </Group>
         </Group>
-      </Group>
+        {pickerOpen ? (
+          <div style={{ padding: '0 12px 12px' }}>
+            <PersonPickerInline
+              title={t.scheduling.pickerTitleDepartment}
+              options={pickerOptions}
+              search={pickerSearch}
+              onSearchChange={setPickerSearch}
+              onPick={(person) => {
+                const target = collaborators.find(
+                  (candidate) => String(candidate.id) === person.id,
+                );
+                if (target && !pickerSaving) {
+                  addPersonToFunction(item, target);
+                }
+              }}
+              onClose={() => {
+                setPickerFunctionId(null);
+                setPickerSearch('');
+              }}
+              showAll={false}
+              onToggleShowAll={() => undefined}
+              showAllLink={false}
+              emptyMessage={t.scheduling.noPeopleToPick}
+            />
+          </div>
+        ) : null}
+      </Stack>
     );
   };
 
@@ -556,23 +666,30 @@ export default function DepartmentStructureCard({
               </div>
             </Stack>
           ) : (
-            <Text size="sm" c="dimmed">
-              {t.scheduling.noGroupFunctions}
-            </Text>
+            <div
+              className="sched-empty-state"
+              style={{ maxWidth: 'none' }}
+              data-testid={`group-functions-empty-${team.id}`}
+            >
+              <p className="sched-empty-title">
+                {t.scheduling.noGroupFunctions}
+              </p>
+              <p className="sched-empty-text">
+                {t.scheduling.groupNoFunctionsShort}
+              </p>
+              {canManageGroup ? (
+                <div className="sched-empty-actions">
+                  <Button
+                    leftSection={<IconPlus size={16} aria-hidden="true" />}
+                    onClick={() => openCreateFunction(team.id)}
+                    style={{ minHeight: 48 }}
+                  >
+                    {t.scheduling.newFunction}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           )}
-
-          {canManageGroup ? (
-            <Group>
-              <Button
-                variant="light"
-                leftSection={<IconPlus size={16} aria-hidden="true" />}
-                onClick={() => openCreateFunction(team.id)}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.addFunctionHere}
-              </Button>
-            </Group>
-          ) : null}
         </Stack>
       </Card>
     );
@@ -747,13 +864,13 @@ export default function DepartmentStructureCard({
     <Stack gap="md">
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
-          <Group gap="xs" align="center">
+          <Group gap="xs" align="baseline" wrap="wrap">
             <Text component="h2" fw={700} size="lg">
-              {t.scheduling.groupManagementTitle}
+              {t.scheduling.structureTab}
             </Text>
-            <Badge variant="light" color="gray">
+            <Text size="sm" c="dimmed" data-testid="structure-count-label">
               {headerCountLabel}
-            </Badge>
+            </Text>
           </Group>
           <Text size="sm" c="dimmed">
             {t.scheduling.groupManagementDescription}
@@ -818,7 +935,7 @@ export default function DepartmentStructureCard({
                 onClick={() => openCreateFunction(null)}
                 style={{ minHeight: 48 }}
               >
-                {t.scheduling.addFunction}
+                {t.scheduling.newFunction}
               </Button>
             </Group>
             {looseFunctions.length === 0 ? (
@@ -893,37 +1010,43 @@ export default function DepartmentStructureCard({
       <Modal
         opened={deactivateTarget !== null}
         onClose={() => setDeactivateTarget(null)}
-        title={
-          deactivateTarget?.kind === 'function'
-            ? t.scheduling.confirmDeactivateFunctionTitle.replace(
-              '{name}', deactivateTarget.name,
-            )
-            : deactivateTarget
-              ? t.scheduling.confirmDeactivateGroupTitle.replace(
+        title={(
+          <span className="sched-modal-title-text">
+            {deactivateTarget?.kind === 'function'
+              ? t.scheduling.confirmDeactivateFunctionTitle.replace(
                 '{name}', deactivateTarget.name,
               )
-              : ''
-        }
+              : deactivateTarget
+                ? t.scheduling.confirmDeactivateGroupTitle.replace(
+                  '{name}', deactivateTarget.name,
+                )
+                : ''}
+          </span>
+        )}
         size="md"
+        centered
+        classNames={MODAL_CLASS_NAMES}
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
       >
-        <Stack gap="md">
-          <Text size="sm">
+        <div className="sched-modal-stack">
+          <p className="sched-modal-text">
             {deactivateTarget?.kind === 'function'
               ? t.scheduling.confirmDeactivateFunctionDescription
               : t.scheduling.confirmDeactivateGroupDescription}
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
+          </p>
+          <div className="sched-modal-foot">
+            <button
+              type="button"
+              className="sched-btn sched-btn--secondary"
               onClick={() => setDeactivateTarget(null)}
               style={{ minHeight: 48 }}
             >
               {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              color="red"
-              loading={saving}
+            </button>
+            <button
+              type="button"
+              className="sched-btn sched-btn--danger"
+              disabled={saving}
               onClick={() => {
                 if (!deactivateTarget) return;
                 const target = deactivateTarget;
@@ -940,74 +1063,90 @@ export default function DepartmentStructureCard({
               style={{ minHeight: 48 }}
             >
               {t.scheduling.deactivateAction}
-            </Button>
-          </Group>
-        </Stack>
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <Modal
         opened={permanentDeleteTarget !== null}
         onClose={() => setPermanentDeleteTarget(null)}
-        title={
-          permanentDeleteTarget?.kind === 'function'
-            ? t.scheduling.confirmDeleteFunctionTitle.replace(
-              '{name}', permanentDeleteTarget.name,
-            )
-            : permanentDeleteTarget
-              ? t.scheduling.confirmDeleteGroupTitle.replace(
+        title={(
+          <span className="sched-modal-title-text">
+            {permanentDeleteTarget?.kind === 'function'
+              ? t.scheduling.confirmDeleteFunctionTitle.replace(
                 '{name}', permanentDeleteTarget.name,
               )
-              : ''
-        }
+              : permanentDeleteTarget
+                ? t.scheduling.confirmDeleteGroupTitle.replace(
+                  '{name}', permanentDeleteTarget.name,
+                )
+                : ''}
+          </span>
+        )}
         size="md"
+        centered
+        classNames={MODAL_CLASS_NAMES}
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
       >
-        <Stack gap="md">
-          <Text size="sm">
+        <div className="sched-modal-stack">
+          <p className="sched-modal-text">
             {permanentDeleteTarget?.kind === 'function'
               ? t.scheduling.confirmDeleteFunctionDescription
               : t.scheduling.confirmDeleteGroupDescription}
-          </Text>
+          </p>
           {permanentDeleteError ? (
-            <Alert
-              color="orange"
-              variant="light"
-              title={t.scheduling.deleteBlockedTitle}
-            >
-              {permanentDeleteError}
-            </Alert>
+            <div className="sched-modal-warning" role="alert">
+              <strong>{t.scheduling.deleteBlockedTitle}</strong>
+              <span>{permanentDeleteError}</span>
+            </div>
           ) : null}
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
+          <div className="sched-modal-foot">
+            <button
+              type="button"
+              className="sched-btn sched-btn--secondary"
               onClick={() => setPermanentDeleteTarget(null)}
               style={{ minHeight: 48 }}
             >
               {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              color="red"
-              loading={saving}
+            </button>
+            <button
+              type="button"
+              className="sched-btn sched-btn--danger"
+              disabled={saving}
               onClick={confirmPermanentDelete}
               style={{ minHeight: 48 }}
             >
               {t.scheduling.deletePermanentlyAction}
-            </Button>
-          </Group>
-        </Stack>
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <Modal
         opened={groupModal !== null}
         onClose={() => setGroupModal(null)}
-        title={groupModal?.mode === 'create'
-          ? t.scheduling.newGroupAction
-          : t.scheduling.editGroupAction}
+        title={(
+          <>
+            <span className="sched-modal-title-text">
+              {groupModal?.mode === 'create'
+                ? t.scheduling.newGroupAction
+                : t.scheduling.editGroupAction}
+            </span>
+            {canManageDepartment ? (
+              <span className="sched-modal-sub">
+                {t.scheduling.groupModalDescription}
+              </span>
+            ) : null}
+          </>
+        )}
         size="md"
+        centered
+        classNames={MODAL_CLASS_NAMES}
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
       >
         {groupModal ? (
-          <Stack gap="md">
+          <div className="sched-modal-stack">
             <TextInput
               label={t.scheduling.groupNameLabel}
               value={groupModal.name}
@@ -1015,9 +1154,8 @@ export default function DepartmentStructureCard({
                 ...groupModal,
                 name: event.currentTarget.value,
               })}
-              required
               size="md"
-              styles={{ input: { minHeight: 48 } }}
+              classNames={FIELD_CLASS_NAMES}
             />
             {canManageDepartment ? (
               <MultiSelect
@@ -1034,47 +1172,61 @@ export default function DepartmentStructureCard({
                 clearable
                 disabled={loadingLeaders}
                 size="md"
-                styles={{ input: { minHeight: 48 } }}
+                classNames={MULTI_CLASS_NAMES}
               />
             ) : null}
             {modalError ? (
-              <Alert color="red" title={t.scheduling.groupSaveError}>
+              <div className="sched-modal-error" role="alert">
                 {modalError}
-              </Alert>
+              </div>
             ) : null}
-            <Group justify="flex-end" gap="sm">
-              <Button
-                variant="default"
+            <div className="sched-modal-foot">
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
                 onClick={() => setGroupModal(null)}
                 style={{ minHeight: 48 }}
               >
                 {t.scheduling.cancelAction}
-              </Button>
-              <Button
+              </button>
+              <button
+                type="button"
+                className="sched-btn sched-btn--primary"
                 onClick={saveGroup}
-                loading={saving}
-                leftSection={<IconCheck size={16} aria-hidden="true" />}
-                disabled={!groupModal.name.trim()}
+                disabled={saving || !groupModal.name.trim()}
                 style={{ minHeight: 48 }}
               >
-                {t.scheduling.saveGroupAction}
-              </Button>
-            </Group>
-          </Stack>
+                {saving
+                  ? t.scheduling.savingScale
+                  : t.scheduling.saveGroupAction}
+              </button>
+            </div>
+          </div>
         ) : null}
       </Modal>
 
       <Modal
         opened={functionModal !== null}
         onClose={() => setFunctionModal(null)}
-        title={functionModal?.mode === 'create'
-          ? t.scheduling.addFunctionHere
-          : t.scheduling.editFunctionAction}
+        title={(
+          <>
+            <span className="sched-modal-title-text">
+              {functionModal?.mode === 'create'
+                ? t.scheduling.addFunctionHere
+                : t.scheduling.editFunctionAction}
+            </span>
+            <span className="sched-modal-sub">
+              {t.scheduling.functionModalDescription}
+            </span>
+          </>
+        )}
         size="md"
+        centered
+        classNames={MODAL_CLASS_NAMES}
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
       >
         {functionModal ? (
-          <Stack gap="md">
+          <div className="sched-modal-stack">
             <TextInput
               label={t.scheduling.functionName}
               value={functionModal.name}
@@ -1082,13 +1234,12 @@ export default function DepartmentStructureCard({
                 ...functionModal,
                 name: event.currentTarget.value,
               })}
-              required
               size="md"
-              styles={{ input: { minHeight: 48 } }}
+              classNames={FIELD_CLASS_NAMES}
             />
             {canManageDepartment ? (
               <Select
-                label={t.scheduling.teamLabel}
+                label={t.scheduling.teamOptionalLabel}
                 placeholder={t.scheduling.teamOptional}
                 data={activeTeamOptions}
                 value={functionModal.teamId}
@@ -1098,44 +1249,39 @@ export default function DepartmentStructureCard({
                 })}
                 clearable
                 size="md"
-                styles={{ input: { minHeight: 48 } }}
+                classNames={FIELD_CLASS_NAMES}
               />
             ) : null}
             {modalError ? (
-              <Alert color="red" title={t.scheduling.functionSaveError}>
+              <div className="sched-modal-error" role="alert">
                 {modalError}
-              </Alert>
+              </div>
             ) : null}
-            <Group justify="flex-end" gap="sm">
-              <Button
-                variant="default"
+            <div className="sched-modal-foot">
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
                 onClick={() => setFunctionModal(null)}
                 style={{ minHeight: 48 }}
               >
                 {t.scheduling.cancelAction}
-              </Button>
-              <Button
+              </button>
+              <button
+                type="button"
+                className="sched-btn sched-btn--primary"
                 onClick={saveFunction}
-                loading={saving}
-                leftSection={<IconCheck size={16} aria-hidden="true" />}
-                disabled={!functionModal.name.trim()}
+                disabled={saving || !functionModal.name.trim()}
                 style={{ minHeight: 48 }}
               >
-                {t.scheduling.saveFunction}
-              </Button>
-            </Group>
-          </Stack>
+                {saving
+                  ? t.scheduling.savingScale
+                  : t.scheduling.saveFunction}
+              </button>
+            </div>
+          </div>
         ) : null}
       </Modal>
 
-      {isGroupLeader ? (
-        <Group gap={6} align="center">
-          <IconSettings size={14} aria-hidden="true" />
-          <Text size="xs" c="dimmed">
-            {t.scheduling.featureConfirmationNotice}
-          </Text>
-        </Group>
-      ) : null}
     </Stack>
   );
 }

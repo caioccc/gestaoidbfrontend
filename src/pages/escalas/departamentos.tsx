@@ -202,11 +202,6 @@ export default function EscalasDepartamentosPage() {
                       radius="md"
                       padding="md"
                       aria-label={department.name}
-                      style={{
-                        borderLeft: `3px solid ${
-                          department.color || 'transparent'
-                        }`,
-                      }}
                     >
                       <Stack gap="sm">
                         <Group
@@ -216,7 +211,15 @@ export default function EscalasDepartamentosPage() {
                           gap="sm"
                         >
                           <Stack gap={4} style={{ minWidth: 0 }}>
-                            <Group gap="xs" wrap="wrap">
+                            <Group gap="xs" wrap="wrap" align="center">
+                              <span
+                                className="sched-dot"
+                                aria-hidden="true"
+                                style={{
+                                  backgroundColor:
+                                    department.color || 'var(--primary)',
+                                }}
+                              />
                               <Text component="h3" fw={600} size="md">
                                 {department.name}
                               </Text>

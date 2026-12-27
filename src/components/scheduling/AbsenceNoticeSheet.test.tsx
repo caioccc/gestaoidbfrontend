@@ -114,7 +114,7 @@ describe('AbsenceNoticeSheet', () => {
     expect(
       within(dialog).getByText(/21\/12\/2026.*12:30/),
     ).toBeTruthy();
-    expect(within(dialog).getByText(/coordenação vai organizar/i))
+    expect(within(dialog).getByText(/coordenação organizar a cobertura com cuidado/i))
       .toBeTruthy();
     expect(onRecorded).toHaveBeenCalled();
     expect(dialog.textContent).not.toMatch(/colegas|substitut/i);

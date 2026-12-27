@@ -179,6 +179,7 @@ export default function ExportSheet({
       title={t.scheduling.exportTitle}
       size={960}
       centered
+      classNames={{ content: 'scheduling-surface' }}
       transitionProps={{ duration: 0 }}
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
     >
@@ -205,34 +206,30 @@ export default function ExportSheet({
 
       {!loading && preview ? (
         <Stack gap="md">
-          <Group justify="space-between" align="flex-start" wrap="wrap">
-            <Stack gap={2}>
-              <Text fw={600} size="sm">
-                {preview.scope.type === 'church'
-                  ? t.scheduling.exportChurchScope
-                  : preview.scope.department_name
-                    ? `${t.scheduling.exportDepartmentScope} · ${
-                        preview.scope.department_name
-                      }`
-                    : t.scheduling.exportDepartmentScope}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {formatMonthLabel(
-                  preview.month,
-                  t.scheduling.monthNames,
-                )}
-              </Text>
-            </Stack>
-            <Stack gap={2} align="flex-end">
-              <Text size="sm" fw={600}>
-                {t.scheduling.exportVersion} {preview.version}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {t.scheduling.exportUpdatedAt}{' '}
-                {formatUpdatedAt(preview.updated_at)}
-              </Text>
-            </Stack>
-          </Group>
+          <Text
+            size="sm"
+            fw={600}
+            data-testid="export-meta"
+            style={{ lineHeight: 1.4 }}
+          >
+            {(preview.scope.type === 'church'
+              ? t.scheduling.exportSheetMetaChurch
+              : t.scheduling.exportSheetMeta
+            )
+              .replace(
+                '{department}',
+                preview.scope.department_name ?? '',
+              )
+              .replace(
+                '{month}',
+                formatMonthLabel(preview.month, t.scheduling.monthNames),
+              )
+              .replace('{version}', String(preview.version))
+              .replace(
+                '{updatedAt}',
+                formatUpdatedAt(preview.updated_at),
+              )}
+          </Text>
 
           {stale ? (
             <Alert color="yellow">{t.scheduling.exportStale}</Alert>
@@ -241,13 +238,13 @@ export default function ExportSheet({
           <Tabs value={tab} onChange={handleTabChange} keepMounted={false}>
             <Tabs.List>
               <Tabs.Tab value="preview">
-                {t.scheduling.exportPreviewLabel}
+                {t.scheduling.exportTabPreview}
               </Tabs.Tab>
               <Tabs.Tab value="image">
-                {t.scheduling.exportImage}
+                {t.scheduling.exportTabImage}
               </Tabs.Tab>
               <Tabs.Tab value="text">
-                {t.scheduling.exportTextPreview}
+                {t.scheduling.exportTabText}
               </Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="preview" pt="md">
@@ -313,12 +310,12 @@ export default function ExportSheet({
               {([
                 {
                   value: 'cards' as const,
-                  label: t.scheduling.exportPdfCards,
+                  label: t.scheduling.exportPdfCardsLabel,
                   hint: t.scheduling.exportPdfCardsHint,
                 },
                 {
                   value: 'matrix' as const,
-                  label: t.scheduling.exportPdfMatrix,
+                  label: t.scheduling.exportPdfMatrixLabel,
                   hint: t.scheduling.exportPdfMatrixHint,
                 },
               ]).map((option) => {
@@ -331,12 +328,12 @@ export default function ExportSheet({
                     style={{
                       border: `2px solid ${
                         selected
-                          ? 'var(--mantine-color-teal-6)'
-                          : 'var(--mantine-color-gray-3)'
+                          ? 'var(--primary)'
+                          : 'var(--line-strong)'
                       }`,
                       background: selected
-                        ? 'var(--mantine-color-teal-0)'
-                        : 'var(--mantine-color-body)',
+                        ? 'var(--primary-soft)'
+                        : 'var(--surface)',
                       borderRadius: 'var(--mantine-radius-md)',
                       padding: 12,
                       textAlign: 'left',
@@ -352,8 +349,8 @@ export default function ExportSheet({
                           borderRadius: '50%',
                           border: `2px solid ${
                             selected
-                              ? 'var(--mantine-color-teal-6)'
-                              : 'var(--mantine-color-gray-6)'
+                              ? 'var(--primary)'
+                              : 'var(--muted)'
                           }`,
                           display: 'flex',
                           alignItems: 'center',
@@ -367,7 +364,7 @@ export default function ExportSheet({
                               width: 6,
                               height: 6,
                               borderRadius: '50%',
-                              background: 'var(--mantine-color-teal-6)',
+                              background: 'var(--primary)',
                             }}
                           />
                         ) : null}
@@ -405,23 +402,6 @@ export default function ExportSheet({
               borderTop: '1px solid var(--mantine-color-default-border)',
             }}
           >
-            <Group>
-              <Button
-                leftSection={<IconDownload size={18} aria-hidden="true" />}
-                onClick={downloadPdf}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.exportPdf}
-              </Button>
-              <Button
-                variant="light"
-                leftSection={<IconCopy size={18} aria-hidden="true" />}
-                onClick={copyText}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.exportText}
-              </Button>
-            </Group>
             <Anchor
               href={preview.official_url}
               target="_blank"
@@ -435,6 +415,23 @@ export default function ExportSheet({
               <IconLink size={16} aria-hidden="true" style={{ marginRight: 4 }} />
               {t.scheduling.exportOfficialLink}
             </Anchor>
+            <Group>
+              <Button
+                variant="default"
+                leftSection={<IconCopy size={18} aria-hidden="true" />}
+                onClick={copyText}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.exportText}
+              </Button>
+              <Button
+                leftSection={<IconDownload size={18} aria-hidden="true" />}
+                onClick={downloadPdf}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.exportPdf}
+              </Button>
+            </Group>
           </Group>
         </Stack>
       ) : null}

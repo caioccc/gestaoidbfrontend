@@ -6,15 +6,16 @@ import {
   Divider,
   Group,
   Modal,
-  MultiSelect,
   SegmentedControl,
   Select,
   Stack,
   Text,
   TextInput,
 } from '@mantine/core';
-import { IconSearch, IconUserPlus } from '@tabler/icons-react';
+import { IconUserPlus } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import FunctionChips from './FunctionChips';
+import LiveSearchField from './LiveSearchField';
 import { useLanguage } from '../../i18n';
 import type {
   SchedulingCandidateMember,
@@ -172,20 +173,35 @@ export default function CollaboratorFormModal({
     }
   };
 
-  const handleSearch = () => {
+  useEffect(() => {
+    if (!opened || editing || mode !== 'member') return undefined;
     const term = search.trim();
     if (!term) {
       setResults([]);
-      return;
+      setSearching(false);
+      return undefined;
     }
+    let active = true;
     setSearching(true);
     setError('');
-    schedulingApi
-      .searchCandidates(department.id, term)
-      .then((data) => setResults(data.directory))
-      .catch(() => setError(t.scheduling.collaboratorSaveError))
-      .finally(() => setSearching(false));
-  };
+    const timer = window.setTimeout(() => {
+      schedulingApi
+        .searchCandidates(department.id, term)
+        .then((data) => {
+          if (active) setResults(data.directory);
+        })
+        .catch(() => {
+          if (active) setError(t.scheduling.collaboratorSaveError);
+        })
+        .finally(() => {
+          if (active) setSearching(false);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [opened, editing, mode, search, department.id, t.scheduling.collaboratorSaveError]);
 
   const save = () => {
     setSaving(true);
@@ -234,6 +250,17 @@ export default function CollaboratorFormModal({
     : mode === 'member'
       ? Boolean(selectedMember)
       : manualName.trim().length > 0;
+  const selectedTeamLabel = selectedTeamId != null
+    ? (teamOptions.find(
+      (option) => option.value === String(selectedTeamId),
+    )?.label ?? teamNameById.get(selectedTeamId) ?? '')
+    : '';
+  const targetGroupPhrase = selectedTeamLabel
+    ? (mode === 'manual'
+      ? t.scheduling.pickerWillRegisterInGroup
+      : t.scheduling.pickerWillAddToGroup
+    ).replace('{group}', selectedTeamLabel)
+    : '';
 
   return (
     <Modal
@@ -243,6 +270,7 @@ export default function CollaboratorFormModal({
         ? t.scheduling.editPersonAction
         : t.scheduling.addCollaborator}
       size="lg"
+      classNames={{ content: 'scheduling-surface' }}
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
     >
       <Stack gap="md">
@@ -269,61 +297,52 @@ export default function CollaboratorFormModal({
 
         {!editing && mode === 'member' ? (
           <Stack gap="xs">
-            <Group gap="xs" align="flex-end" wrap="nowrap">
-              <TextInput
-                label={t.scheduling.searchDirectory}
-                placeholder={t.scheduling.searchDirectoryPlaceholder}
-                value={search}
-                onChange={(event) => setSearch(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') handleSearch();
-                }}
-                style={{ flex: 1 }}
-                size="md"
-                styles={{ input: { minHeight: 48 } }}
-              />
-              <Button
-                leftSection={<IconSearch size={16} aria-hidden="true" />}
-                onClick={handleSearch}
-                loading={searching}
-                variant="light"
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.searchDirectory}
-              </Button>
-            </Group>
-            {results.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                {search
-                  ? t.scheduling.addFromDirectoryEmpty
-                  : t.scheduling.searchDirectoryPlaceholder}
-              </Text>
-            ) : (
-              <Stack gap="xs">
-                {results.map((member) => (
-                  <Button
-                    key={member.member_id}
-                    variant={
-                      selectedMember?.id === member.member_id
-                        ? 'filled'
-                        : 'default'
-                    }
-                    justify="space-between"
-                    leftSection={<IconUserPlus size={16} aria-hidden="true" />}
-                    onClick={() => setSelectedMember({
-                      id: member.member_id,
-                      name: member.name,
-                      has_account: member.has_account,
-                    })}
-                    style={{ minHeight: 48 }}
-                  >
-                    <Group gap="xs" wrap="wrap">
-                      <Text size="sm">{member.name}</Text>
-                    </Group>
-                  </Button>
-                ))}
-              </Stack>
-            )}
+            <LiveSearchField
+              label={t.scheduling.searchPersonChurch}
+              placeholder={t.scheduling.searchPersonPlaceholder}
+              value={search}
+              onChange={setSearch}
+              resultCount={search.trim() ? results.length : undefined}
+              results={searching ? (
+                <Text size="sm" c="dimmed">{t.scheduling.loading}</Text>
+              ) : results.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                  {t.scheduling.addFromDirectoryEmpty}
+                </Text>
+              ) : (
+                <Stack gap="xs">
+                  {results.map((member) => (
+                    <Button
+                      key={member.member_id}
+                      variant={
+                        selectedMember?.id === member.member_id
+                          ? 'filled'
+                          : 'default'
+                      }
+                      justify="space-between"
+                      leftSection={<IconUserPlus size={16} aria-hidden="true" />}
+                      onClick={() => setSelectedMember({
+                        id: member.member_id,
+                        name: member.name,
+                        has_account: member.has_account,
+                      })}
+                      style={{ minHeight: 48 }}
+                    >
+                      <Stack gap={0} align="flex-start">
+                        <Text size="sm">{member.name}</Text>
+                        {member.area ? (
+                          <Text size="xs" c="dimmed">
+                            {t.scheduling.personAreaPrefix.replace(
+                              '{area}', member.area,
+                            )}
+                          </Text>
+                        ) : null}
+                      </Stack>
+                    </Button>
+                  ))}
+                </Stack>
+              )}
+            />
             {selectedMember ? (
               <Divider
                 label={`${t.scheduling.collaboratorName}: ${
@@ -336,6 +355,7 @@ export default function CollaboratorFormModal({
 
         {!editing && mode === 'manual' ? (
           <Stack gap="sm">
+            <Text size="sm" c="dimmed">{t.scheduling.cadastroManualHint}</Text>
             <TextInput
               label={t.scheduling.collaboratorName}
               aria-label={t.scheduling.collaboratorName}
@@ -410,16 +430,44 @@ export default function CollaboratorFormModal({
           />
         )}
 
-        <MultiSelect
-          label={t.scheduling.collaboratorFunctions}
-          data={functionOptions}
-          value={functionIds}
-          onChange={handleFunctionsChange}
-          searchable
-          clearable
-          size="md"
-          styles={{ input: { minHeight: 48 } }}
-        />
+        {!editing && targetGroupPhrase ? (
+          <Text size="sm" c="dimmed" data-testid="collaborator-target-group">
+            {targetGroupPhrase}
+          </Text>
+        ) : null}
+
+        <Stack gap={4}>
+          <Text size="sm" fw={600} style={{ fontSize: 12.5 }}>
+            {t.scheduling.functionsThisGroup}
+          </Text>
+          {functionOptions.length > 0 ? (
+            <>
+              <FunctionChips
+                options={functionOptions.map((option) => ({
+                  id: option.value,
+                  label: option.label,
+                }))}
+                mode="toggle"
+                selectedIds={functionIds}
+                onSelect={(selectedId) => {
+                  const id = String(selectedId);
+                  const next = functionIds.includes(id)
+                    ? functionIds.filter((item) => item !== id)
+                    : [...functionIds, id];
+                  handleFunctionsChange(next);
+                }}
+                ariaLabel={t.scheduling.functionsThisGroup}
+              />
+              <Text size="xs" c="dimmed">
+                Toque para marcar. Pode ficar em branco e ser definido depois.
+              </Text>
+            </>
+          ) : (
+            <Text size="xs" c="dimmed">
+              {t.scheduling.groupHasNoFunctionsHint}
+            </Text>
+          )}
+        </Stack>
 
         {editing ? (
           <SegmentedControl
@@ -443,6 +491,12 @@ export default function CollaboratorFormModal({
         ) : null}
         {saved ? (
           <Alert color="teal">{t.scheduling.collaboratorSaved}</Alert>
+        ) : null}
+
+        {!canSave && !editing && mode === 'manual' ? (
+          <Text size="xs" c="dimmed" data-testid="collaborator-name-hint">
+            {t.scheduling.pickerRequireNameHint}
+          </Text>
         ) : null}
 
         <Group justify="flex-end" gap="sm">

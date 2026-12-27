@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -33,7 +33,9 @@ import DepartmentImportModal from '../../../components/scheduling/DepartmentImpo
 import DepartmentPeopleSection from '../../../components/scheduling/DepartmentPeopleSection';
 import DepartmentSettingsCard from '../../../components/scheduling/DepartmentSettingsCard';
 import DepartmentStructureCard from '../../../components/scheduling/DepartmentStructureCard';
-import MonthPicker from '../../../components/scheduling/MonthPicker';
+import PresenceConfirmationFeedback from '../../../components/scheduling/PresenceConfirmationFeedback';
+import usePresenceConfirmation from '../../../components/scheduling/usePresenceConfirmation';
+import MonthStepper from '../../../components/scheduling/MonthStepper';
 import SchedulingEmptyState from '../../../components/scheduling/SchedulingEmptyState';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
 import { schedulingApi, toSchedulingApiError } from '../../../api/scheduling';
@@ -115,13 +117,19 @@ export default function EscalaDepartamentoPage() {
     };
   }, [departmentId, reloadKey]);
 
+  const overviewMonthRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!Number.isFinite(departmentId) || departmentId <= 0 || denied) {
       setOverviewLoading(false);
       return undefined;
     }
     let active = true;
-    setOverviewLoading(true);
+    const viewKey = `${departmentId}:${month}`;
+    const monthChanged = overviewMonthRef.current !== viewKey;
+    if (monthChanged) {
+      setOverviewLoading(true);
+    }
     schedulingApi
       .overview({
         month,
@@ -129,13 +137,15 @@ export default function EscalaDepartamentoPage() {
         department: departmentId,
       })
       .then((data) => {
-        if (active) setOverview(data);
+        if (!active) return;
+        setOverview(data);
+        overviewMonthRef.current = viewKey;
       })
       .catch(() => {
-        if (active) setOverview(null);
+        if (active && monthChanged) setOverview(null);
       })
       .finally(() => {
-        if (active) setOverviewLoading(false);
+        if (active && monthChanged) setOverviewLoading(false);
       });
     return () => {
       active = false;
@@ -143,6 +153,7 @@ export default function EscalaDepartamentoPage() {
   }, [departmentId, month, denied, reloadKey]);
 
   const reload = () => setReloadKey((value) => value + 1);
+  const confirmation = usePresenceConfirmation(reload);
 
   const teams = useMemo(() => department?.teams ?? [], [department]);
   const managedTeamIds = department?.managed_team_ids ?? [];
@@ -320,61 +331,36 @@ export default function EscalaDepartamentoPage() {
             {!loading && !denied && !error && department ? (
               <>
                 {isGroupLeader && activeGroup ? (
-                  <Card
-                    withBorder
-                    radius="md"
-                    padding="md"
-                    style={{
-                      borderLeft: `4px solid ${
-                        department.color || 'var(--mantine-primary-color-filled)'
-                      }`,
-                    }}
-                  >
-                    <Group
-                      justify="space-between"
-                      align="center"
-                      wrap="wrap"
-                      gap="sm"
-                    >
-                      <Group gap="sm" align="flex-start" wrap="nowrap">
-                        <ThemeIcon
-                          variant="light"
-                          color="blue"
-                          size={38}
-                          radius="md"
-                          aria-hidden="true"
-                        >
-                          <IconStar size={20} />
-                        </ThemeIcon>
-                        <Stack gap={2} style={{ minWidth: 0 }}>
-                          <Text fw={700} size="md">
-                            {t.scheduling.groupLeaderBannerTitle.replace(
-                              '{group}', activeGroup.name,
-                            )}
-                          </Text>
-                          <Text size="sm" c="dimmed">
-                            {t.scheduling.groupLeaderBannerDescription}
-                          </Text>
-                        </Stack>
-                      </Group>
-                      {managedTeams.length > 1 ? (
-                        <Select
-                          aria-label={t.scheduling.groupNameLabel}
-                          data={managedTeams.map((team) => ({
-                            value: String(team.id),
-                            label: team.name,
-                          }))}
-                          value={selectedGroupId}
-                          onChange={setSelectedGroupId}
-                          allowDeselect={false}
-                          size="md"
-                          style={{ minWidth: 180 }}
-                          styles={{ input: { minHeight: 48 } }}
-                        />
-                      ) : null}
-                    </Group>
-                  </Card>
+                  <div className="sched-context-bar">
+                    <span className="sched-context-icon" aria-hidden="true">
+                      <IconStar size={16} />
+                    </span>
+                    <p>
+                      <strong>
+                        {t.scheduling.groupLeaderBannerTitle.replace(
+                          '{group}', activeGroup.name,
+                        )}
+                      </strong>{' '}
+                      {t.scheduling.groupLeaderBannerDescription}
+                    </p>
+                    {managedTeams.length > 1 ? (
+                      <Select
+                        aria-label={t.scheduling.groupNameLabel}
+                        data={managedTeams.map((team) => ({
+                          value: String(team.id),
+                          label: team.name,
+                        }))}
+                        value={selectedGroupId}
+                        onChange={setSelectedGroupId}
+                        allowDeselect={false}
+                        size="md"
+                        style={{ minWidth: 180 }}
+                        styles={{ input: { minHeight: 48 } }}
+                      />
+                    ) : null}
+                  </div>
                 ) : null}
+
 
                 <Tabs
                   value={tab}
@@ -441,7 +427,7 @@ export default function EscalaDepartamentoPage() {
                           wrap="wrap"
                           gap="sm"
                         >
-                          <MonthPicker value={month} onChange={setMonth} />
+                          <MonthStepper value={month} onChange={setMonth} />
                           {isFullManager ? (
                             <Button
                               leftSection={
@@ -511,6 +497,24 @@ export default function EscalaDepartamentoPage() {
                                   editLabel={isGroupLeader
                                     ? t.scheduling.editGroupScaleAction
                                     : undefined}
+                                  onConfirmPerson={
+                                    confirmation.confirmParticipation
+                                  }
+                                  confirmBusyParticipation={
+                                    confirmation.busyParticipation
+                                  }
+                                  onConfirmGroupAssignment={
+                                    confirmation.confirmGroupAssignment
+                                  }
+                                  confirmBusyGroupAssignment={
+                                    confirmation.busyGroupAssignment
+                                  }
+                                  onConfirmDepartmentAssignment={
+                                    confirmation.confirmDepartmentAssignment
+                                  }
+                                  confirmBusyDepartmentAssignment={
+                                    confirmation.busyDepartmentAssignment
+                                  }
                                 />
                               ))}
                             </Stack>
@@ -612,6 +616,15 @@ export default function EscalaDepartamentoPage() {
               ) : null}
             </>
           ) : null}
+          <PresenceConfirmationFeedback
+            notice={confirmation.notice}
+            undoTarget={confirmation.undoTarget}
+            undoing={confirmation.undoing}
+            error={confirmation.error}
+            onUndo={confirmation.undo}
+            onCloseNotice={confirmation.clearNotice}
+            onCloseError={confirmation.clearError}
+          />
         </Container>
       </Layout>
     </AuthGuard>

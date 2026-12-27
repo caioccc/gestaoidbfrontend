@@ -14,6 +14,7 @@ import ActivityStatusBadge from './ActivityStatusBadge';
 import ChurchMonogram from './ChurchMonogram';
 import ParticipationStatusIcon from './ParticipationStatusIcon';
 import ServiceRoleList from './ServiceRoleList';
+import { resolveActivityStatus } from './statusVisuals';
 
 interface ExportPaperProps {
   preview: SchedulingExportPreview;
@@ -103,7 +104,10 @@ function ActivityBlock({
             {activity.date_label}
             {activity.time_label ? ` · ${activity.time_label}` : ''}
           </Text>
-          <ActivityStatusBadge status={activity.status} size="sm" />
+          <ActivityStatusBadge
+            status={resolveActivityStatus(activity)}
+            size="sm"
+          />
         </Group>
         <Text fw={700} size="sm" mt={2}>
           {activity.title}
@@ -111,6 +115,14 @@ function ActivityBlock({
       </Box>
 
       <Stack gap={compact ? 6 : 8} p={compact ? 10 : 12}>
+        {activity.order_items && activity.order_items.length > 0 ? (
+          <Text size="xs" fw={700} style={{ color: '#1f4468' }}>
+            {t.scheduling.worshipOrder}:{' '}
+            {activity.order_items
+              .map((item) => `${item.order}º ${item.name}`)
+              .join(' · ')}
+          </Text>
+        ) : null}
         {!activity.requires_scale ? (
           <Text size="sm" style={{ color: '#6b7280' }}>
             {t.scheduling.statusNoScale}
@@ -128,15 +140,46 @@ function ActivityBlock({
               <Text size="md" fw={700}>
                 {department.name}
               </Text>
+              {(department.group_order ?? []).length > 0 ? (
+                <Text size="xs" fw={600} style={{ color: '#4b5563' }}>
+                  {t.scheduling.presentationOrder}:{' '}
+                  {(department.group_order ?? [])
+                    .map((group) => `${group.order}º ${group.team_name}`)
+                    .join(' · ')}
+                </Text>
+              ) : null}
               {department.positions.length > 0 ? (
                 department.positions.map((position, index) => (
-                  <PositionBlock
-                    key={`${department.id}-${position.function}-${index}`}
-                    position={position}
-                    compact={compact}
-                  />
+                  <Box key={`${department.id}-${position.function}-${index}`}>
+                    {typeof position.presentation_order === 'number'
+                      && position.team ? (
+                      <Text
+                        size="xs"
+                        fw={700}
+                        style={{ marginTop: compact ? 4 : 6, color: '#1f4468' }}
+                      >
+                        {position.presentation_order}º · {position.team}
+                      </Text>
+                    ) : null}
+                    <PositionBlock
+                      position={position}
+                      compact={compact}
+                    />
+                  </Box>
                 ))
               ) : null}
+              {(department.department_assignments ?? []).map(
+                (assignment, index) => (
+                  <Text
+                    key={`${department.id}-department-${index}`}
+                    size="sm"
+                    fw={600}
+                    style={{ marginTop: compact ? 4 : 6 }}
+                  >
+                    {assignment.line}
+                  </Text>
+                ),
+              )}
               {(department.group_assignments ?? []).map((group, index) => (
                 <Text
                   key={`${department.id}-group-${index}`}
@@ -144,11 +187,14 @@ function ActivityBlock({
                   fw={600}
                   style={{ marginTop: compact ? 4 : 6 }}
                 >
-                  {group.line}
+                  {typeof group.presentation_order === 'number'
+                    ? `${group.presentation_order}º · ${group.line}`
+                    : group.line}
                 </Text>
               ))}
               {department.positions.length === 0
-                && (department.group_assignments ?? []).length === 0 ? (
+                && (department.group_assignments ?? []).length === 0
+                && (department.department_assignments ?? []).length === 0 ? (
                   <Text size="sm" style={{ color: '#6b7280' }}>
                     {t.scheduling.noPositions}
                   </Text>
@@ -222,6 +268,7 @@ export default function ExportPaper({
 
   return (
     <Box
+      className="sched-export-paper"
       style={{
         backgroundColor: '#ffffff',
         color: '#111827',
@@ -257,8 +304,7 @@ export default function ExportPaper({
               <Text
                 size="xs"
                 fw={700}
-                tt="uppercase"
-                style={{ color: '#0f766e', letterSpacing: 0.8 }}
+                style={{ color: '#0f766e', letterSpacing: 0.4 }}
               >
                 {t.scheduling.exportDocumentTitle}
               </Text>

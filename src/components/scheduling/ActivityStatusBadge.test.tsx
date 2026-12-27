@@ -7,8 +7,8 @@ import type { SchedulingActivityStatus } from '../../types/scheduling';
 
 const CASES: Array<[SchedulingActivityStatus, string]> = [
   ['READY', 'Tudo pronto'],
-  ['OPEN_SLOTS', 'Faltam pessoas'],
-  ['PENDING_CONFIRMATION', 'Aguardando confirmação'],
+  ['OPEN_SLOTS', 'Falta 1 pessoa'],
+  ['PENDING_CONFIRMATION', 'Falta 1 confirmação'],
   ['NO_SCALE', 'Não precisa de escala'],
   ['CANCELLED', 'Cancelada'],
 ];
@@ -24,8 +24,25 @@ describe('ActivityStatusBadge', () => {
   it('não depende apenas de cor', () => {
     renderWithProviders(<ActivityStatusBadge status="OPEN_SLOTS" />);
 
-    const badge = screen.getByLabelText('Situação: Faltam pessoas');
-    expect(badge.textContent).toContain('Faltam pessoas');
+    const badge = screen.getByLabelText('Situação: Falta 1 pessoa');
+    expect(badge.textContent).toContain('Falta 1 pessoa');
     expect(badge.querySelector('svg')).toBeTruthy();
+  });
+
+  it('repassa as contagens dinâmicas para a frase de status', () => {
+    renderWithProviders(
+      <ActivityStatusBadge status="OPEN_SLOTS" missingCount={2} />,
+    );
+
+    expect(screen.getByText('Faltam 2 pessoas')).toBeTruthy();
+
+    renderWithProviders(
+      <ActivityStatusBadge
+        status="PENDING_CONFIRMATION"
+        pendingCount={3}
+      />,
+    );
+
+    expect(screen.getByText('Faltam 3 confirmações')).toBeTruthy();
   });
 });

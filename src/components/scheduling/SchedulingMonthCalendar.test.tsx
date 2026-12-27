@@ -34,6 +34,7 @@ const SECOND_ACTIVITY_ON_13 = {
   start_time: '20:00',
   status: 'OPEN_SLOTS' as const,
   status_label: 'Faltam pessoas',
+  coverage: { required: 12, filled: 11, confirmed: 10, pending_confirmation: 1 },
   attention: ['Mídia Fictícia: Fotografia — vaga aberta.'],
 };
 
@@ -65,7 +66,7 @@ describe('SchedulingMonthCalendar', () => {
     ).toBe('true');
 
     const day13 = screen.getByRole('button', {
-      name: /13 de dezembro de 2026.*2 atividades.*Tudo pronto.*Faltam pessoas/i,
+      name: /13 de dezembro de 2026.*2 atividades.*Tudo pronto.*Falta 1 pessoa/i,
     });
     fireEvent.click(day13);
     expect(day13.getAttribute('aria-pressed')).toBe('true');
@@ -83,7 +84,7 @@ describe('SchedulingMonthCalendar', () => {
       screen.getAllByText('Culto da Manhã Fictício').length,
     ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getAllByText('Aguardando confirmação').length,
+      screen.getAllByText('Falta 1 confirmação').length,
     ).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole('button', {
@@ -112,12 +113,12 @@ describe('SchedulingMonthCalendar', () => {
 
     const legend = screen.getByTestId('calendar-legend');
     expect(legend.textContent).toContain('Tudo pronto');
-    expect(legend.textContent).toContain('Faltam pessoas');
-    expect(legend.textContent).toContain('Aguardando confirmação');
+    expect(legend.textContent).toContain('Falta 1 pessoa');
+    expect(legend.textContent).toContain('Falta 1 confirmação');
     expect(legend.textContent).toContain('Não precisa de escala');
     expect(
       screen.getByRole('button', {
-        name: /13 de dezembro de 2026.*Tudo pronto.*Faltam pessoas/i,
+        name: /13 de dezembro de 2026.*Tudo pronto.*Falta 1 pessoa/i,
       }),
     ).toBeTruthy();
   });
@@ -160,7 +161,7 @@ describe('SchedulingMonthCalendar', () => {
     );
 
     const chip = screen
-      .getAllByLabelText(/Faltam pessoas/i)
+      .getAllByLabelText(/Falta 1 pessoa/i)
       .find((element) => element.textContent?.includes('Ensaio Fictício'));
     expect(chip).toBeTruthy();
     expect(chip?.tagName).not.toBe('A');
@@ -171,10 +172,10 @@ describe('SchedulingMonthCalendar', () => {
       }),
     );
 
-    expect(screen.getAllByText('Faltam pessoas').length)
+    expect(screen.getAllByText('Falta 1 pessoa').length)
       .toBeGreaterThanOrEqual(1);
     const detailLinks = screen.getAllByRole('link', {
-      name: /ver escala/i,
+      name: /ver atividade/i,
     });
     expect(
       detailLinks.some(

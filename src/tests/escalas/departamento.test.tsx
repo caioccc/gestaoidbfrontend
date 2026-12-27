@@ -5,6 +5,7 @@ import { renderWithProviders } from '../../test/renderWithProviders';
 import {
   schedulingDepartmentDetailFixture,
   schedulingOverviewFixture,
+  schedulingPendingActivityFixture,
 } from '../../test/schedulingFixtures';
 
 const apiMocks = vi.hoisted(() => ({
@@ -22,6 +23,8 @@ const apiMocks = vi.hoisted(() => ({
   updateCollaborator: vi.fn(),
   createCollaborator: vi.fn(),
   searchCandidates: vi.fn(),
+  confirmOnBehalf: vi.fn(),
+  undoConfirmOnBehalf: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -71,6 +74,8 @@ vi.mock('../../api/scheduling', () => ({
     commitImport: vi.fn(),
     searchCandidates: apiMocks.searchCandidates,
     leaderCandidates: apiMocks.leaderCandidates,
+    confirmOnBehalf: apiMocks.confirmOnBehalf,
+    undoConfirmOnBehalf: apiMocks.undoConfirmOnBehalf,
   },
   toSchedulingApiError: (error: { status?: number; detail?: string }) => ({
     code: 'scheduling.request_failed',
@@ -126,8 +131,11 @@ describe('página do departamento', () => {
       .toBeNull();
     expect(screen.getByRole('link', { name: /^Escalas$/i }).getAttribute('href'))
       .toBe('/escalas');
+    const nav = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
     expect(
-      screen.getByRole('link', { name: /^Departamentos$/i })
+      within(nav).getByRole('link', { name: /^Departamentos$/i })
         .getAttribute('href'),
     ).toBe('/escalas/departamentos');
     expect(apiMocks.getDepartment).toHaveBeenCalledWith(1);
@@ -146,7 +154,7 @@ describe('página do departamento', () => {
     expect(screen.getByRole('button', { name: /nova atividade/i }))
       .toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     expect(screen.queryByLabelText('Mês')).toBeNull();
     expect(screen.queryByRole('button', { name: /nova atividade/i })).toBeNull();
   });
@@ -164,7 +172,7 @@ describe('página do departamento', () => {
       screen.getByRole('button', { name: /adicionar pessoa/i }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /importar pessoas da igreja/i }),
+      screen.getByRole('button', { name: /importar da igreja/i }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Pessoas' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Câmera' })).toBeTruthy();
@@ -295,6 +303,12 @@ describe('página do departamento', () => {
           ...schedulingOverviewFixture.activities[0],
           status: 'OPEN_SLOTS',
           status_label: 'Faltam pessoas',
+          coverage: {
+            required: 3,
+            filled: 2,
+            confirmed: 2,
+            pending_confirmation: 0,
+          },
           departments: [
             {
               ...schedulingOverviewFixture.activities[0].departments[0],
@@ -315,7 +329,7 @@ describe('página do departamento', () => {
     expect(within(card).getByText('Tudo pronto')).toBeTruthy();
     expect(
       within(card).getByTestId('department-activity-activity-status').textContent,
-    ).toBe('Atividade: Faltam pessoas');
+    ).toBe('Na igreja: Falta 1 pessoa');
     expect(screen.queryByText('Faltam pessoas')).toBeNull();
     expect(screen.getByText('Nada pendente neste mês.')).toBeTruthy();
     expect(screen.queryByText('Precisam de atenção')).toBeNull();
@@ -347,19 +361,50 @@ describe('página do departamento', () => {
     const card = await screen.findByRole('article', {
       name: 'Culto da Noite Fictício',
     });
-    expect(within(card).getByText('Faltam pessoas')).toBeTruthy();
+    expect(within(card).getByText('Falta 1 pessoa')).toBeTruthy();
     expect(
-      within(card).getByTestId('department-activity-activity-status').textContent,
-    ).toBe('Atividade: Tudo pronto');
+      within(card).queryByTestId('department-activity-activity-status'),
+    ).toBeNull();
     expect(screen.getByText('1 atividade precisa de atenção')).toBeTruthy();
     expect(screen.queryByText('Precisam de atenção')).toBeNull();
+  });
+
+  it('mostra a contagem em frase na Estrutura e adiciona pessoa a uma função', async () => {
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+    expect(await screen.findByRole('heading', { name: 'Estrutura' }))
+      .toBeTruthy();
+    expect(screen.getByTestId('structure-count-label').textContent)
+      .toBe('1 grupo ativo · 2 funções ativas');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Adicionar pessoa: Mesa de som' }),
+    );
+    expect(screen.getByText('Pessoas do departamento')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pessoa Fictícia' }));
+
+    await waitFor(() => expect(apiMocks.updateCollaborator).toHaveBeenCalledWith(
+      7,
+      {
+        functions: [
+          { function: 10, is_primary: true },
+          { function: 11, is_primary: false },
+        ],
+      },
+    ));
+    expect(
+      await screen.findByText('Pessoa Fictícia agora faz parte de Mesa de som.'),
+    ).toBeTruthy();
+    expect(apiMocks.getDepartment).toHaveBeenCalledTimes(2);
   });
 
   it('pede confirmação ao desativar função e move para a seção de desativados', async () => {
     renderWithProviders(<EscalaDepartamentoPage />);
 
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     expect(await screen.findByText('Fotografia')).toBeTruthy();
     expect(screen.queryByText(/requer capacitação|exige competência/i))
       .toBeNull();
@@ -383,13 +428,13 @@ describe('página do departamento', () => {
     expect(apiMocks.deleteFunction).toHaveBeenCalledWith(10);
     expect(
       await screen.findByRole('button', {
-        name: /funções desativadas \(1\)/i,
+        name: /funções desativadas · 1/i,
       }),
     ).toBeTruthy();
     expect(screen.queryByText('Fotografia')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
-        name: /funções desativadas \(1\)/i,
+        name: /funções desativadas · 1/i,
       }),
     );
     expect(await screen.findByText('Fotografia')).toBeTruthy();
@@ -406,7 +451,7 @@ describe('página do departamento', () => {
     renderWithProviders(<EscalaDepartamentoPage />);
 
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     expect(await screen.findByText('Câmera')).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: /desativar grupo/i }),
@@ -427,7 +472,7 @@ describe('página do departamento', () => {
     );
     expect(apiMocks.deleteTeam).toHaveBeenCalledWith(2);
     const toggle = await screen.findByRole('button', {
-      name: /grupos desativados \(1\)/i,
+      name: /grupos desativados · 1/i,
     });
     expect(screen.queryByText('Câmera')).toBeNull();
     fireEvent.click(toggle);
@@ -451,10 +496,10 @@ describe('página do departamento', () => {
     renderWithProviders(<EscalaDepartamentoPage />);
 
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     fireEvent.click(
       await screen.findByRole('button', {
-        name: /funções desativadas \(1\)/i,
+        name: /funções desativadas · 1/i,
       }),
     );
     fireEvent.click(
@@ -502,10 +547,10 @@ describe('página do departamento', () => {
     renderWithProviders(<EscalaDepartamentoPage />);
 
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     fireEvent.click(
       await screen.findByRole('button', {
-        name: /grupos desativados \(1\)/i,
+        name: /grupos desativados · 1/i,
       }),
     );
     fireEvent.click(
@@ -699,7 +744,7 @@ describe('página do departamento para liderança de grupo', () => {
     expect(await screen.findByText('Pessoa do Siloé')).toBeTruthy();
     expect(screen.queryByText('Pessoa da Águia')).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: /grupos e funções/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     expect(await screen.findByText('Siloé')).toBeTruthy();
     expect(screen.queryByText('Águia da Paz')).toBeNull();
     expect(
@@ -708,5 +753,53 @@ describe('página do departamento para liderança de grupo', () => {
     expect(
       screen.queryByRole('button', { name: /excluir definitivamente/i }),
     ).toBeNull();
+  });
+
+  it('confirma presença em um toque no cartão do departamento e permite desfazer', async () => {
+    apiMocks.confirmOnBehalf.mockResolvedValue({});
+    apiMocks.undoConfirmOnBehalf.mockResolvedValue({});
+    const pendingActivity = {
+      ...schedulingPendingActivityFixture,
+      departments: schedulingPendingActivityFixture.departments.map(
+        (department) => (
+          department.id === 1
+            ? {
+              ...department,
+              positions: department.positions.map((position) => ({
+                ...position,
+                people: position.people.map((person) => ({
+                  ...person,
+                  participation: 501,
+                  can_update_status: true,
+                })),
+              })),
+            }
+            : department
+        ),
+      ),
+    };
+    apiMocks.overview.mockResolvedValue({
+      ...schedulingOverviewFixture,
+      summary: { activities: 1, attention: 1, ready: 0 },
+      activities: [pendingActivity],
+    });
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    const confirmButton = await screen.findByRole('button', {
+      name: 'Confirmar presença de Pessoa Fictícia 3',
+    });
+    fireEvent.click(confirmButton);
+    await waitFor(() => {
+      expect(apiMocks.confirmOnBehalf).toHaveBeenCalledWith(501);
+    });
+    expect(await screen.findByText('Presença confirmada.')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Desfazer: Pessoa Fictícia 3' }),
+    );
+    await waitFor(() => {
+      expect(apiMocks.undoConfirmOnBehalf).toHaveBeenCalledWith(501);
+    });
+    expect(await screen.findByText('Confirmação desfeita.')).toBeTruthy();
   });
 });

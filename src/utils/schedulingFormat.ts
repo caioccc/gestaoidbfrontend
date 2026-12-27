@@ -24,6 +24,40 @@ export function formatMonthLabel(month: string, monthNames: string[]): string {
   return `${monthNames[monthIndex]} de ${year}`;
 }
 
+/**
+ * Numeral ordinal localizado para "Ordem de apresentação" ("1º", "1st",
+ * "1.º"). As palavras por extenso ficam no i18n (`ordinalWords`).
+ */
+export function formatOrdinalNumber(
+  order: number,
+  locale: string = 'pt-br',
+): string {
+  if (locale === 'en') {
+    const mod100 = order % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${order}th`;
+    switch (order % 10) {
+      case 1:
+        return `${order}st`;
+      case 2:
+        return `${order}nd`;
+      case 3:
+        return `${order}rd`;
+      default:
+        return `${order}th`;
+    }
+  }
+  if (locale === 'es') return `${order}.º`;
+  return `${order}º`;
+}
+
+export function ordinalWord(
+  order: number,
+  words: string[],
+  locale: string = 'pt-br',
+): string {
+  return words[order - 1] ?? formatOrdinalNumber(order, locale);
+}
+
 export function parseLocalDate(isoDate: string): Date {
   const [year, month, day] = isoDate.split('-').map(Number);
   return new Date(year, month - 1, day);

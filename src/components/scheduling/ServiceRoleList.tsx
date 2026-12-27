@@ -1,19 +1,12 @@
 import React from 'react';
-import {
-  Avatar,
-  Badge,
-  Box,
-  Group,
-  Stack,
-  Text,
-  ThemeIcon,
-} from '@mantine/core';
+import { Avatar } from '@mantine/core';
 import {
   IconBuilding,
   IconUser,
   IconUsers,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
+import OrderBadge from './OrderBadge';
 import type {
   SchedulingServiceRoleTargetType,
   SchedulingServiceRoleView,
@@ -22,141 +15,144 @@ import type {
 interface ServiceRoleListProps {
   roles: SchedulingServiceRoleView[];
   withBorder?: boolean;
+  showTitle?: boolean;
 }
 
-type TargetConfig = {
-  icon: React.ReactNode;
-  labelKey:
-    | 'serviceRoleDepartment'
-    | 'serviceRoleTeam'
-    | 'serviceRolePerson';
-  color: string;
+const TARGET_ICONS: Record<SchedulingServiceRoleTargetType, React.ReactNode> = {
+  DEPARTMENT: <IconBuilding size={15} aria-hidden="true" />,
+  TEAM: <IconUsers size={15} aria-hidden="true" />,
+  MEMBER: <IconUser size={15} aria-hidden="true" />,
+  MANUAL: <IconUser size={15} aria-hidden="true" />,
 };
 
-const TARGET_CONFIG: Record<SchedulingServiceRoleTargetType, TargetConfig> = {
-  DEPARTMENT: {
-    icon: <IconBuilding size={16} aria-hidden="true" />,
-    labelKey: 'serviceRoleDepartment',
-    color: 'teal',
-  },
-  TEAM: {
-    icon: <IconUsers size={16} aria-hidden="true" />,
-    labelKey: 'serviceRoleTeam',
-    color: 'blue',
-  },
-  MEMBER: {
-    icon: <IconUser size={16} aria-hidden="true" />,
-    labelKey: 'serviceRolePerson',
-    color: 'gray',
-  },
-  MANUAL: {
-    icon: <IconUser size={16} aria-hidden="true" />,
-    labelKey: 'serviceRolePerson',
-    color: 'gray',
-  },
-};
 
 /**
- * Lista de funções de culto com a mesma gramática visual das posições:
- * ícone do tipo, nome, badge, alvo e, no departamento, a pessoa à frente.
+ * Funções de culto com a mesma gramática no cartão, no detalhe e na
+ * exportação: ícone do tipo, nome, alvo (tag neutra ou colorida do
+ * departamento) e pessoa. Quando o alvo é pessoa (membro ou nome manual),
+ * a pessoa aparece abaixo do nome da função, com foto quando houver.
  */
 export default function ServiceRoleList({
   roles,
   withBorder = true,
+  showTitle = false,
 }: ServiceRoleListProps) {
   const { t } = useLanguage();
 
   return (
-    <Box
+    <div
       role="list"
       data-testid="service-role-list"
+      className={withBorder ? 'sched-service-roles' : undefined}
       style={
         withBorder
-          ? {
-              border: '1px solid var(--mantine-color-default-border)',
-              borderRadius: 'var(--mantine-radius-md)',
-              overflow: 'hidden',
-            }
-          : undefined
+          ? undefined
+          : { display: 'flex', flexDirection: 'column', gap: 2 }
       }
     >
-      {roles.map((role, index) => {
+      {showTitle ? (
+        <p className="sched-role-title">{t.scheduling.serviceRolesLabel}</p>
+      ) : null}
+      {roles.map((role) => {
         const targetType = role.target_type ?? 'MANUAL';
-        const config = TARGET_CONFIG[targetType];
+        const icon = TARGET_ICONS[targetType];
+        const isPersonTarget = targetType === 'MEMBER'
+          || targetType === 'MANUAL';
         const targetName = targetType === 'DEPARTMENT'
-          ? (role.department_name || role.person)
+          ? (role.department_name || '')
           : targetType === 'TEAM'
-            ? role.person
+            ? (role.team_name || role.person)
             : '';
+        const personLabel = isPersonTarget
+          ? role.person
+          : role.assigned_member_name;
+        const photoUrl = targetType === 'MEMBER'
+          ? role.member_photo_url
+          : role.assigned_member_photo_url;
+        const deptColor = targetType === 'DEPARTMENT'
+          ? (role.department_color || '')
+          : '';
+        const note = (role.notes ?? '').trim();
+
+        const personRow = personLabel ? (
+          <span
+            className={`sched-role-person${
+              isPersonTarget ? ' sched-role-person--below' : ''
+            }`}
+          >
+            <Avatar
+              src={photoUrl ?? undefined}
+              name={personLabel}
+              alt=""
+              size={28}
+              radius="xl"
+              aria-hidden="true"
+              data-testid={`service-role-assigned-${role.id}`}
+            />
+            <span>{personLabel}</span>
+          </span>
+        ) : null;
 
         return (
-          <Group
+          <div
             key={role.id}
             role="listitem"
             data-testid="service-role-row"
-            align="flex-start"
-            wrap="nowrap"
-            gap="sm"
-            style={{
-              padding: '10px 12px',
-              borderTop:
-                index === 0
-                  ? undefined
-                  : '1px solid var(--mantine-color-default-border)',
-            }}
+            className={`sched-role-row${
+              isPersonTarget ? ' sched-role-row--person' : ''
+            }`}
           >
-            <ThemeIcon
-              variant="light"
-              color={config.color}
-              size={32}
-              radius="xl"
-              aria-hidden="true"
-              style={{ flexShrink: 0 }}
-            >
-              {config.icon}
-            </ThemeIcon>
-
-            <Stack gap={2} style={{ minWidth: 0 }}>
-              <Group gap={6} align="center" wrap="wrap">
-                <Text size="sm" fw={600}>
-                  {role.name}
-                </Text>
-                <Badge
-                  size="xs"
-                  variant="light"
-                  color={config.color}
+            <div className="sched-role-main">
+              {typeof role.presentation_order === 'number' ? (
+                <OrderBadge
+                  order={role.presentation_order}
+                  name={role.name}
+                  size="sm"
+                />
+              ) : null}
+              <span className="sched-role-icon" aria-hidden="true">
+                {icon}
+              </span>
+              <span className="sched-role-name">{role.name}</span>
+              {!isPersonTarget && targetName ? (
+                <span
+                  className={`sched-tag${
+                    deptColor ? ' sched-dept-tag' : ''
+                  }`}
+                  style={deptColor
+                    ? ({ '--dept-color': deptColor } as React.CSSProperties)
+                    : undefined}
                 >
-                  {t.scheduling[config.labelKey]}
-                </Badge>
-                {targetName ? (
-                  <Badge size="xs" variant="light" color="gray">
-                    {targetName}
-                  </Badge>
-                ) : null}
-              </Group>
-              {targetType === 'DEPARTMENT' ? (
-                role.assigned_member_name ? (
-                  <Group gap={6} align="center" wrap="nowrap">
-                    <Avatar
-                      size={40}
-                      radius="xl"
-                      name={role.assigned_member_name}
-                      alt=""
+                  {deptColor ? (
+                    <span
+                      className="sched-dot"
                       aria-hidden="true"
-                      data-testid={`service-role-assigned-${role.id}`}
+                      style={{ backgroundColor: deptColor }}
                     />
-                    <Text size="sm">{role.assigned_member_name}</Text>
-                  </Group>
-                ) : null
-              ) : targetType === 'TEAM' ? null : (
-                <Text size="sm" c="dimmed">
-                  {role.person}
-                </Text>
-              )}
-            </Stack>
-          </Group>
+                  ) : null}
+                  {targetName}
+                </span>
+              ) : null}
+              {!isPersonTarget && (personRow || note) ? (
+                <span className="sched-role-assignee">
+                  {personRow}
+                  {note ? (
+                    <span className="sched-role-note">{note}</span>
+                  ) : null}
+                </span>
+              ) : null}
+            </div>
+            {isPersonTarget && (personRow || note) ? (
+              <div className="sched-role-below">
+                {personRow}
+                {note ? (
+                  <span className="sched-role-note">{note}</span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         );
       })}
-    </Box>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import {
   Alert,
@@ -19,15 +19,17 @@ import {
 } from '@tabler/icons-react';
 import AuthGuard from '../../components/AuthGuard';
 import Layout from '../../components/Layout';
-import PageHeader from '../../components/PageHeader';
-import AttentionBand from '../../components/scheduling/AttentionBand';
+import ActivityCompactRow from '../../components/scheduling/ActivityCompactRow';
 import CreateActivityModal from '../../components/scheduling/CreateActivityModal';
 import ExportSheet from '../../components/scheduling/ExportSheet';
-import MonthPicker from '../../components/scheduling/MonthPicker';
+import MonthStepper from '../../components/scheduling/MonthStepper';
+import PresenceConfirmationFeedback from '../../components/scheduling/PresenceConfirmationFeedback';
 import SchedulingEmptyState from '../../components/scheduling/SchedulingEmptyState';
 import SchedulingModuleNav from '../../components/scheduling/SchedulingModuleNav';
 import SchedulingMonthCalendar from '../../components/scheduling/SchedulingMonthCalendar';
 import ServiceCard from '../../components/scheduling/ServiceCard';
+import usePresenceConfirmation from '../../components/scheduling/usePresenceConfirmation';
+import SummaryStrip from '../../components/scheduling/SummaryStrip';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
 import type {
@@ -35,6 +37,10 @@ import type {
   SchedulingDuplicateWarning,
   SchedulingOverview,
 } from '../../types/scheduling';
+import {
+  formatActivityDate,
+  formatMonthLabel,
+} from '../../utils/schedulingFormat';
 
 type CalendarView = 'list' | 'calendar';
 
@@ -70,17 +76,29 @@ export default function EscalasPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [duplicateWarning, setDuplicateWarning] =
     useState<SchedulingDuplicateWarning | null>(null);
+  const reload = useCallback(
+    () => setReloadKey((value) => value + 1),
+    [],
+  );
+  const confirmation = usePresenceConfirmation(reload);
+
+  const loadedMonthRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(false);
+    const monthChanged = loadedMonthRef.current !== month;
+    if (monthChanged) {
+      setLoading(true);
+      setError(false);
+      setOverview(null);
+    }
     setRedirecting(false);
-    setOverview(null);
     schedulingApi
       .overview({ month })
       .then((data) => {
-        if (active) setOverview(data);
+        if (!active) return;
+        setOverview(data);
+        loadedMonthRef.current = month;
       })
       .catch((loadError) => {
         if (!active) return;
@@ -89,12 +107,12 @@ export default function EscalasPage() {
           // escala; a autorização continua sendo decidida no backend.
           setRedirecting(true);
           router.replace('/escalas/minhas?entry=member');
-        } else {
+        } else if (monthChanged) {
           setError(true);
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active && monthChanged) setLoading(false);
       });
     return () => {
       active = false;
@@ -102,13 +120,16 @@ export default function EscalasPage() {
   }, [month, reloadKey]);
 
   const departmentScope = overview?.scope.type === 'department';
-  const scopeTitle = departmentScope && overview?.scope.department_name
-    ? `${t.scheduling.exportDepartmentScope} · ${
-        overview.scope.department_name
-      }`
-    : t.scheduling.overviewTitle;
+  const monthLabel = formatMonthLabel(month, t.scheduling.monthNames);
+  const subtitle = departmentScope
+    ? t.scheduling.overviewDescription
+    : t.scheduling.agendaSubtitle.replace(
+      '{month}', monthLabel.toLowerCase(),
+    );
 
-  const isAttentionStatus = (activity: SchedulingOverview['activities'][number]) => (
+  const isAttentionStatus = (
+    activity: SchedulingOverview['activities'][number],
+  ) => (
     activity.status === 'OPEN_SLOTS'
     || activity.status === 'PENDING_CONFIRMATION'
   );
@@ -126,18 +147,40 @@ export default function EscalasPage() {
     })),
     [attentionActivities],
   );
-  const sortedActivities = useMemo(() => {
+  const orderedActivities = useMemo(() => {
     const activities = overview?.activities ?? [];
     return [
       ...activities.filter(isAttentionStatus),
       ...activities.filter((activity) => !isAttentionStatus(activity)),
     ];
   }, [overview]);
-  const hasMixedAttention = attentionActivities.length > 0
-    && attentionActivities.length < (overview?.activities.length ?? 0);
   const visibleActivities = activityFilter === 'attention'
-    ? sortedActivities.filter(isAttentionStatus)
-    : sortedActivities;
+    ? orderedActivities.filter(isAttentionStatus)
+    : orderedActivities;
+  const attentionCount = overview?.summary.attention ?? 0;
+  const attentionTitle = attentionCount > 0
+    ? `${attentionCount} ${
+      attentionCount === 1
+        ? t.scheduling.attentionOne
+        : t.scheduling.attentionMany
+    }`
+    : t.scheduling.attentionNothing;
+  const firstAttention = attentionActivities[0];
+  const firstAttentionLabel = attentionItems[0]?.label ?? '';
+  const summaryItems = attentionCount > 0
+    ? attentionItems.slice(0, 5)
+    : [];
+  const remainingAttention = Math.max(
+    attentionItems.length - summaryItems.length,
+    0,
+  );
+  const summaryMoreLabel = remainingAttention > 0
+    ? (
+      remainingAttention === 1
+        ? t.scheduling.attentionMoreOne
+        : t.scheduling.attentionMoreMany
+    ).replace('{count}', String(remainingAttention))
+    : undefined;
 
   const defaultActivityDate = useMemo(() => {
     const today = new Date();
@@ -158,18 +201,18 @@ export default function EscalasPage() {
     <AuthGuard>
       <Layout>
         <Container size="lg" py="md" className="scheduling-surface">
-          <PageHeader
-            hideDescriptionOnMobile
-            title={scopeTitle}
-            description={t.scheduling.overviewDescription}
-          >
+          <div className="sched-page-head">
+            <div>
+              <h1 className="sched-page-title">{t.scheduling.churchAgenda}</h1>
+              <p className="sched-page-sub">{subtitle}</p>
+            </div>
             {!redirecting ? (
-              <Group gap="sm" align="flex-end" wrap="wrap">
-                <MonthPicker value={month} onChange={setMonth} />
+              <div className="sched-head-actions">
+                <MonthStepper value={month} onChange={setMonth} />
                 {!departmentScope ? (
                   <Button
                     leftSection={<IconPlus size={18} aria-hidden="true" />}
-                    variant="light"
+                    variant="default"
                     style={{ minHeight: 48 }}
                     onClick={() => setCreateOpen(true)}
                   >
@@ -178,14 +221,15 @@ export default function EscalasPage() {
                 ) : null}
                 <Button
                   leftSection={<IconDownload size={18} aria-hidden="true" />}
+                  variant="default"
                   style={{ minHeight: 48 }}
                   onClick={() => setExportOpen(true)}
                 >
                   {t.scheduling.export}
                 </Button>
-              </Group>
+              </div>
             ) : null}
-          </PageHeader>
+          </div>
 
           <SchedulingModuleNav />
 
@@ -223,9 +267,28 @@ export default function EscalasPage() {
 
             {!redirecting && !loading && !error && overview ? (
               <>
-                <AttentionBand
-                  summary={overview.summary}
-                  attentionItems={attentionItems}
+                <SummaryStrip
+                  variant={attentionCount > 0 ? 'warn' : 'good'}
+                  compact={attentionCount === 0}
+                  ariaLabel={attentionTitle}
+                  message={attentionCount > 0 ? (
+                    <>
+                      <strong>{attentionTitle}</strong>
+                      {firstAttentionLabel ? `. ${firstAttentionLabel}` : ''}
+                    </>
+                  ) : (
+                    <>
+                      <span>{t.scheduling.attentionNothing}</span>{' '}
+                      <span>{t.scheduling.attentionNothingDetail}</span>
+                    </>
+                  )}
+                  link={firstAttention ? {
+                    label: t.scheduling.serviceCardOpen,
+                    href: `/escalas/atividade/${firstAttention.id}`,
+                  } : null}
+                  items={summaryItems}
+                  itemsLabel={t.scheduling.attentionListLabel}
+                  moreLabel={summaryMoreLabel}
                   onShowMore={() => setActivityFilter('attention')}
                 />
 
@@ -241,31 +304,41 @@ export default function EscalasPage() {
                   </Alert>
                 ) : null}
 
-                <Group
-                  justify="space-between"
-                  align="center"
-                  wrap="wrap"
-                  gap="sm"
-                >
+                <div className="sched-filter-bar">
                   <div>
-                    {hasMixedAttention ? (
-                      <SegmentedControl
-                        value={activityFilter}
-                        onChange={(value) => setActivityFilter(
-                          (value as 'all' | 'attention') ?? 'all',
-                        )}
-                        data={[
-                          { label: t.scheduling.filterAll, value: 'all' },
-                          {
-                            label: t.scheduling.filterAttention,
-                            value: 'attention',
-                          },
-                        ]}
-                        size="sm"
-                        styles={{ root: { minHeight: 48 } }}
-                        aria-label={t.scheduling.activityFilterLabel}
-                      />
-                    ) : null}
+                    <SegmentedControl
+                      value={activityFilter}
+                      onChange={(value) => setActivityFilter(
+                        (value as 'all' | 'attention') ?? 'all',
+                      )}
+                      data={[
+                        {
+                          label: (
+                            <Group gap={6} wrap="nowrap">
+                              <span>{t.scheduling.filterAll}</span>
+                              <span className="sched-seg-count">
+                                {overview.activities.length}
+                              </span>
+                            </Group>
+                          ),
+                          value: 'all',
+                        },
+                        {
+                          label: (
+                            <Group gap={6} wrap="nowrap">
+                              <span>{t.scheduling.filterAttention}</span>
+                              <span className="sched-seg-count">
+                                {attentionActivities.length}
+                              </span>
+                            </Group>
+                          ),
+                          value: 'attention',
+                        },
+                      ]}
+                      size="sm"
+                      styles={{ root: { minHeight: 48 } }}
+                      aria-label={t.scheduling.activityFilterLabel}
+                    />
                   </div>
                   <SegmentedControl
                     value={view}
@@ -294,7 +367,7 @@ export default function EscalasPage() {
                     styles={{ root: { minHeight: 48 } }}
                     aria-label={t.scheduling.overviewTitle}
                   />
-                </Group>
+                </div>
 
                 {view === 'calendar' ? (
                   <SchedulingMonthCalendar
@@ -307,14 +380,64 @@ export default function EscalasPage() {
                     title={t.scheduling.emptyMonthTitle}
                     description={t.scheduling.emptyMonthDescription}
                   />
+                ) : visibleActivities.length === 0 ? (
+                  <SchedulingEmptyState
+                    title={t.scheduling.attentionNothing}
+                    description={t.scheduling.attentionNothingDetail}
+                  />
                 ) : (
-                  <Stack gap="sm">
-                    {visibleActivities.map((activity) => (
-                      <ServiceCard
-                        key={activity.id}
-                        activity={activity}
-                      />
-                    ))}
+                  <Stack gap="md">
+                    {visibleActivities
+                      .filter(isAttentionStatus)
+                      .map((activity, index) => (
+                        <ServiceCard
+                          key={activity.id}
+                          activity={activity}
+                          defaultExpanded={index === 0}
+                          onConfirmPerson={confirmation.confirmParticipation}
+                          confirmBusyParticipation={
+                            confirmation.busyParticipation
+                          }
+                          onConfirmGroupAssignment={
+                            confirmation.confirmGroupAssignment
+                          }
+                          confirmBusyGroupAssignment={
+                            confirmation.busyGroupAssignment
+                          }
+                          onConfirmDepartmentAssignment={
+                            confirmation.confirmDepartmentAssignment
+                          }
+                          confirmBusyDepartmentAssignment={
+                            confirmation.busyDepartmentAssignment
+                          }
+                        />
+                      ))}
+                    {visibleActivities
+                      .filter((activity) => !isAttentionStatus(activity))
+                      .length > 0 ? (
+                      <div className="sched-compact-list">
+                        {visibleActivities
+                          .filter((activity) => !isAttentionStatus(activity))
+                          .map((activity) => (
+                            <ActivityCompactRow
+                              key={activity.id}
+                              href={`/escalas/atividade/${activity.id}`}
+                              dateLabel={formatActivityDate(
+                                activity.date,
+                                activity.start_time,
+                                t.scheduling.weekdayShort,
+                              )}
+                              title={activity.title}
+                              status={activity.status}
+                              actionLabel={
+                                activity.requires_scale
+                                  ? `${t.scheduling.serviceCardOpen}: ${activity.title}`
+                                  : undefined
+                              }
+                            />
+                          ))}
+                      </div>
+                    ) : null}
                   </Stack>
                 )}
               </>
@@ -345,7 +468,15 @@ export default function EscalasPage() {
             onClose={() => setCreateOpen(false)}
             onCreated={handleCreated}
             defaultDate={defaultActivityDate}
-            allowServiceRoles
+          />
+          <PresenceConfirmationFeedback
+            notice={confirmation.notice}
+            undoTarget={confirmation.undoTarget}
+            undoing={confirmation.undoing}
+            error={confirmation.error}
+            onUndo={confirmation.undo}
+            onCloseNotice={confirmation.clearNotice}
+            onCloseError={confirmation.clearError}
           />
         </Container>
       </Layout>

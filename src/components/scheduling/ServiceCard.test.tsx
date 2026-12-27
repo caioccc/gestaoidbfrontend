@@ -25,6 +25,7 @@ vi.mock('next/link', async () => {
 });
 
 import ServiceCard from './ServiceCard';
+import type { SchedulingActivity } from '../../types/scheduling';
 
 describe('ServiceCard', () => {
   it('mostra cartão compacto quando está tudo pronto e expande os detalhes', () => {
@@ -47,12 +48,12 @@ describe('ServiceCard', () => {
       .toBeTruthy();
     expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
     expect(screen.getByText('Fotografia')).toBeTruthy();
-    expect(screen.getByText('2 vagas')).toBeTruthy();
+    expect(screen.queryByText(/^\d+ vagas?$/)).toBeNull();
     expect(screen.getByText(/Câmera/)).toBeTruthy();
     expect(screen.getAllByText('Pessoa Fictícia 1').length)
       .toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Pessoa Fictícia 2')).toBeTruthy();
-    expect(screen.getAllByText('confirmada').length)
+    expect(screen.getAllByText('Confirmada').length)
       .toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('Vaga aberta')).toBeNull();
     expect(screen.getByText('Funções de culto')).toBeTruthy();
@@ -60,9 +61,6 @@ describe('ServiceCard', () => {
     expect(roleRows).toHaveLength(4);
     expect(
       within(roleRows[0]).getByText('Dirigente do culto'),
-    ).toBeTruthy();
-    expect(
-      within(roleRows[0]).getByText('Departamento'),
     ).toBeTruthy();
     expect(within(roleRows[0]).getByText('Missões')).toBeTruthy();
     expect(
@@ -72,24 +70,31 @@ describe('ServiceCard', () => {
       within(roleRows[0]).getByTestId('service-role-assigned-1'),
     ).toBeTruthy();
     expect(within(roleRows[1]).getByText('Preletor')).toBeTruthy();
-    expect(within(roleRows[1]).getByText('Pessoa')).toBeTruthy();
+    expect(within(roleRows[1]).queryByText('Pessoa')).toBeNull();
     expect(
       within(roleRows[1]).getByText('Pessoa Visitante Fictícia'),
     ).toBeTruthy();
     expect(within(roleRows[2]).getByText('Ofertório')).toBeTruthy();
-    expect(within(roleRows[2]).getByText('Grupo')).toBeTruthy();
+    expect(within(roleRows[2]).queryByText('Grupo')).toBeNull();
     expect(within(roleRows[2]).getByText('Transmissão')).toBeTruthy();
     expect(
       within(roleRows[3]).getByText('Dirigente de mocidade'),
-    ).toBeTruthy();
-    expect(
-      within(roleRows[3]).getByText('Departamento'),
     ).toBeTruthy();
     expect(within(roleRows[3]).getByText('Mocidade')).toBeTruthy();
     expect(
       within(roleRows[3]).queryByTestId('service-role-assigned-4'),
     ).toBeNull();
     expect(screen.queryByText('2/2')).toBeNull();
+  });
+
+  it('expande e recolhe ao clicar no cartão sem redirecionar', () => {
+    renderWithProviders(<ServiceCard activity={schedulingActivityFixture} />);
+
+    expect(screen.queryByText('Fotografia')).toBeNull();
+    fireEvent.click(screen.getByText('Culto da Noite Fictício'));
+    expect(screen.getByText('Fotografia')).toBeTruthy();
+    fireEvent.click(screen.getByText('Culto da Noite Fictício'));
+    expect(screen.queryByText('Fotografia')).toBeNull();
   });
 
   it('mostra pendência e placeholders de vaga sem contagens de cobertura', () => {
@@ -101,13 +106,11 @@ describe('ServiceCard', () => {
     expect(screen.getByText('Departamentos')).toBeTruthy();
     expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
     expect(screen.getByText('Apoio')).toBeTruthy();
-    expect(screen.getByText('3 vagas')).toBeTruthy();
     expect(screen.getByText('Pessoa Fictícia 3')).toBeTruthy();
-    expect(screen.getAllByText('aguardando confirmação').length)
+    expect(screen.getAllByText('Aguardando confirmação').length)
       .toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Louvor Fictício')).toBeTruthy();
+    expect(screen.getAllByText('Louvor Fictício').length).toBeGreaterThan(0);
     expect(screen.getByText('Vocal')).toBeTruthy();
-    expect(screen.getByText('4 vagas')).toBeTruthy();
     expect(screen.getAllByText('Vaga aberta').length)
       .toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('4/4')).toBeNull();
@@ -133,34 +136,209 @@ describe('ServiceCard', () => {
 
     expect(rows[0].textContent).toContain('Mídia Fictícia');
     expect(rows[0].textContent).toContain('Transmissão');
-    expect(rows[0].textContent).toContain('4 vagas');
     expect(rows[0].textContent).toContain('Vaga aberta');
 
     expect(rows[1].textContent).toContain('Louvor Fictício');
     expect(rows[1].textContent).toContain('Vocal');
-    expect(rows[1].textContent).toContain('4 vagas');
 
     expect(rows[2].textContent).toContain('Som Fictício');
     expect(rows[2].textContent).toContain('Mesa');
-    expect(rows[2].textContent).toContain('2 vagas');
     expect(rows[2].textContent).toContain('Pessoa Fictícia 7');
-    expect(rows[2].textContent).toContain('aguardando confirmação');
+    expect(rows[2].textContent).toContain('Aguardando confirmação');
 
     expect(rows[3].textContent).toContain('Portaria Fictícia');
     expect(rows[3].textContent).toContain('Portaria');
-    expect(rows[3].textContent).toContain('2 vagas');
     expect(rows[3].textContent).toContain('Pessoa Fictícia 9');
-    expect(rows[3].textContent).toContain('aguardando confirmação');
+    expect(rows[3].textContent).toContain('Aguardando confirmação');
     expect(rows[3].textContent).toContain('Vaga aberta');
 
     expect(rows[4].textContent).toContain('Recepção Fictícia');
     expect(rows[4].textContent).toContain('Recepção');
-    expect(rows[4].textContent).toContain('2 vagas');
     expect(rows[4].textContent).toContain('Pessoa Fictícia 8');
-    expect(rows[4].textContent).toContain('confirmada');
+    expect(rows[4].textContent).toContain('Confirmada');
 
     expect(screen.queryByText('Tudo pronto')).toBeNull();
     expect(screen.queryByText('O que falta')).toBeNull();
+    expect(screen.queryByText(/^\d+ vagas?$/)).toBeNull();
+  });
+
+  it('intercala grupos e funções de culto na Momentos do culto', () => {
+    const baseDepartment = schedulingPendingActivityFixture.departments[1];
+    const basePosition = baseDepartment.positions[0];
+    const activity: SchedulingActivity = {
+      ...schedulingPendingActivityFixture,
+      departments: [
+        {
+          ...baseDepartment,
+          id: 2,
+          name: 'Louvor Fictício',
+          positions: [
+            {
+              ...basePosition,
+              id: 41,
+              function: 'Vocal',
+              team: 'Águia da Paz',
+              team_id: 2,
+              required: 1,
+              filled: 1,
+              state: 'CONFIRMED',
+              state_label: 'confirmada',
+              presentation_order: 1,
+              people: [basePosition.people[0]],
+            },
+            {
+              ...basePosition,
+              id: 42,
+              function: 'Ministração',
+              team: 'Siloé',
+              team_id: 3,
+              required: 1,
+              filled: 1,
+              state: 'CONFIRMED',
+              state_label: 'confirmada',
+              presentation_order: 3,
+              people: [basePosition.people[0]],
+            },
+          ],
+          group_assignments: [{
+            id: 88,
+            team: 2,
+            team_name: 'Águia da Paz',
+            status: 'CONFIRMED',
+            status_label: 'Confirmada',
+            state: 'CONFIRMED',
+            state_label: 'confirmada',
+          }],
+        },
+      ],
+      service_roles: [
+        {
+          id: 1,
+          name: 'Ofertório',
+          person: 'Pessoa Fictícia 8',
+          target_type: 'MANUAL',
+          department_name: '',
+          assigned_member_name: '',
+          member_id: null,
+          team_id: null,
+          department_id: null,
+          assigned_member_id: null,
+          manual_name: 'Pessoa Fictícia 8',
+          presentation_order: 2,
+        },
+        {
+          id: 99,
+          name: 'Dirigente',
+          person: 'Pessoa Fictícia 1',
+          target_type: 'MANUAL',
+          department_name: '',
+          assigned_member_name: '',
+          member_id: null,
+          team_id: null,
+          department_id: null,
+          assigned_member_id: null,
+          manual_name: 'Pessoa Fictícia 1',
+          in_worship_order: false,
+          presentation_order: null,
+        },
+      ],
+      order_items: [
+        {
+          kind: 'TEAM',
+          team: 2,
+          service_role: null,
+          name: 'Águia da Paz',
+          order: 1,
+        },
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 1,
+          name: 'Ofertório',
+          order: 2,
+        },
+        {
+          kind: 'TEAM',
+          team: 3,
+          service_role: null,
+          name: 'Siloé',
+          order: 3,
+        },
+      ],
+    };
+
+    renderWithProviders(<ServiceCard activity={activity} />);
+
+    const list = screen.getByTestId('worship-moment-list');
+    const moments = within(list).getAllByTestId('worship-moment');
+    expect(moments.map((moment) => moment.getAttribute('data-kind')))
+      .toEqual(['TEAM', 'SERVICE_ROLE', 'TEAM']);
+    expect(moments[0].textContent).toContain('Águia da Paz');
+    expect(within(moments[0]).getAllByText('Águia da Paz')).toHaveLength(1);
+    expect(moments[0].textContent).toContain('Louvor Fictício');
+    expect(moments[0].textContent).toContain('1º');
+    expect(moments[1].textContent).toContain('Ofertório');
+    expect(moments[1].textContent).toContain('2º');
+    expect(moments[2].textContent).toContain('Siloé');
+    expect(moments[2].textContent).toContain('3º');
+    expect(screen.queryByText('Funções de culto')).toBeNull();
+    const leadership = screen.getByTestId('worship-leadership');
+    expect(leadership.textContent).toContain('Dirigente');
+    expect(leadership.querySelector('.sched-order-badge')).toBeNull();
+    expect(screen.queryByText('Fora da ordem do culto')).toBeNull();
+  });
+
+  it('confirma grupo-unidade e departamento em um toque no cartão', () => {
+    const onConfirmGroupAssignment = vi.fn();
+    const onConfirmDepartmentAssignment = vi.fn();
+    const base = schedulingPendingActivityFixture.departments[0];
+    renderWithProviders(
+      <ServiceCard
+        activity={{
+          ...schedulingPendingActivityFixture,
+          departments: [{
+            ...base,
+            positions: [],
+            group_assignments: [{
+              id: 81,
+              team: 2,
+              team_name: 'Câmera',
+              status: 'PENDING',
+              status_label: 'Aguardando confirmação',
+              state: 'PENDING',
+              state_label: 'aguardando confirmação',
+              can_update_status: true,
+            }],
+            department_assignments: [{
+              id: 82,
+              department: 1,
+              department_name: 'Mídia Fictícia',
+              status: 'PENDING',
+              status_label: 'Aguardando confirmação',
+              state: 'PENDING',
+              state_label: 'aguardando confirmação',
+              can_update_status: true,
+            }],
+          }],
+        }}
+        onConfirmGroupAssignment={onConfirmGroupAssignment}
+        onConfirmDepartmentAssignment={onConfirmDepartmentAssignment}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirmar presença de Câmera' }),
+    );
+    expect(onConfirmGroupAssignment).toHaveBeenCalledWith(81, 'Câmera');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Confirmar presença de Mídia Fictícia',
+      }),
+    );
+    expect(onConfirmDepartmentAssignment).toHaveBeenCalledWith(
+      82,
+      'Mídia Fictícia',
+    );
   });
 
   it('nunca diz “tudo pronto” quando há confirmação pendente', () => {
@@ -222,6 +400,99 @@ describe('ServiceCard', () => {
     expect(screen.queryByText(/vaga/i)).toBeNull();
   });
 
+  it('permite recolher e expandir o cartão de pendência', () => {
+    renderWithProviders(
+      <ServiceCard activity={schedulingPendingActivityFixture} />,
+    );
+
+    expect(screen.getByText('Departamentos')).toBeTruthy();
+    const collapse = screen.getByRole('button', {
+      name: /ocultar detalhes/i,
+    });
+    expect(collapse.getAttribute('aria-expanded')).toBe('true');
+    expect(collapse.getAttribute('aria-controls')).toBeTruthy();
+    fireEvent.click(collapse);
+
+    const expand = screen.getByRole('button', { name: /ver detalhes/i });
+    expect(expand.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Departamentos')).toBeNull();
+    expect(screen.queryByText('Apoio')).toBeNull();
+    expect(screen.queryByText('Vocal')).toBeNull();
+    // Recolhido continua dizendo o que falta e leva à escala.
+    expect(
+      screen.getByText('Mídia Fictícia: Apoio — aguardando confirmação.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /ver escala/i })).toBeTruthy();
+
+    fireEvent.click(expand);
+    expect(screen.getByText('Departamentos')).toBeTruthy();
+    expect(screen.getByText('Vocal')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /ocultar detalhes/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+
+  it('inicia recolhido quando defaultExpanded é falso', () => {
+    renderWithProviders(
+      <ServiceCard
+        activity={schedulingPendingActivityFixture}
+        defaultExpanded={false}
+      />,
+    );
+
+    const expand = screen.getByRole('button', { name: /ver detalhes/i });
+    expect(expand.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Departamentos')).toBeNull();
+    expect(
+      screen.getByText('Mídia Fictícia: Apoio — aguardando confirmação.'),
+    ).toBeTruthy();
+
+    fireEvent.click(expand);
+    expect(screen.getByText('Departamentos')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /ocultar detalhes/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+
+  it('recolhido resume as pendências extras quando há várias', () => {
+    renderWithProviders(
+      <ServiceCard
+        activity={schedulingOrchestrationFixture}
+        defaultExpanded={false}
+      />,
+    );
+
+    expect(
+      screen.getByText('Mídia Fictícia: Transmissão — vaga aberta.'),
+    ).toBeTruthy();
+    expect(screen.getByText('e mais 3 pendências')).toBeTruthy();
+    expect(screen.queryByText('Departamentos')).toBeNull();
+  });
+
+  it('não diz “falta pessoa” quando só há função de culto sem responsável', () => {
+    renderWithProviders(
+      <ServiceCard
+        activity={{
+          ...schedulingPendingActivityFixture,
+          status: 'OPEN_SLOTS',
+          status_label: 'Falta 1 pessoa',
+          coverage: {
+            required: 3,
+            filled: 3,
+            confirmed: 3,
+            pending_confirmation: 0,
+          },
+          attention: ['Função de culto Ofertório ainda sem responsável.'],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Função de culto sem responsável')).toBeTruthy();
+    expect(screen.queryByText('Falta 1 pessoa')).toBeNull();
+  });
+
   it('mostra grupo escalado como unidade no lugar de vagas vazias', () => {
     const activityWithGroup = {
       ...schedulingPendingActivityFixture,
@@ -251,8 +522,47 @@ describe('ServiceCard', () => {
     };
     renderWithProviders(<ServiceCard activity={activityWithGroup} />);
 
-    expect(screen.getByText('Grupo Câmera')).toBeTruthy();
-    expect(screen.getByText('aguardando confirmação')).toBeTruthy();
+    expect(screen.getAllByText('Câmera').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Louvor Fictício').length).toBeGreaterThan(0);
+    expect(screen.getByText('Aguardando confirmação')).toBeTruthy();
     expect(screen.queryByText('Nenhuma função definida.')).toBeNull();
+  });
+
+  it('confirma presença em um toque direto no cartão', () => {
+    const onConfirmPerson = vi.fn();
+    const [firstDepartment, ...otherDepartments] =
+      schedulingPendingActivityFixture.departments;
+    const activity = {
+      ...schedulingPendingActivityFixture,
+      departments: [
+        {
+          ...firstDepartment,
+          positions: firstDepartment.positions.map((position) => ({
+            ...position,
+            people: position.people.map((person) => ({
+              ...person,
+              participation: 501,
+              can_update_status: true,
+            })),
+          })),
+        },
+        ...otherDepartments,
+      ],
+    };
+    renderWithProviders(
+      <ServiceCard
+        activity={activity}
+        onConfirmPerson={onConfirmPerson}
+      />,
+    );
+
+    const confirmButton = screen.getByRole('button', {
+      name: 'Confirmar presença de Pessoa Fictícia 3',
+    });
+    fireEvent.click(confirmButton);
+    expect(onConfirmPerson).toHaveBeenCalledWith(
+      501,
+      'Pessoa Fictícia 3',
+    );
   });
 });

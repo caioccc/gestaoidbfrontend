@@ -25,7 +25,9 @@ import type {
   SchedulingExportFormat,
   SchedulingExportPreview,
   SchedulingExportText,
+  SchedulingDepartmentAssignmentStatusResponse,
   SchedulingGroupAssignmentStatusResponse,
+  SchedulingGroupOrderResponse,
   SchedulingHealth,
   SchedulingImportCommitPayload,
   SchedulingImportPreview,
@@ -154,6 +156,11 @@ export const schedulingApi = {
     post<SchedulingScale>(
       `${BASE}/activities/${activityId}/scale/copy-from/${sourceActivityId}/`,
     ),
+  reorderActivityGroups: (activityId: number, teams: number[]) =>
+    post<SchedulingGroupOrderResponse>(
+      `${BASE}/activities/${activityId}/group-order/`,
+      { teams },
+    ),
 
   listDepartments: (params?: { scope?: SchedulingScopeParam }) =>
     get<SchedulingList<SchedulingDepartment>>(
@@ -273,6 +280,19 @@ export const schedulingApi = {
   ) =>
     post<SchedulingAbsenceResponse>(
       `${BASE}/group-assignments/${assignmentId}/absence/`,
+      payload,
+    ),
+  confirmDepartmentAssignment: (assignmentId: number, undo = false) =>
+    post<SchedulingDepartmentAssignmentStatusResponse>(
+      `${BASE}/department-assignments/${assignmentId}/confirm/`,
+      undo ? { undo: true } : undefined,
+    ),
+  noticeDepartmentAssignmentAbsence: (
+    assignmentId: number,
+    payload: SchedulingAbsencePayload,
+  ) =>
+    post<SchedulingAbsenceResponse>(
+      `${BASE}/department-assignments/${assignmentId}/absence/`,
       payload,
     ),
 

@@ -40,34 +40,31 @@ describe('CreateActivityModal', () => {
         onClose={vi.fn()}
         onCreated={vi.fn()}
         defaultDate="2026-12-13"
-        allowServiceRoles
       />,
     );
 
-    expect(screen.getByText(
+    expect(screen.queryByText(
       /quando fizer sentido para esta atividade/i,
-    )).toBeTruthy();
+    )).toBeNull();
     expect(screen.getByLabelText('Fim (opcional)')).toBeTruthy();
+    expect(screen.getByText(
+      /crie uma atividade quando ela ainda não estiver no calendário/i,
+    )).toBeTruthy();
   });
 
-  it('inclui Dirigente por padrão ao ligar funções de culto e permite remover', async () => {
+  it('não mostra configuração de escala ou funções de culto na criação', () => {
     renderWithProviders(
       <CreateActivityModal
         opened
         onClose={vi.fn()}
         onCreated={vi.fn()}
         defaultDate="2026-12-13"
-        allowServiceRoles
       />,
     );
 
-    fireEvent.click(
-      screen.getByRole('switch', { name: /funções de culto/i }),
-    );
-    expect(await screen.findByDisplayValue('Dirigente')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: /remover função de culto/i }),
-    ).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('Precisa de escala')).toBeNull();
+    expect(screen.queryByText('Funções de culto')).toBeNull();
   });
 
   it('exige título antes de salvar', async () => {
@@ -134,33 +131,6 @@ describe('CreateActivityModal', () => {
       );
     });
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it('permite criar uma atividade sem escala', async () => {
-    renderWithProviders(
-      <CreateActivityModal
-        opened
-        onClose={vi.fn()}
-        onCreated={vi.fn()}
-        defaultDate="2026-12-13"
-      />,
-    );
-
-    fireEvent.change(screen.getByLabelText(/Título/), {
-      target: { value: 'Aviso Geral Fictício' },
-    });
-    fireEvent.click(
-      screen.getByRole('switch', { name: /precisa de escala/i }),
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: /salvar atividade/i }),
-    );
-
-    await waitFor(() => {
-      expect(mocks.createActivity).toHaveBeenCalledWith(
-        expect.objectContaining({ requires_scale: false }),
-      );
-    });
   });
 
   it('mantém o modal aberto com erro calmo quando a API falha', async () => {

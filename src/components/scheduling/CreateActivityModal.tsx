@@ -1,21 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
-  Button,
-  Group,
   Modal,
-  Stack,
-  Switch,
   TextInput,
 } from '@mantine/core';
 import { useLanguage } from '../../i18n';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
-import ServiceRolesEditor, {
-  createEmptyServiceRole,
-  serviceRolePayloads,
-  type ServiceRoleDraft,
-} from './ServiceRolesEditor';
 import type { SchedulingCreatedActivity } from '../../types/scheduling';
+
+const FIELD_CLASS_NAMES = {
+  label: 'sched-field-label',
+  input: 'sched-input',
+};
+
 
 interface CreateActivityModalProps {
   opened: boolean;
@@ -23,7 +19,6 @@ interface CreateActivityModalProps {
   onCreated: (activity: SchedulingCreatedActivity) => void;
   defaultDate: string;
   departments?: number[];
-  allowServiceRoles?: boolean;
 }
 
 /**
@@ -36,16 +31,12 @@ export default function CreateActivityModal({
   onCreated,
   defaultDate,
   departments = [],
-  allowServiceRoles = false,
 }: CreateActivityModalProps) {
   const { t } = useLanguage();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [requiresScale, setRequiresScale] = useState(true);
-  const [serviceRolesEnabled, setServiceRolesEnabled] = useState(false);
-  const [serviceRoles, setServiceRoles] = useState<ServiceRoleDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -55,9 +46,6 @@ export default function CreateActivityModal({
     setDate(defaultDate);
     setStartTime('');
     setEndTime('');
-    setRequiresScale(true);
-    setServiceRolesEnabled(false);
-    setServiceRoles([]);
     setSubmitting(false);
     setError('');
   }, [opened, defaultDate]);
@@ -75,11 +63,8 @@ export default function CreateActivityModal({
         title: title.trim(),
         start_time: startTime || null,
         end_time: endTime || null,
-        requires_scale: requiresScale,
+        requires_scale: true,
         departments: departments.length > 0 ? departments : undefined,
-        ...(allowServiceRoles && serviceRolesEnabled
-          ? { service_roles: serviceRolePayloads(serviceRoles) }
-          : {}),
       });
       onCreated(activity);
       onClose();
@@ -100,24 +85,35 @@ export default function CreateActivityModal({
     <Modal
       opened={opened}
       onClose={onClose}
-      title={t.scheduling.createActivityTitle}
-      size={allowServiceRoles ? 'lg' : 'md'}
+      title={(
+        <>
+          <span className="sched-modal-title-text">
+            {t.scheduling.createActivityTitle}
+          </span>
+          <span className="sched-modal-sub">
+            {t.scheduling.createActivityDescription}
+          </span>
+        </>
+      )}
+      size="md"
       centered
       transitionProps={{ duration: 0 }}
+      classNames={{
+        content: 'scheduling-surface sched-modal-content',
+        header: 'sched-modal-header',
+        title: 'sched-modal-title',
+        body: 'sched-modal-body',
+        close: 'sched-modal-close',
+      }}
     >
-      <Stack gap="sm">
-        <Alert color="blue" variant="light">
-          {t.scheduling.createActivityDescription}
-        </Alert>
-
+      <div className="sched-modal-stack">
         <TextInput
           label={t.scheduling.activityTitleLabel}
           placeholder={t.scheduling.activityTitlePlaceholder}
           value={title}
           onChange={(event) => setTitle(event.currentTarget.value)}
-          required
           size="md"
-          styles={{ input: { minHeight: 48 } }}
+          classNames={FIELD_CLASS_NAMES}
         />
 
         <TextInput
@@ -125,19 +121,18 @@ export default function CreateActivityModal({
           label={t.scheduling.dateLabel}
           value={date}
           onChange={(event) => setDate(event.currentTarget.value)}
-          required
           size="md"
-          styles={{ input: { minHeight: 48 } }}
+          classNames={FIELD_CLASS_NAMES}
         />
 
-        <Group grow>
+        <div className="sched-field-row">
           <TextInput
             type="time"
             label={t.scheduling.startTimeLabel}
             value={startTime}
             onChange={(event) => setStartTime(event.currentTarget.value)}
             size="md"
-            styles={{ input: { minHeight: 48 } }}
+            classNames={FIELD_CLASS_NAMES}
           />
           <TextInput
             type="time"
@@ -145,64 +140,38 @@ export default function CreateActivityModal({
             value={endTime}
             onChange={(event) => setEndTime(event.currentTarget.value)}
             size="md"
-            styles={{ input: { minHeight: 48 } }}
+            classNames={FIELD_CLASS_NAMES}
           />
-        </Group>
+        </div>
 
-        <Switch
-          label={t.scheduling.requiresScaleLabel}
-          checked={requiresScale}
-          onChange={(event) => setRequiresScale(event.currentTarget.checked)}
-          size="md"
-        />
-
-        {allowServiceRoles ? (
-          <>
-            <Switch
-              label={t.scheduling.serviceRolesSwitchLabel}
-              description={t.scheduling.serviceRolesSwitchDescription}
-              checked={serviceRolesEnabled}
-              onChange={(event) => {
-                const enabled = event.currentTarget.checked;
-                setServiceRolesEnabled(enabled);
-                if (enabled && serviceRoles.length === 0) {
-                  setServiceRoles([createEmptyServiceRole(
-                    t.scheduling.defaultServiceRoleName,
-                  )]);
-                }
-              }}
-              size="md"
-            />
-            {serviceRolesEnabled ? (
-              <ServiceRolesEditor
-                roles={serviceRoles}
-                onChange={setServiceRoles}
-              />
-            ) : null}
-          </>
+        {error ? (
+          <div className="sched-modal-error" role="alert">
+            {error}
+          </div>
         ) : null}
 
-        {error ? <Alert color="red">{error}</Alert> : null}
-
-        <Group justify="flex-end">
-          <Button
-            variant="subtle"
+        <div className="sched-modal-foot">
+          <button
+            type="button"
+            className="sched-btn sched-btn--secondary"
             onClick={onClose}
             style={{ minHeight: 48 }}
           >
             {t.scheduling.cancelAction}
-          </Button>
-          <Button
+          </button>
+          <button
+            type="button"
+            className="sched-btn sched-btn--primary"
             onClick={submit}
-            loading={submitting}
+            disabled={submitting}
             style={{ minHeight: 48 }}
           >
             {submitting
               ? t.scheduling.savingActivity
               : t.scheduling.saveActivity}
-          </Button>
-        </Group>
-      </Stack>
+          </button>
+        </div>
+      </div>
     </Modal>
   );
 }

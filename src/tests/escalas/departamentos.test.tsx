@@ -172,13 +172,13 @@ describe('lista de departamentos', () => {
     expect(screen.getByText('Som Fictício')).toBeTruthy();
 
     const mediaLink = screen.getByRole('link', {
-      name: /Ver departamento: Mídia Fictícia/i,
+      name: /Abrir departamento: Mídia Fictícia/i,
     });
     expect(mediaLink.getAttribute('href')).toBe(
       '/escalas/departamento/1',
     );
     expect(
-      screen.getByRole('link', { name: /Ver departamento: Som Fictício/i })
+      screen.getByRole('link', { name: /Abrir departamento: Som Fictício/i })
         .getAttribute('href'),
     ).toBe('/escalas/departamento/4');
     expect(screen.queryByText('Pode gerenciar a escala')).toBeNull();
@@ -213,27 +213,26 @@ describe('lista de departamentos', () => {
     expect(screen.getByText('Liderança Fictícia')).toBeTruthy();
     expect(screen.getByTestId('department-leader-avatar-3')).toBeTruthy();
     expect(screen.getByText('Nenhuma pessoa nesta função ainda.')).toBeTruthy();
-    expect(screen.getByText('Sem função no grupo')).toBeTruthy();
+    expect(screen.getByText('Sem função definida')).toBeTruthy();
     expect(screen.getByText('Pessoa Geral Fictícia')).toBeTruthy();
     expect(screen.queryByText('Sem grupo')).toBeNull();
     expect(screen.queryByText('Sem função')).toBeNull();
 
-    // Departamento com grupos: Pessoas começa fechado e abre ao clicar.
-    const mediaToggle = screen.getByTestId('department-people-toggle-1');
-    expect(mediaToggle.getAttribute('aria-expanded')).toBe('false');
+    // A lista não repete o acordeão "Pessoas": a estrutura já mostra as
+    // pessoas por função/grupo.
+    expect(screen.queryByTestId('department-people-toggle-1')).toBeNull();
+    expect(screen.queryByTestId('department-people-panel-1')).toBeNull();
     expect(screen.queryByText('Pessoa Sem Função Fictícia')).toBeNull();
-    fireEvent.click(mediaToggle);
-    expect(mediaToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(await screen.findByText('Pessoa Sem Função Fictícia')).toBeTruthy();
-    expect(screen.getByTestId('department-people-panel-1').style.maxHeight)
-      .toBe('280px');
 
-    // Departamento sem grupos e com pessoas: ao abrir a estrutura, Pessoas
-    // vem aberto porque há pessoas a mostrar.
+    // Departamento sem grupos nem funções mostra uma linha calma no lugar
+    // do antigo bloco de pessoas.
     fireEvent.click(somStructure);
-    const somToggle = screen.getByTestId('department-people-toggle-4');
-    expect(somToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Pessoa do Som Fictícia')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'Este departamento ainda não tem grupos ou funções cadastradas.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('Pessoa do Som Fictícia')).toBeNull();
   });
 
   it('ordena os departamentos por nome, sem diferenciar maiúsculas', async () => {

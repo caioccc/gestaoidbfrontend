@@ -56,15 +56,15 @@ describe('página Minhas escalas', () => {
     apiMocks.mySchedule.mockResolvedValue([]);
   });
 
-  it('mostra o cabeçalho, a orientação e o estado vazio', async () => {
+  it('mostra o cabeçalho e o estado vazio sem aviso redundante', async () => {
     renderWithProviders(<MinhasEscalasPage />);
 
     expect(
       screen.getByRole('heading', { name: /Minhas escalas/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/registra as confirmações e ausências/),
-    ).toBeTruthy();
+      screen.queryByText(/registra as confirmações e ausências/),
+    ).toBeNull();
     expect(
       await screen.findByText('Você ainda não tem escalas'),
     ).toBeTruthy();
@@ -137,7 +137,7 @@ describe('página Minhas escalas', () => {
     ).toBeTruthy();
     expect(screen.getByText(/Mídia Fictícia · Fotografia · Câmera/))
       .toBeTruthy();
-    expect(screen.getByText('Confirmado pela liderança')).toBeTruthy();
+    expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
     expect(screen.queryByRole('button', { name: /confirmar presença/i }))
       .toBeNull();
     expect(screen.queryByRole('button', { name: /registrar ausência/i }))

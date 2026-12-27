@@ -24,6 +24,8 @@ const apiMocks = vi.hoisted(() => ({
   exportText: vi.fn(),
   listDepartments: vi.fn(),
   getDepartment: vi.fn(),
+  confirmOnBehalf: vi.fn(),
+  undoConfirmOnBehalf: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -63,6 +65,8 @@ vi.mock('../../api/scheduling', () => ({
     exportText: apiMocks.exportText,
     listDepartments: apiMocks.listDepartments,
     getDepartment: apiMocks.getDepartment,
+    confirmOnBehalf: apiMocks.confirmOnBehalf,
+    undoConfirmOnBehalf: apiMocks.undoConfirmOnBehalf,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -118,7 +122,7 @@ describe('página Escalas (igreja)', () => {
     renderWithProviders(<EscalasPage />);
 
     expect(
-      screen.getByRole('heading', { name: /Escalas da igreja/i }),
+      screen.getByRole('heading', { name: /Agenda da igreja/i }),
     ).toBeTruthy();
     expect(screen.getByLabelText('Mês')).toBeTruthy();
     expect(
@@ -126,7 +130,7 @@ describe('página Escalas (igreja)', () => {
     ).toBeTruthy();
     expect(await screen.findByText('Culto da Noite Fictício')).toBeTruthy();
     expect(screen.getByText('Tudo pronto')).toBeTruthy();
-    expect(screen.getAllByText('Aguardando confirmação').length)
+    expect(screen.getAllByText('Falta 1 confirmação').length)
       .toBeGreaterThanOrEqual(1);
     expect(
       screen.getAllByRole('link', { name: /ver escala/i })[0]
@@ -142,19 +146,88 @@ describe('página Escalas (igreja)', () => {
   });
 
   it('ordena pendências primeiro e filtra só o que precisa de atenção', async () => {
-    renderWithProviders(<EscalasPage />);
+    const { container } = renderWithProviders(<EscalasPage />);
 
     await screen.findByText('Culto da Manhã Fictício');
     const cards = screen.getAllByRole('article');
     expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
       'Culto da Manhã Fictício',
-      'Culto da Noite Fictício',
-      'Aviso Geral Fictício',
+    ]);
+    const compactLinks = Array.from(
+      container.querySelectorAll('.sched-compact-list a'),
+    ).map((link) => link.getAttribute('aria-label'));
+    expect(compactLinks).toEqual([
+      'Ver escala: Culto da Noite Fictício',
+      'Ver atividade: Aviso Geral Fictício',
     ]);
 
     fireEvent.click(screen.getByText('Precisam de atenção'));
     expect(screen.queryByText('Culto da Noite Fictício')).toBeNull();
     expect(screen.getByText('Culto da Manhã Fictício')).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  it('deixa só a primeira pendência aberta e recolhe as demais', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 3, attention: 2, ready: 0 },
+      activities: [
+        schedulingPendingActivityFixture,
+        {
+          ...schedulingPendingActivityFixture,
+          id: 104,
+          date: '2026-12-21',
+          title: 'Culto da Tarde Fictício',
+        },
+        schedulingActivityFixture,
+      ],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    await screen.findByText('Culto da Tarde Fictício');
+    const cards = screen.getAllByRole('article');
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+      'Culto da Manhã Fictício',
+      'Culto da Tarde Fictício',
+    ]);
+    const [first, second] = cards;
+    expect(
+      within(first).getByRole('button', { name: /ocultar detalhes/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(within(first).getByText('Departamentos')).toBeTruthy();
+
+    const secondToggle = within(second).getByRole('button', {
+      name: /ver detalhes/i,
+    });
+    expect(secondToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(second).queryByText('Departamentos')).toBeNull();
+
+    fireEvent.click(secondToggle);
+    expect(
+      within(second).getByRole('button', { name: /ocultar detalhes/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(within(second).getByText('Departamentos')).toBeTruthy();
+  });
+
+  it('mostra o filtro sempre e explica quando nada precisa de atenção', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 2, attention: 0, ready: 1 },
+      activities: [
+        schedulingActivityFixture,
+        schedulingNoScaleActivityFixture,
+      ],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    await screen.findByText('Culto da Noite Fictício');
+    expect(screen.getByText('Todas')).toBeTruthy();
+    expect(screen.getByText('Precisam de atenção')).toBeTruthy();
+    fireEvent.click(screen.getByText('Precisam de atenção'));
+    expect((await screen.findAllByText('Nada pendente neste mês.')).length)
+      .toBeGreaterThanOrEqual(1);
   });
 
   it('mostra carregamento enquanto busca o mês', () => {
@@ -242,7 +315,8 @@ describe('página Escalas (igreja)', () => {
     fireEvent.click(screen.getByRole('button', { name: /exportar/i }));
 
     expect(await screen.findByText('Exportar escala')).toBeTruthy();
-    expect(await screen.findByText('Versão 2')).toBeTruthy();
+    expect((await screen.findAllByText(/Versão 2/)).length)
+      .toBeGreaterThanOrEqual(1);
     expect(apiMocks.exportPreview).toHaveBeenCalledWith(
       expect.objectContaining({ month: '2026-12' }),
     );
@@ -262,7 +336,7 @@ describe('página Escalas (igreja)', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Departamento · Mídia Fictícia/i,
+        name: /Agenda da igreja/i,
       }),
     ).toBeTruthy();
     await screen.findAllByText('Culto da Manhã Fictício');
@@ -303,53 +377,90 @@ describe('página Escalas (igreja)', () => {
     renderWithProviders(<EscalasPage />);
 
     await screen.findByText('Culto da Noite Fictício');
-    fireEvent.change(screen.getByLabelText('Mês'), {
-      target: { value: '01' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Mês seguinte' }));
 
     await waitFor(() => {
-      expect(apiMocks.overview).toHaveBeenCalledWith({ month: '2026-01' });
+      expect(apiMocks.overview).toHaveBeenCalledWith({ month: '2027-01' });
     });
   });
 
-  it('permite incluir funções de culto ao criar uma atividade avulsa', async () => {
+  it('cria atividade avulsa sem pedir escala ou funções de culto', async () => {
+    apiMocks.createActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      id: 301,
+      title: 'Culto Simplificado Fictício',
+      duplicate_warning: null,
+    });
     renderWithProviders(<EscalasPage />);
 
     await screen.findByText('Culto da Noite Fictício');
     fireEvent.click(
       screen.getByRole('button', { name: /nova atividade/i }),
     );
-    fireEvent.change(await screen.findByLabelText(/Título/), {
-      target: { value: 'Culto com Funções Fictícias' },
-    });
-    fireEvent.click(
-      screen.getByRole('switch', { name: /funções de culto/i }),
-    );
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(
-      await within(dialog).findByLabelText('Nome da função'),
-      { target: { value: 'Dirigente do culto' } },
-    );
-    fireEvent.click(within(dialog).getByLabelText('Exercida por'));
-    fireEvent.click(await screen.findByText('Nome manual'));
-    fireEvent.change(within(dialog).getByLabelText('Informar nome'), {
-      target: { value: 'Pessoa Fictícia' },
+    expect(within(dialog).queryByRole('switch')).toBeNull();
+    expect(within(dialog).queryByText('Funções de culto')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/Título/), {
+      target: { value: 'Culto Simplificado Fictício' },
     });
     fireEvent.click(
       within(dialog).getByRole('button', { name: /salvar atividade/i }),
     );
 
     await waitFor(() => expect(apiMocks.createActivity).toHaveBeenCalled());
-    expect(apiMocks.createActivity).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Culto com Funções Fictícias',
-        service_roles: [
-          expect.objectContaining({
-            name: 'Dirigente do culto',
-            manual_name: 'Pessoa Fictícia',
-          }),
-        ],
-      }),
+    const payload = apiMocks.createActivity.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      title: 'Culto Simplificado Fictício',
+      requires_scale: true,
+    });
+    expect(payload.service_roles).toBeUndefined();
+  });
+
+  it('confirma presença em um toque no cartão da agenda e permite desfazer', async () => {
+    apiMocks.confirmOnBehalf.mockResolvedValue({});
+    apiMocks.undoConfirmOnBehalf.mockResolvedValue({});
+    const pendingActivity = {
+      ...schedulingPendingActivityFixture,
+      departments: schedulingPendingActivityFixture.departments.map(
+        (department) => (
+          department.id === 1
+            ? {
+              ...department,
+              positions: department.positions.map((position) => ({
+                ...position,
+                people: position.people.map((person) => ({
+                  ...person,
+                  participation: 501,
+                  can_update_status: true,
+                })),
+              })),
+            }
+            : department
+        ),
+      ),
+    };
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 1, ready: 0 },
+      activities: [pendingActivity],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    const confirmButton = await screen.findByRole('button', {
+      name: 'Confirmar presença de Pessoa Fictícia 3',
+    });
+    fireEvent.click(confirmButton);
+    await waitFor(() => {
+      expect(apiMocks.confirmOnBehalf).toHaveBeenCalledWith(501);
+    });
+    expect(await screen.findByText('Presença confirmada.')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Desfazer: Pessoa Fictícia 3' }),
     );
+    await waitFor(() => {
+      expect(apiMocks.undoConfirmOnBehalf).toHaveBeenCalledWith(501);
+    });
+    expect(await screen.findByText('Confirmação desfeita.')).toBeTruthy();
   });
 });

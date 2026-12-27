@@ -17,6 +17,7 @@ const apiMocks = vi.hoisted(() => ({
   searchCandidates: vi.fn(),
   saveScale: vi.fn(),
   publishScale: vi.fn(),
+  reorderActivityGroups: vi.fn(),
   copyScale: vi.fn(),
   overview: vi.fn(),
   createCollaborator: vi.fn(),
@@ -25,10 +26,14 @@ const apiMocks = vi.hoisted(() => ({
   commitImport: vi.fn(),
 }));
 
+const routerQuery = vi.hoisted(
+  () => ({ id: '101', edit: '1' } as Record<string, string>),
+);
+
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/atividade/[id]',
-    query: { id: '101', edit: '1' },
+    query: routerQuery,
     push: vi.fn(),
   }),
 }));
@@ -61,6 +66,7 @@ vi.mock('../../api/scheduling', () => ({
     searchCandidates: apiMocks.searchCandidates,
     saveScale: apiMocks.saveScale,
     publishScale: apiMocks.publishScale,
+    reorderActivityGroups: apiMocks.reorderActivityGroups,
     copyScale: apiMocks.copyScale,
     overview: apiMocks.overview,
     createCollaborator: apiMocks.createCollaborator,
@@ -84,9 +90,47 @@ vi.mock('../../api/scheduling', () => ({
 
 import EscalaAtividadePage from '../../pages/escalas/atividade/[id]';
 
+const PEOPLE_BY_DEPARTMENT = {
+  collaborators: [
+    {
+      id: 7, department: 1, member: 42, name: 'Pessoa Fictícia',
+      source: 'MEMBER', has_account: true, is_active: true,
+      team: 2, team_name: 'Câmera', photo_url: null,
+      functions: [{
+        function: 10, function_name: 'Fotografia', is_primary: true,
+        is_active: true,
+      }],
+    },
+    {
+      id: 8, department: 1, member: 43, name: 'Pessoa do Som',
+      source: 'MEMBER', has_account: true, is_active: true,
+      team: 3, team_name: 'Som', photo_url: null,
+      functions: [{
+        function: 12, function_name: 'Operador de som', is_primary: true,
+        is_active: true,
+      }],
+    },
+    {
+      id: 9, department: 1, member: 44, name: 'Pessoa Sem Função',
+      source: 'MEMBER', has_account: true, is_active: true,
+      team: null, team_name: '', photo_url: null, functions: [],
+    },
+    {
+      id: 10, department: 1, member: 45,
+      name: 'Pessoa Sem Função no Grupo',
+      source: 'MEMBER', has_account: true, is_active: true,
+      team: 2, team_name: 'Câmera', photo_url: null, functions: [],
+    },
+  ],
+  directory: [],
+};
+
 describe('editor da escala na página da atividade', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete routerQuery.slot;
+    routerQuery.id = '101';
+    routerQuery.edit = '1';
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       can_manage_scale: true,
@@ -107,6 +151,11 @@ describe('editor da escala na página da atividade', () => {
       ...schedulingScaleFixture,
       sections: schedulingScaleFixture.sections,
     }));
+    apiMocks.reorderActivityGroups.mockResolvedValue({
+      activity: 101,
+      version: 1,
+      group_order: [],
+    });
     apiMocks.overview.mockResolvedValue({
       month: '2026-12',
       scope: { type: 'department', department: 1 },
@@ -125,23 +174,36 @@ describe('editor da escala na página da atividade', () => {
     });
   });
 
-  it('carrega funções, vagas e pessoas da escala', async () => {
+  it('carrega a escala por toque, sem o formulário legado', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(
       await screen.findByRole('heading', { name: /editar escala/i }),
     ).toBeTruthy();
     expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
-    expect(screen.getByDisplayValue('Fotografia')).toBeTruthy();
-    expect(screen.getByDisplayValue('Câmera')).toBeTruthy();
-    expect(screen.getAllByText('Pessoa Fictícia').length)
+    const block = screen.getByTestId('group-block-2');
+    expect(within(block).getByText('Câmera')).toBeTruthy();
+    expect(within(block).getAllByText('Fotografia').length)
       .toBeGreaterThanOrEqual(1);
+    const personName = within(block).getByText('Pessoa Fictícia');
+    expect(personName).toBeTruthy();
+    expect(within(block).getAllByText('Aguardando confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+    // Mesmo desenho da listagem: avatar maior, pessoa em linha própria.
+    const personRow = personName.closest('li');
+    expect(personRow?.className).toContain('sched-person-row');
+    expect(personRow?.querySelector('.sched-avatar')).toBeTruthy();
+    expect(personRow?.querySelector('.sched-avatar--xs')).toBeNull();
     expect(
-      screen.getAllByRole('button', { name: /salvar rascunho/i }),
-    ).toHaveLength(1);
+      within(block).getByRole('button', {
+        name: 'Remover vaga de Fotografia',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Momentos do culto')).toBeTruthy();
     expect(
-      screen.queryByRole('button', { name: /salvar esta seção/i }),
-    ).toBeNull();
+      screen.getByText(/a ordem é por culto e aparece na agenda/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/servidor/i)).toBeNull();
     expect(
       screen.getByRole('button', { name: /adicionar pessoa ao departamento/i }),
     ).toBeTruthy();
@@ -149,11 +211,18 @@ describe('editor da escala na página da atividade', () => {
       screen.getByRole('button', { name: /publicar escala/i }),
     ).toBeTruthy();
     expect(
-      screen.queryByRole('link', { name: /voltar para a escala do mês/i }),
-    ).toBeNull();
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /copiar escala anterior/i }),
+    ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: /voltar para a atividade/i }),
     ).toBeTruthy();
+    // Sem formulário legado: função/grupo/vagas/pessoas não são campos.
+    expect(screen.queryByLabelText('Pessoas')).toBeNull();
+    expect(screen.queryByLabelText('Grupo')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
     expect(apiMocks.getScale).toHaveBeenCalledWith(101);
   });
 
@@ -180,12 +249,12 @@ describe('editor da escala na página da atividade', () => {
     await waitFor(() => expect(apiMocks.publishScale).toHaveBeenCalledWith(101));
   });
 
-  it('salva o rascunho com funções, vagas e pessoas', async () => {
+  it('salva as alterações do rascunho com a escala por toque', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByRole('heading', { name: /editar escala/i });
     fireEvent.click(
-      screen.getByRole('button', { name: /salvar rascunho/i }),
+      screen.getByRole('button', { name: /salvar alterações/i }),
     );
 
     await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
@@ -226,8 +295,8 @@ describe('editor da escala na página da atividade', () => {
       await screen.findByText(/escala publicada com pendências/i),
     ).toBeTruthy();
     expect(
-      screen.getByText(/aguardando confirmação/i),
-    ).toBeTruthy();
+      screen.getAllByText(/aguardando confirmação/i).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Tudo pronto')).toBeNull();
   });
 
@@ -243,7 +312,7 @@ describe('editor da escala na página da atividade', () => {
     await screen.findByRole('heading', { name: /editar escala/i });
     expect(screen.queryByText(/capacitação|competência/i)).toBeNull();
     fireEvent.click(
-      screen.getByRole('button', { name: /salvar rascunho/i }),
+      screen.getByRole('button', { name: /salvar alterações/i }),
     );
 
     expect(
@@ -272,6 +341,7 @@ describe('editor da escala na página da atividade', () => {
     expect(
       screen.getByText(/passam a valer para quem consulta assim que você salva/i),
     ).toBeTruthy();
+    expect(screen.getByText('Publicada · versão 2')).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: /publicar escala/i }),
     ).toBeNull();
@@ -302,7 +372,7 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(
       within(dialog).getByRole('button', { name: /cancelar/i }),
     );
-    expect(screen.getByDisplayValue('Fotografia')).toBeTruthy();
+    expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: /remover departamento/i }),
@@ -313,14 +383,25 @@ describe('editor da escala na página da atividade', () => {
         name: /remover departamento/i,
       }),
     );
-    expect(screen.queryByDisplayValue('Fotografia')).toBeNull();
+    await waitFor(() => expect(
+      screen.queryByRole('heading', { name: 'Mídia Fictícia' }),
+    ).toBeNull());
+    expect(
+      screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
+    ).toBeNull();
+    // O departamento sai da escala e pode ser adicionado de novo pelos chips.
+    expect(
+      screen.getByRole('button', { name: 'Mídia Fictícia' }),
+    ).toBeTruthy();
   });
 
   it('pede confirmação com verbo específico ao remover vaga', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByRole('heading', { name: /editar escala/i });
-    fireEvent.click(screen.getByRole('button', { name: /remover vaga/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remover vaga de Fotografia' }),
+    );
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByText('Remover a vaga de Fotografia?'),
@@ -328,7 +409,10 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(
       within(dialog).getByRole('button', { name: /remover vaga/i }),
     );
-    expect(screen.queryByDisplayValue('Fotografia')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
+    ).toBeNull();
+    expect(screen.queryByText('Pessoa Fictícia')).toBeNull();
   });
 
   it('departamento dirigente abre e edita seções de outros departamentos', async () => {
@@ -390,7 +474,7 @@ describe('editor da escala na página da atividade', () => {
     ).toHaveLength(2);
   });
 
-  it('filtra pessoas pela função/grupo da vaga e oferece ver todas', async () => {
+  it('abre a lista de pessoas compatíveis, busca por nome e oferece ver todas', async () => {
     const departmentWithTeams = {
       ...schedulingDepartmentDetailFixture,
       teams: [
@@ -411,6 +495,7 @@ describe('editor da escala na página da atividade', () => {
     };
     apiMocks.listDepartments.mockResolvedValue([departmentWithTeams]);
     apiMocks.getDepartment.mockResolvedValue(departmentWithTeams);
+    apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
     apiMocks.getScale.mockResolvedValue({
       ...schedulingScaleFixture,
       sections: [{
@@ -421,63 +506,133 @@ describe('editor da escala na página da atividade', () => {
           function_name: 'Fotografia',
           team: 2,
           team_name: 'Câmera',
-          participations: [{
-            ...schedulingScaleFixture.sections[0].positions[0].participations[0],
-            collaborator: 7,
-            collaborator_name: 'Pessoa Fictícia',
-          }],
+          participations: [],
         }],
       }],
-    });
-    apiMocks.searchCandidates.mockResolvedValue({
-      collaborators: [
-        {
-          id: 7, department: 1, member: 42, name: 'Pessoa Fictícia',
-          source: 'MEMBER', has_account: true, is_active: true,
-          team: 2, team_name: 'Câmera', photo_url: null,
-          functions: [{ function: 10, function_name: 'Fotografia', is_primary: true, is_active: true }],
-        },
-        {
-          id: 8, department: 1, member: 43, name: 'Pessoa do Som',
-          source: 'MEMBER', has_account: true, is_active: true,
-          team: 3, team_name: 'Som', photo_url: null,
-          functions: [{ function: 12, function_name: 'Operador de som', is_primary: true, is_active: true }],
-        },
-        {
-          id: 9, department: 1, member: 44, name: 'Pessoa Sem Função',
-          source: 'MEMBER', has_account: true, is_active: true,
-          team: null, team_name: '', photo_url: null, functions: [],
-        },
-      ],
-      directory: [],
     });
 
     renderWithProviders(<EscalaAtividadePage />);
     await screen.findByRole('heading', { name: /editar escala/i });
 
-    const toggle = screen.getByRole('checkbox', {
-      name: /ver todas as pessoas do departamento/i,
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Escolher pessoa: Fotografia' }),
+    );
+    expect(
+      screen.getByText('Pessoas do grupo Câmera'),
+    ).toBeTruthy();
+    const pickChip = (name: string) => screen.queryByRole('button', {
+      name,
     });
-    expect(toggle).toBeTruthy();
-    const peopleInput = screen.getAllByLabelText('Pessoas')
-      .find((element) => element.tagName === 'INPUT') as HTMLInputElement;
-    const optionTexts = () => Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).map((element) => element.textContent);
-    fireEvent.click(peopleInput);
-    expect(screen.getAllByText('Pessoa Fictícia · Câmera').length)
-      .toBeGreaterThanOrEqual(1);
-    expect(optionTexts()).not.toContain('Pessoa do Som · Som');
-    expect(optionTexts()).not.toContain('Pessoa Sem Função');
+    expect(pickChip('Pessoa Fictícia')).toBeTruthy();
+    // Qualquer pessoa do grupo aparece, mesmo sem vínculo com a função.
+    expect(pickChip('Pessoa Sem Função no Grupo')).toBeTruthy();
+    expect(pickChip('Pessoa do Som')).toBeNull();
+    expect(pickChip('Pessoa Sem Função')).toBeNull();
 
-    fireEvent.click(toggle);
-    fireEvent.click(peopleInput);
-    await waitFor(() => expect(optionTexts())
-      .toContain('Pessoa do Som · Som'));
-    expect(optionTexts()).toContain('Pessoa Sem Função');
+    const search = screen.getByPlaceholderText('Buscar pelo nome');
+    fireEvent.change(search, { target: { value: 'ninguém' } });
+    expect(screen.getByText('Nenhum resultado encontrado.')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+
+    const showAll = screen.getByRole('button', {
+      name: 'Ver todas as pessoas do departamento',
+    });
+    expect(showAll.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(showAll);
+    expect(showAll.getAttribute('aria-pressed')).toBe('true');
+    expect(pickChip('Pessoa do Som')).toBeTruthy();
+    expect(pickChip('Pessoa Sem Função')).toBeTruthy();
+
+    fireEvent.click(pickChip('Pessoa do Som') as HTMLElement);
+    expect(screen.queryByText('Pessoas do grupo Câmera')).toBeNull();
+    const block = screen.getByTestId('group-block-2');
+    expect(within(block).getByText('Pessoa do Som')).toBeTruthy();
+    expect(within(block).getAllByText('Aguardando confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions[0].collaborators).toEqual([8]);
   });
 
-  it('preenche o grupo ao escolher uma função de grupo', async () => {
+  it('remove uma pessoa da vaga e deixa o lugar aberto', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Remover Pessoa Fictícia de Fotografia',
+      }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Escolher pessoa: Fotografia' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Pessoa Fictícia')).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions[0]).toMatchObject({
+      id: 4,
+      function: 10,
+      team: 2,
+      required_count: 1,
+      collaborators: [],
+    });
+  });
+
+  it('remove uma vaga aberta sem apagar a função nem as pessoas', async () => {
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      sections: [{
+        ...schedulingScaleFixture.sections[0],
+        positions: [{
+          ...schedulingScaleFixture.sections[0].positions[0],
+          required_count: 3,
+        }],
+      }],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    const block = screen.getByTestId('group-block-2');
+    expect(
+      within(block).getAllByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toHaveLength(2);
+
+    fireEvent.click(
+      within(block).getAllByRole('button', {
+        name: 'Remover vaga aberta de Fotografia',
+      })[0],
+    );
+    expect(
+      within(block).getAllByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toHaveLength(1);
+    expect(within(block).getByText('Pessoa Fictícia')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions[0]).toMatchObject({
+      id: 4,
+      required_count: 2,
+      collaborators: [7],
+    });
+  });
+
+  it('adiciona vaga pelos chips de função e mais pessoas na mesma função', async () => {
     const departmentWithTeams = {
       ...schedulingDepartmentDetailFixture,
       teams: [
@@ -498,55 +653,100 @@ describe('editor da escala na página da atividade', () => {
     };
     apiMocks.listDepartments.mockResolvedValue([departmentWithTeams]);
     apiMocks.getDepartment.mockResolvedValue(departmentWithTeams);
+    apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
     apiMocks.getScale.mockResolvedValue({
       ...schedulingScaleFixture,
       sections: [{
         ...schedulingScaleFixture.sections[0],
-        positions: [{
-          ...schedulingScaleFixture.sections[0].positions[0],
-          function: 11,
-          function_name: 'Mesa de som',
-          team: null,
-          team_name: '',
-          participations: [],
-        }],
+        positions: [],
       }],
     });
 
     renderWithProviders(<EscalaAtividadePage />);
     await screen.findByRole('heading', { name: /editar escala/i });
 
-    const functionInput = screen.getByDisplayValue('Mesa de som');
-    fireEvent.click(functionInput);
-    const option = Array.from(
-      document.querySelectorAll('[role="option"]'),
-    ).find((element) => element.textContent === 'Operador de som');
-    expect(option).toBeTruthy();
-    fireEvent.click(option as Element);
+    const cameraBlock = screen.getByTestId('group-block-2');
+    const somBlock = screen.getByTestId('group-block-3');
+    const noGroupBlock = screen.getByTestId('group-block-none');
+    expect(within(noGroupBlock).getByText('Sem grupo')).toBeTruthy();
 
-    await waitFor(() => (
-      expect((screen.getByDisplayValue('Som') as HTMLInputElement).value)
-        .toBe('Som')
-    ));
+    fireEvent.click(
+      within(cameraBlock).getByRole('button', { name: 'Fotografia' }),
+    );
+    expect(
+      within(cameraBlock).getByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toBeTruthy();
+
+    // Mais pessoas na mesma função: outro toque na função abre mais uma vaga.
+    fireEvent.click(
+      within(cameraBlock).getByRole('button', { name: 'Fotografia' }),
+    );
+    expect(
+      within(cameraBlock).getAllByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toHaveLength(2);
+
+    fireEvent.click(
+      within(somBlock).getByRole('button', { name: 'Operador de som' }),
+    );
+    fireEvent.click(
+      within(noGroupBlock).getByRole('button', { name: 'Mesa de som' }),
+    );
+    expect(
+      within(somBlock).getByRole('button', {
+        name: 'Escolher pessoa: Operador de som',
+      }),
+    ).toBeTruthy();
+    expect(
+      within(noGroupBlock).getByRole('button', {
+        name: 'Escolher pessoa: Mesa de som',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Momentos do culto')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions).toEqual([
+      { function: 10, team: 2, required_count: 2, sort_order: 0, collaborators: [] },
+      { function: 12, team: 3, required_count: 1, sort_order: 1, collaborators: [] },
+      { function: 11, team: null, required_count: 1, sort_order: 2, collaborators: [] },
+    ]);
   });
 
-  it('adiciona grupo inteiro e envia group_assignments ao salvar', async () => {
+  it('escala o grupo sem duplicar e envia group_assignments', async () => {
     renderWithProviders(<EscalaAtividadePage />);
     await screen.findByRole('heading', { name: /editar escala/i });
 
     fireEvent.click(
-      screen.getByRole('button', { name: /adicionar grupo inteiro/i }),
+      screen.getByRole('button', { name: 'Escalar grupo: Câmera' }),
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /salvar rascunho/i }),
-    );
+    const block = screen.getByTestId('group-block-2');
+    expect(within(block).getAllByText('Aguardando confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(
+      within(block).getByRole('button', { name: /remover grupo/i }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Escalar grupo: Câmera' }),
+    ).toBeNull();
+    expect(screen.getAllByText('Aguardando confirmação').length)
+      .toBeGreaterThanOrEqual(1);
 
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
     await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
     const [, payload] = apiMocks.saveScale.mock.calls[0];
     expect(payload.departments[0].group_assignments).toEqual([{ team: 2 }]);
   });
 
-  it('remove grupo inteiro com confirmação e verbos específicos', async () => {
+  it('remove grupo com confirmação e verbos específicos', async () => {
     apiMocks.getScale.mockResolvedValue({
       ...schedulingScaleFixture,
       sections: [{
@@ -566,7 +766,7 @@ describe('editor da escala na página da atividade', () => {
     await screen.findByRole('heading', { name: /editar escala/i });
 
     fireEvent.click(
-      screen.getByRole('button', { name: /remover grupo.*câmera/i }),
+      screen.getByRole('button', { name: 'Remover grupo: Câmera' }),
     );
     const dialog = await screen.findByRole('dialog');
     expect(
@@ -576,18 +776,120 @@ describe('editor da escala na página da atividade', () => {
       within(dialog).getByRole('button', { name: /remover grupo/i }),
     );
     expect(
-      screen.queryByRole('button', { name: /remover grupo.*câmera/i }),
+      screen.queryByRole('button', { name: 'Remover grupo: Câmera' }),
     ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Escalar grupo: Câmera' }),
+    ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /salvar rascunho/i }),
+      screen.getByRole('button', { name: /salvar alterações/i }),
     );
     await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
     const [, payload] = apiMocks.saveScale.mock.calls[0];
     expect(payload.departments[0].group_assignments).toEqual([]);
   });
 
-  it('mostra o escopo do grupo e explica o que copiar da escala anterior', async () => {
+  it('mostra a ordem com setas só para quem pode reordenar e sem falar em servidor', async () => {
+    const departmentWithTeams = {
+      ...schedulingDepartmentDetailFixture,
+      teams: [
+        ...(schedulingDepartmentDetailFixture.teams ?? []),
+        {
+          id: 3,
+          department: 1,
+          name: 'Som',
+          is_active: true,
+          sort_order: 1,
+        },
+      ],
+      functions: [
+        { id: 10, department: 1, team: 2, name: 'Fotografia', is_active: true, sort_order: 0 },
+        { id: 12, department: 1, team: 3, name: 'Operador de som', is_active: true, sort_order: 1 },
+      ],
+    };
+    apiMocks.listDepartments.mockResolvedValue([departmentWithTeams]);
+    apiMocks.getDepartment.mockResolvedValue(departmentWithTeams);
+    apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
+    const twoGroupScale = {
+      ...schedulingScaleFixture,
+      can_reorder_groups: true,
+      sections: [{
+        ...schedulingScaleFixture.sections[0],
+        positions: [
+          ...schedulingScaleFixture.sections[0].positions,
+          {
+            id: 5,
+            function: 12,
+            function_name: 'Operador de som',
+            team: 3,
+            team_name: 'Som',
+            required_count: 1,
+            sort_order: 1,
+            notes: '',
+            participations: [],
+          },
+        ],
+        group_order: [
+          { team: 2, team_name: 'Câmera', order: 1 },
+          { team: 3, team_name: 'Som', order: 2 },
+        ],
+      }],
+    };
+    apiMocks.getScale.mockResolvedValue(twoGroupScale);
+    apiMocks.reorderActivityGroups.mockResolvedValue({
+      activity: 101,
+      version: 1,
+      group_order: [
+        { team: 3, team_name: 'Som', order: 1 },
+        { team: 2, team_name: 'Câmera', order: 2 },
+      ],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    expect(screen.getByText(/só quem dirige o culto/i)).toBeTruthy();
+    expect(screen.queryByText(/servidor/i)).toBeNull();
+    // A ordem única inclui funções de culto além dos grupos.
+    expect(screen.getByTestId('order-strip').textContent)
+      .toContain('Dirigente do culto');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mover Som para cima' }),
+    );
+    await waitFor(() => {
+      const pills = screen.getByTestId('order-strip').querySelectorAll(
+        '.sched-order-pill',
+      );
+      expect(pills[0].textContent).toContain('Som');
+      expect(pills[1].textContent).toContain('Câmera');
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.moment_order[0]).toEqual({ kind: 'TEAM', id: 3 });
+    expect(payload.moment_order[1]).toEqual({ kind: 'TEAM', id: 2 });
+    expect(payload.moment_order[2]).toEqual({
+      kind: 'SERVICE_ROLE',
+      id: 1,
+    });
+  });
+
+  it('não mostra setas de ordem quando só há leitura', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    expect(
+      screen.queryByRole('button', { name: /mover .* para (cima|baixo)/i }),
+    ).toBeNull();
+    expect(
+      screen.getByText('A ordem é por culto e aparece na agenda, no detalhe e na exportação.'),
+    ).toBeTruthy();
+  });
+
+  it('mostra o escopo do grupo, o aviso de contexto e a cópia anterior', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       can_manage: false,
@@ -600,19 +902,16 @@ describe('editor da escala na página da atividade', () => {
       await screen.findByRole('heading', { name: /editar escala do grupo/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/edita apenas as vagas e pessoas do seu grupo/i),
+      screen.getByText(
+        'Editando o grupo Câmera. As alterações valem para quem consulta assim que você salvar.',
+      ),
     ).toBeTruthy();
-    expect(screen.getByText('Mostrando apenas o grupo Câmera.'))
-      .toBeTruthy();
-    expect(screen.getByText('Grupo: Câmera')).toBeTruthy();
     expect(screen.queryByLabelText('Grupo')).toBeNull();
     expect(screen.queryByText('Adicionar departamento')).toBeNull();
     expect(
       screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
     ).toBeTruthy();
-    expect(
-      screen.queryByText(/sem conta/i),
-    ).toBeNull();
+    expect(screen.queryByText(/sem conta/i)).toBeNull();
 
     fireEvent.click(
       screen.getByRole('button', { name: /copiar escala anterior/i }),
@@ -623,7 +922,7 @@ describe('editor da escala na página da atividade', () => {
     ).toBeTruthy();
   });
 
-  it('adiciona pessoa manual ao grupo e mostra a pessoa na lista do editor', async () => {
+  it('mostra o estado vazio quando o grupo não tem funções e adiciona pessoa manual', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       can_manage: false,
@@ -632,12 +931,10 @@ describe('editor da escala na página da atividade', () => {
     });
     apiMocks.getScale.mockResolvedValue({
       ...schedulingScaleFixture,
-      sections: [
-        {
-          ...schedulingScaleFixture.sections[0],
-          positions: [],
-        },
-      ],
+      sections: [{
+        ...schedulingScaleFixture.sections[0],
+        positions: [],
+      }],
     });
     const baseCandidate = schedulingCandidatesFixture.collaborators[0];
     const newCandidate = {
@@ -673,7 +970,15 @@ describe('editor da escala na página da atividade', () => {
     expect(
       await screen.findByRole('heading', { name: /editar escala do grupo/i }),
     ).toBeTruthy();
-    expect(screen.getByText('Pessoas do grupo')).toBeTruthy();
+    expect(
+      screen.getByText('Este grupo ainda não tem funções cadastradas.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /cadastrar função no grupo/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole('link', { name: /voltar para a atividade/i }).length,
+    ).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(
       screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
@@ -699,9 +1004,109 @@ describe('editor da escala na página da atividade', () => {
       },
     ));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(
-      await screen.findByText('Pessoa Manual Fictícia · Câmera'),
-    ).toBeTruthy();
     expect(await screen.findByText('Pessoa salva.')).toBeTruthy();
+    await waitFor(() => expect(apiMocks.searchCandidates).toHaveBeenCalledTimes(2));
+  });
+
+  it('mantém a vaga aberta para substituir pessoa com ausência avisada', async () => {
+    apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
+    const basePosition = schedulingScaleFixture.sections[0].positions[0];
+    const baseParticipation = basePosition.participations[0];
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      sections: [{
+        ...schedulingScaleFixture.sections[0],
+        positions: [{
+          ...basePosition,
+          required_count: 2,
+          participations: [
+            {
+              ...baseParticipation,
+              id: 55,
+              collaborator: 7,
+              collaborator_name: 'Pessoa Fictícia',
+              status: 'CONFIRMED',
+              status_label: 'Confirmada',
+            },
+            {
+              ...baseParticipation,
+              id: 56,
+              collaborator: 99,
+              collaborator_name: 'Pessoa Ausente',
+              status: 'ABSENCE_NOTICED',
+              status_label: 'Ausência avisada',
+            },
+          ],
+        }],
+      }],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    const block = screen.getByTestId('group-block-2');
+    expect(within(block).getByText('Ausência avisada')).toBeTruthy();
+    // A vaga não fica duplicada como placeholder: a substituição fica na
+    // própria linha da pessoa ausente.
+    expect(
+      within(block).queryByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toBeNull();
+    fireEvent.click(
+      within(block).getByRole('button', {
+        name: 'Escalar substituto: Pessoa Ausente',
+      }),
+    );
+    expect(screen.getByText('Pessoas do grupo Câmera')).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pessoa Sem Função no Grupo' }),
+    );
+    expect(
+      within(block).queryByRole('button', {
+        name: 'Escolher pessoa: Fotografia',
+      }),
+    ).toBeNull();
+    // O registro anterior fica preservado no backend; na vaga aparece a
+    // pessoa nova com a nota "Substituindo <nome>".
+    expect(within(block).queryByText('Ausência avisada')).toBeNull();
+    expect(within(block).queryByText('Pessoa Ausente')).toBeNull();
+    expect(
+      within(block).getByText('Substituindo Pessoa Ausente'),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions[0]).toMatchObject({
+      required_count: 2,
+      collaborators: [7, 10],
+      substitutions: [{ original: 99, substitute: 10 }],
+    });
+  });
+
+  it('abre o seletor da vaga aberta ao vir do detalhe com slot', async () => {
+    routerQuery.slot = '4';
+    apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
+    const basePosition = schedulingScaleFixture.sections[0].positions[0];
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      sections: [{
+        ...schedulingScaleFixture.sections[0],
+        positions: [{
+          ...basePosition,
+          required_count: 2,
+        }],
+      }],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect(await screen.findByText('Pessoas do grupo Câmera')).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: 'Pessoa Sem Função no Grupo' }),
+    ).toBeTruthy();
   });
 });

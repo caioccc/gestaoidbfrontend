@@ -126,7 +126,7 @@ describe('página de detalhe da atividade', () => {
     expect(screen.getAllByText('Mídia Fictícia').length)
       .toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Fotografia')).toBeTruthy();
-    expect(screen.getByText('1 vaga')).toBeTruthy();
+    expect(screen.queryByText(/^\d+ vagas?$/)).toBeNull();
     expect(screen.getAllByText('Pessoa Fictícia').length)
       .toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('PF').length)
@@ -136,28 +136,121 @@ describe('página de detalhe da atividade', () => {
     const roleRows = screen.getAllByTestId('service-role-row');
     expect(roleRows).toHaveLength(3);
     expect(within(roleRows[0]).getByText('Dirigente do culto')).toBeTruthy();
-    expect(within(roleRows[0]).getByText('Departamento')).toBeTruthy();
+    expect(within(roleRows[0]).queryByText('Departamento')).toBeNull();
     expect(within(roleRows[0]).getByText('Missões')).toBeTruthy();
     expect(
       within(roleRows[0]).getByText('Pessoa Fictícia'),
     ).toBeTruthy();
     expect(within(roleRows[1]).getByText('Preletor')).toBeTruthy();
-    expect(within(roleRows[1]).getByText('Pessoa')).toBeTruthy();
+    expect(within(roleRows[1]).queryByText('Pessoa')).toBeNull();
     expect(
       within(roleRows[1]).getByText('Pessoa Visitante Fictícia'),
     ).toBeTruthy();
     expect(within(roleRows[2]).getByText('Ofertório')).toBeTruthy();
-    expect(within(roleRows[2]).getByText('Grupo')).toBeTruthy();
+    expect(within(roleRows[2]).queryByText('Grupo')).toBeNull();
     expect(within(roleRows[2]).getByText('Transmissão')).toBeTruthy();
-    expect(screen.getByText(/Versão 2/)).toBeTruthy();
+    expect(screen.getByText(/versão 2/i)).toBeTruthy();
+    const breadcrumb = screen.getByRole('navigation', {
+      name: 'Trilha de navegação',
+    });
     expect(
-      screen.getByRole('link', { name: /voltar para a escala do mês/i })
+      within(breadcrumb).getByRole('link', { name: 'Escalas' })
         .getAttribute('href'),
     ).toBe('/escalas');
+    expect(
+      within(breadcrumb).getByRole('link', { name: 'Agenda da igreja' })
+        .getAttribute('href'),
+    ).toBe('/escalas');
+    expect(
+      within(breadcrumb).getByText('Culto da Noite Fictício')
+        .getAttribute('aria-current'),
+    ).toBe('page');
     expect(
       screen.queryByRole('button', { name: /editar|publicar|cancelar/i }),
     ).toBeNull();
     expect(apiMocks.getActivity).toHaveBeenCalledWith(101);
+  });
+
+  it('mostra a trilha pelo departamento quando a atividade foi aberta dele', async () => {
+    routerState.query = { id: '101', from: 'department:1' };
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
+    const breadcrumb = screen.getByRole('navigation', {
+      name: 'Trilha de navegação',
+    });
+    expect(
+      within(breadcrumb).getByRole('link', { name: 'Escalas' })
+        .getAttribute('href'),
+    ).toBe('/escalas');
+    expect(
+      within(breadcrumb).getByRole('link', { name: 'Departamentos' })
+        .getAttribute('href'),
+    ).toBe('/escalas/departamentos');
+    expect(
+      within(breadcrumb).getByRole('link', { name: 'Mídia Fictícia' })
+        .getAttribute('href'),
+    ).toBe('/escalas/departamento/1');
+    expect(
+      within(breadcrumb).getByText('Culto da Noite Fictício')
+        .getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
+  it('mostra função de culto sem responsável sem dizer que falta pessoa', async () => {
+    const base = schedulingActivityDetailFixture;
+    apiMocks.getActivity.mockResolvedValue({
+      ...base,
+      status: 'OPEN_SLOTS',
+      status_label: 'Falta 1 pessoa',
+      coverage: { required: 1, filled: 1, confirmed: 1, pending_confirmation: 0 },
+      attention: ['Função de culto Ofertório ainda sem responsável.'],
+      service_roles: [
+        ...base.service_roles,
+        {
+          id: 9,
+          name: 'Ofertório',
+          person: '',
+          target_type: 'MANUAL',
+          department_name: '',
+          assigned_member_name: '',
+          member_id: null,
+          team_id: null,
+          department_id: null,
+          assigned_member_id: null,
+          manual_name: '',
+        },
+      ],
+      departments: [{
+        ...base.departments[0],
+        status: 'READY',
+        status_label: 'Tudo pronto',
+        confirmed: 1,
+        pending_confirmation: 0,
+        attention: [],
+        attention_details: [],
+        positions: [{
+          ...base.departments[0].positions[0],
+          state: 'CONFIRMED',
+          state_label: 'confirmada',
+          people: [{
+            ...base.departments[0].positions[0].people[0],
+            status: 'CONFIRMED',
+            status_label: 'Confirmada',
+          }],
+        }],
+      }],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
+    expect(
+      screen.getAllByText('Função de culto sem responsável').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Falta 1 pessoa')).toBeNull();
+    expect(
+      screen.getByText('Função de culto Ofertório ainda sem responsável.'),
+    ).toBeTruthy();
   });
 
   it('mostra vaga aberta sem contagem quando a posição não está preenchida', async () => {
@@ -208,7 +301,6 @@ describe('página de detalhe da atividade', () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(await screen.findByText('Vaga aberta')).toBeTruthy();
-    expect(screen.getByText('2 vagas')).toBeTruthy();
     expect(screen.getAllByText('Pessoa Fictícia').length)
       .toBeGreaterThanOrEqual(2);
     expect(
@@ -286,21 +378,49 @@ describe('página de detalhe da atividade', () => {
       await screen.findByRole('heading', { name: /Culto da Noite Fictício/i }),
     ).toBeTruthy();
     expect(screen.getByText('Não precisa de escala')).toBeTruthy();
-    expect(screen.queryByText(/Versão 2/)).toBeNull();
+    expect(screen.queryByText(/versão 2/i)).toBeNull();
     expect(screen.queryByText('Sem observações.')).toBeNull();
     expect(screen.queryByText('Funções de culto')).toBeNull();
+    expect(screen.getByTestId('worship-order-empty')).toBeTruthy();
+    expect(screen.getByText('Atividade sem escala')).toBeTruthy();
+    expect(screen.getByTestId('activity-departments-empty')).toBeTruthy();
   });
 
-  it('volta para o departamento de origem quando a atividade foi aberta por ele', async () => {
-    routerState.query = { id: '101', from: 'department:1' };
-
+  it('permite editar a atividade para indicar se precisa de escala', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage: true,
+      requires_scale: true,
+      scale: null,
+    });
+    apiMocks.updateActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage: true,
+      requires_scale: false,
+      status: 'NO_SCALE',
+      status_label: 'Não precisa de escala',
+      scale: null,
+    });
     renderWithProviders(<EscalaAtividadePage />);
 
-    const back = await screen.findByRole('link', {
-      name: /voltar para o departamento Mídia Fictícia/i,
-    });
-    expect(back.getAttribute('href')).toBe('/escalas/departamento/1');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /editar atividade/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog).getByRole('switch', { name: /precisa de escala/i }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /salvar alterações/i }),
+    );
+
+    await waitFor(() => expect(apiMocks.updateActivity).toHaveBeenCalledWith(
+      101,
+      { requires_scale: false },
+    ));
+    expect(await screen.findByText('Atividade atualizada.')).toBeTruthy();
   });
+
 });
 
 
@@ -440,7 +560,10 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     });
     renderWithProviders(<EscalaAtividadePage />);
 
-    expect(await screen.findByText('Confirmado pela liderança')).toBeTruthy();
+    await screen.findByRole('heading', {
+      name: /Culto da Noite Fictício/i,
+    });
+    expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Desfazer confirmação de Pessoa Fictícia',
@@ -493,7 +616,7 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
 
     expect((await screen.findAllByText('Pessoa Fictícia')).length)
       .toBeGreaterThan(0);
-    expect(screen.getByText('Grupo Câmera')).toBeTruthy();
+    expect(screen.getAllByText('Câmera').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /confirmar presença/i }))
       .toBeNull();
     expect(screen.queryByRole('button', { name: /registrar ausência/i }))
@@ -522,11 +645,11 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     });
     renderWithProviders(<EscalaAtividadePage />);
 
-    expect(await screen.findByText('Grupo Câmera')).toBeTruthy();
-    expect(screen.getByText('Confirmado pela liderança')).toBeTruthy();
+    expect(await screen.findByText('Câmera')).toBeTruthy();
+    expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Desfazer confirmação de Grupo Câmera',
+        name: 'Desfazer confirmação de Mídia Fictícia · Câmera',
       }),
     );
     await waitFor(() => expect(apiMocks.confirmGroupAssignment)
@@ -555,11 +678,11 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     apiMocks.getActivity.mockResolvedValue(detailWithGroup);
     renderWithProviders(<EscalaAtividadePage />);
 
-    expect(await screen.findByText('Grupo Câmera')).toBeTruthy();
+    expect(await screen.findByText('Câmera')).toBeTruthy();
     expect(screen.queryByText('Nenhuma função definida.')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
-        name: /confirmar presença.*grupo câmera/i,
+        name: /confirmar presença.*mídia fictícia · câmera/i,
       }),
     );
     await waitFor(() => expect(apiMocks.confirmGroupAssignment)
@@ -592,14 +715,14 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     apiMocks.getActivity.mockResolvedValue(detailWithGroup);
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByText('Grupo Câmera');
+    await screen.findByText('Câmera');
     fireEvent.click(
       screen.getByRole('button', {
-        name: /registrar ausência.*grupo câmera/i,
+        name: /registrar ausência.*mídia fictícia · câmera/i,
       }),
     );
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/registrar ausência de grupo câmera/i))
+    expect(within(dialog).getByText(/registrar ausência de mídia fictícia · câmera/i))
       .toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/motivo/i), {
       target: { value: 'Compromisso fictício' },
@@ -637,9 +760,7 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    expect(
-      await screen.findByText('Confirmado pela liderança'),
-    ).toBeTruthy();
+    expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
   });
 
   it('abre o modal de funções de culto com Dirigente padrão quando não há funções', async () => {
@@ -701,5 +822,242 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     expect(
       await screen.findByText('Funções de culto salvas.'),
     ).toBeTruthy();
+  });
+
+  it('leva Escalar pessoa para a vaga certa no editor', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [
+        {
+          ...schedulingActivityDetailFixture.departments[0],
+          positions: [
+            {
+              ...schedulingActivityDetailFixture.departments[0].positions[0],
+              required: 2,
+              state: 'OPEN',
+              state_label: 'vaga aberta',
+            },
+          ],
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const link = await screen.findByRole('link', {
+      name: /escalar pessoa/i,
+    });
+    expect(link.getAttribute('href')).toBe(
+      `/escalas/atividade/101?edit=1&slot=${
+        schedulingActivityDetailFixture.departments[0].positions[0].id
+      }`,
+    );
+  });
+
+  it('oferece Escalar substituto na linha da pessoa com ausência avisada', async () => {
+    const baseDepartment = schedulingActivityDetailFixture.departments[0];
+    const basePosition = baseDepartment.positions[0];
+    const basePerson = basePosition.people[0];
+    const absenceParticipation = {
+      ...basePerson,
+      participation: 77,
+      name: 'Pessoa Ausente',
+      status: 'ABSENCE_NOTICED' as const,
+      status_label: 'Ausência avisada',
+      can_update_status: true,
+    };
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [
+        {
+          ...baseDepartment,
+          positions: [
+            {
+              ...basePosition,
+              required: 2,
+              filled: 1,
+              state: 'OPEN',
+              state_label: 'vaga aberta',
+              people: [absenceParticipation, basePerson],
+            },
+          ],
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const actions = await screen.findByRole('group', {
+      name: 'Ações de Pessoa Ausente',
+    });
+    const replace = within(actions).getByRole('link', {
+      name: 'Escalar substituto: Pessoa Ausente',
+    });
+    expect(replace.getAttribute('href')).toBe(
+      `/escalas/atividade/101?edit=1&slot=${basePosition.id}&replace=77`,
+    );
+    // A vaga da pessoa ausente não vira um placeholder extra.
+    expect(screen.queryByText('Vaga aberta')).toBeNull();
+  });
+
+  it('mostra na linha de quem substitui o nome da pessoa substituída', async () => {
+    const baseDepartment = schedulingActivityDetailFixture.departments[0];
+    const basePosition = baseDepartment.positions[0];
+    const basePerson = basePosition.people[0];
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [
+        {
+          ...baseDepartment,
+          positions: [
+            {
+              ...basePosition,
+              required: 1,
+              filled: 1,
+              state: 'PENDING',
+              state_label: 'aguardando confirmação',
+              people: [
+                {
+                  ...basePerson,
+                  participation: 78,
+                  name: 'Pessoa Substituta',
+                  status: 'PENDING' as const,
+                  status_label: 'Aguardando confirmação',
+                  replaces_name: 'Pessoa Ausente',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    expect(
+      await screen.findByText('Substituindo Pessoa Ausente'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Pessoa Ausente')).toBeNull();
+  });
+
+  it('mostra a Momentos do culto com grupos e funções de culto intercalados', async () => {
+    const baseDepartment = schedulingActivityDetailFixture.departments[0];
+    const basePosition = baseDepartment.positions[0];
+    const openPosition = {
+      ...basePosition,
+      required: 1,
+      filled: 0,
+      confirmed: 0,
+      state: 'OPEN' as const,
+      state_label: 'vaga aberta',
+      people: [],
+    };
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      departments: [
+        {
+          ...baseDepartment,
+          id: 2,
+          name: 'Louvor',
+          positions: [
+            {
+              ...openPosition,
+              id: 41,
+              function: 'Vocal',
+              team: 'Águia da Paz',
+              team_id: 2,
+              presentation_order: 1,
+            },
+            {
+              ...openPosition,
+              id: 42,
+              function: 'Ministração',
+              team: 'Siloé',
+              team_id: 3,
+              presentation_order: 4,
+            },
+          ],
+        },
+      ],
+      order_items: [
+        {
+          kind: 'TEAM',
+          team: 2,
+          service_role: null,
+          name: 'Águia da Paz',
+          order: 1,
+        },
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 1,
+          name: 'Ofertório',
+          order: 2,
+        },
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 2,
+          name: 'Preletor',
+          order: 3,
+        },
+        {
+          kind: 'TEAM',
+          team: 3,
+          service_role: null,
+          name: 'Siloé',
+          order: 4,
+        },
+      ],
+      service_roles: [
+        {
+          ...schedulingActivityDetailFixture.service_roles[0],
+          id: 1,
+          name: 'Ofertório',
+          presentation_order: 2,
+        },
+        {
+          ...schedulingActivityDetailFixture.service_roles[1],
+          id: 2,
+          name: 'Preletor',
+          presentation_order: 3,
+        },
+        {
+          ...schedulingActivityDetailFixture.service_roles[2],
+          id: 3,
+          name: 'Dirigente',
+          in_worship_order: false,
+          presentation_order: null,
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const leadership = await screen.findByTestId('worship-leadership');
+    expect(leadership.textContent).toContain('Dirigente');
+    expect(leadership.querySelector('.sched-order-badge')).toBeNull();
+    expect(screen.queryByText('Fora da ordem do culto')).toBeNull();
+    const orderCard = await screen.findByTestId('worship-order');
+    expect(orderCard.textContent).toContain('Momentos do culto');
+    const moments = within(orderCard).getAllByTestId('worship-moment');
+    expect(moments.map((moment) => moment.getAttribute('data-kind')))
+      .toEqual(['TEAM', 'SERVICE_ROLE', 'SERVICE_ROLE', 'TEAM']);
+    expect(moments[0].textContent).toContain('Águia da Paz');
+    expect(moments[0].textContent).toContain('Louvor');
+    expect(moments[0].textContent).toContain('1º');
+    expect(moments[1].textContent).toContain('Ofertório');
+    expect(moments[1].textContent).toContain('2º');
+    expect(moments[2].textContent).toContain('Preletor');
+    expect(moments[2].textContent).toContain('3º');
+    expect(moments[3].textContent).toContain('Siloé');
+    expect(moments[3].textContent).toContain('4º');
+    expect(screen.queryByText('Funções de culto')).toBeNull();
+    expect(
+      screen.queryByText(/A liderança registra presença e ausência/i),
+    ).toBeNull();
   });
 });

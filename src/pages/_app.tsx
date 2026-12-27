@@ -7,7 +7,14 @@ import '@mantine/carousel/styles.css';
 import '@mantine/tiptap/styles.css';
 import 'mantine-datatable/styles.css';
 import '../styles/landing.css';
-import { inter, jakarta } from '../styles/fonts';
+import '../styles/scheduling-tokens.css';
+import {
+  inter,
+  jakarta,
+  publicSans,
+  sourceSerif,
+} from '../styles/fonts';
+import { SCHEDULING_TOKENS } from '../styles/schedulingTokens';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import 'dayjs/locale/pt-br';
@@ -46,6 +53,12 @@ const theme = createTheme({
         radius: 'md',
       },
     },
+  },
+  // Tokens do redesign de Escalas disponíveis em JS/Mantine sem alterar o
+  // tema visual do restante do app; os valores em CSS ficam escopados em
+  // `.scheduling-surface` (`scheduling-tokens.css`).
+  other: {
+    scheduling: SCHEDULING_TOKENS,
   },
 });
 
@@ -154,6 +167,8 @@ function RouteGate({
   const isPublicRoute = PUBLIC_ROUTES.includes(router.pathname);
   const isAdminRoute = ADMIN_ONLY.includes(router.pathname);
   const isFinanceRoute = FINANCE_ROUTES.includes(router.pathname);
+  const isSchedulingRoute = router.pathname === '/escalas'
+    || router.pathname.startsWith('/escalas/');
 
   if (!isAppRoute) {
     if (isPublicRoute) {
@@ -177,6 +192,18 @@ function RouteGate({
         </AuthGuard>
       );
     }
+    if (isSchedulingRoute) {
+      // As variáveis de fonte do redesign ficam disponíveis só dentro do
+      // módulo Escalas; o token CSS e a tipografia são aplicados em
+      // `.scheduling-surface`, sem tocar na casca global (Layout).
+      return (
+        <div
+          className={`${sourceSerif.variable} ${publicSans.variable} scheduling-scope`}
+        >
+          <Component {...pageProps} />
+        </div>
+      );
+    }
     return <Component {...pageProps} />;
   }
 
@@ -193,6 +220,9 @@ export default function App({ Component, pageProps }: AppProps) {
   return (
     <div className={`${inter.variable} ${jakarta.variable}`}>
       <MantineProvider theme={theme} defaultColorScheme="light">
+        {/* As variáveis de fonte também valem para conteúdo em portal
+            (modais do módulo usam a classe `.scheduling-surface`). */}
+        <style>{`.scheduling-surface { --font-display: ${sourceSerif.style.fontFamily}; --font-body: ${publicSans.style.fontFamily}; }`}</style>
         <Head>
           <title>Gestão IDB - Sistema Integrado de Gestão Eclesial</title>
           <meta

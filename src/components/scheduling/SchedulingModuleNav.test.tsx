@@ -49,8 +49,8 @@ describe('SchedulingModuleNav', () => {
     const desktopLinks = within(navigations[0]).getAllByRole('link');
     const labels = desktopLinks.map((link) => link.textContent);
     expect(labels).toEqual([
-      'Igreja',
-      'Departamento',
+      'Agenda da igreja',
+      'Departamentos',
       'Minhas escalas',
       'Avisos',
       'Histórico',
@@ -67,7 +67,7 @@ describe('SchedulingModuleNav', () => {
       name: /Navegação de escalas/i,
     })[0];
     const departmentLink = within(navigation).getByRole('link', {
-      name: /^Departamento$/i,
+      name: /^Departamentos$/i,
     });
     expect(departmentLink.getAttribute('href')).toBe(
       '/escalas/departamentos',
@@ -83,7 +83,7 @@ describe('SchedulingModuleNav', () => {
     })[0];
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Departamento$/i })
+        .getByRole('link', { name: /^Departamentos$/i })
         .getAttribute('aria-current'),
     ).toBe('page');
     routerState.pathname = '/escalas/minhas';
@@ -98,7 +98,7 @@ describe('SchedulingModuleNav', () => {
     })[0];
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Departamento$/i })
+        .getByRole('link', { name: /^Departamentos$/i })
         .getAttribute('aria-current'),
     ).toBe('page');
     routerState.pathname = '/escalas/minhas';
@@ -114,8 +114,8 @@ describe('SchedulingModuleNav', () => {
     })[0];
     const links = within(navigation).getAllByRole('link');
     const labels = links.map((link) => link.textContent);
-    expect(labels).not.toContain('Igreja');
-    expect(labels).not.toContain('Departamento');
+    expect(labels).not.toContain('Agenda da igreja');
+    expect(labels).not.toContain('Departamentos');
     expect(labels).toContain('Minhas escalas');
     links.forEach((link) => {
       expect(link.getAttribute('href')).toContain('entry=member');
@@ -151,12 +151,12 @@ describe('SchedulingModuleNav', () => {
     })[0];
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Igreja$/i })
+        .getByRole('link', { name: /^Agenda da igreja$/i })
         .getAttribute('aria-current'),
     ).toBe('page');
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Departamento$/i })
+        .getByRole('link', { name: /^Departamentos$/i })
         .getAttribute('aria-current'),
     ).toBeNull();
     routerState.pathname = '/escalas/minhas';
@@ -173,12 +173,12 @@ describe('SchedulingModuleNav', () => {
     })[0];
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Departamento$/i })
+        .getByRole('link', { name: /^Departamentos$/i })
         .getAttribute('aria-current'),
     ).toBe('page');
     expect(
       within(navigation)
-        .getByRole('link', { name: /^Igreja$/i })
+        .getByRole('link', { name: /^Agenda da igreja$/i })
         .getAttribute('aria-current'),
     ).toBeNull();
     routerState.pathname = '/escalas/minhas';

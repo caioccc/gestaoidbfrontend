@@ -5,34 +5,31 @@ import {
   Alert,
   Anchor,
   Avatar,
-  Badge,
-  Box,
   Button,
-  Card,
   Container,
   Group,
   Loader,
   Modal,
   Stack,
+  Switch,
   Text,
-  ThemeIcon,
 } from '@mantine/core';
 import {
-  IconArrowLeft,
-  IconBan,
+  IconCalendarEvent,
   IconCheck,
-  IconClock,
   IconEdit,
+  IconPlus,
   IconRefresh,
-  IconUserPlus,
   IconUsers,
   IconUserX,
 } from '@tabler/icons-react';
 import AuthGuard from '../../../components/AuthGuard';
 import Layout from '../../../components/Layout';
-import PageHeader from '../../../components/PageHeader';
 import ActivityStatusBadge from '../../../components/scheduling/ActivityStatusBadge';
-import AbsenceNoticeSheet from '../../../components/scheduling/AbsenceNoticeSheet';
+import AbsenceNoticeSheet, {
+  type AbsenceNoticeTarget,
+} from '../../../components/scheduling/AbsenceNoticeSheet';
+import OrderBadge from '../../../components/scheduling/OrderBadge';
 import ScaleEditor from '../../../components/scheduling/ScaleEditor';
 import SchedulingActionToast from '../../../components/scheduling/SchedulingActionToast';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
@@ -43,44 +40,67 @@ import ServiceRolesEditor, {
   serviceRolePayloads,
   type ServiceRoleDraft,
 } from '../../../components/scheduling/ServiceRolesEditor';
+import StatusBadge from '../../../components/scheduling/StatusBadge';
+import SummaryStrip from '../../../components/scheduling/SummaryStrip';
+import UnitRow from '../../../components/scheduling/UnitRow';
+import {
+  participationNeedsReplacement,
+  resolveActivityStatus,
+} from '../../../components/scheduling/statusVisuals';
+import type { StatusKey } from '../../../components/scheduling/statusVisuals';
+import {
+  buildWorshipSequence,
+  isLeadershipServiceRole,
+  withoutGroupUnitsForPositions,
+} from '../../../components/scheduling/worshipMoments';
 import { schedulingApi, toSchedulingApiError } from '../../../api/scheduling';
 import { useLanguage } from '../../../i18n';
 import type {
   SchedulingActivityDetail,
   SchedulingAbsencePayload,
   SchedulingAbsenceResponse,
-  SchedulingParticipationStatus,
+  SchedulingActivityDepartmentDetail,
 } from '../../../types/scheduling';
 import {
   formatActivityDate,
-  formatVacancyCount,
+  formatUpdatedAt,
+  parseLocalDate,
 } from '../../../utils/schedulingFormat';
 
-const PARTICIPATION_BADGE: Record<
-  SchedulingParticipationStatus,
-  { color: string; icon: React.ReactNode }
-> = {
-  PENDING: {
-    color: 'yellow',
-    icon: <IconClock size={12} aria-hidden="true" />,
-  },
-  CONFIRMED: {
-    color: 'green',
-    icon: <IconCheck size={12} aria-hidden="true" />,
-  },
-  DECLINED: {
-    color: 'red',
-    icon: <IconBan size={12} aria-hidden="true" />,
-  },
-  ABSENCE_NOTICED: {
-    color: 'orange',
-    icon: <IconUserX size={12} aria-hidden="true" />,
-  },
-  SUBSTITUTED: {
-    color: 'gray',
-    icon: <IconArrowLeft size={12} aria-hidden="true" />,
-  },
+type ActionKind = 'participation' | 'group' | 'department';
+
+interface UndoTarget {
+  kind: ActionKind;
+  id: number;
+  name: string;
+}
+
+const EDIT_SWITCH_CLASS_NAMES = {
+  root: 'sched-switch-field',
+  body: 'sched-switch-body',
+  track: 'sched-switch-track',
+  thumb: 'sched-switch-thumb',
+  label: 'sched-switch-label',
+  description: 'sched-switch-desc',
 };
+
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+function unitStatusKey(status: string, state: string): StatusKey {
+  if (status === 'ABSENCE_NOTICED') return 'ABSENCE_NOTICED';
+  if (state === 'CONFIRMED') return 'CONFIRMED';
+  if (state === 'PENDING') return 'PENDING';
+  if (state === 'ASSIGNED') return 'ASSIGNED';
+  return 'OPEN';
+}
 
 export default function EscalaAtividadePage() {
   const { t } = useLanguage();
@@ -97,23 +117,24 @@ export default function EscalaAtividadePage() {
   const [busyGroupAssignment, setBusyGroupAssignment] = useState<
     number | null
   >(null);
+  const [busyDepartmentAssignment, setBusyDepartmentAssignment] = useState<
+    number | null
+  >(null);
   const [actionNotice, setActionNotice] = useState('');
-  const [undoTarget, setUndoTarget] = useState<{
-    kind: 'participation' | 'group';
-    id: number;
-    name: string;
-  } | null>(null);
+  const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [absenceTarget, setAbsenceTarget] = useState<
-    { kind: 'participation' | 'group'; id: number; name: string } | null
-  >(null);
+  const [absenceTarget, setAbsenceTarget] = useState<UndoTarget | null>(null);
   const [serviceRolesOpen, setServiceRolesOpen] = useState(false);
   const [serviceRoleDrafts, setServiceRoleDrafts] = useState<
     ServiceRoleDraft[]
   >([]);
   const [serviceRoleError, setServiceRoleError] = useState('');
   const [savingServiceRoles, setSavingServiceRoles] = useState(false);
+  const [editActivityOpen, setEditActivityOpen] = useState(false);
+  const [editRequiresScale, setEditRequiresScale] = useState(true);
+  const [savingActivity, setSavingActivity] = useState(false);
+  const [editActivityError, setEditActivityError] = useState('');
   const id = Number(router.query.id);
   const editing = router.query.edit === '1';
   const fromQuery = typeof router.query.from === 'string'
@@ -122,6 +143,15 @@ export default function EscalaAtividadePage() {
   const fromDepartmentId = fromQuery.startsWith('department:')
     ? Number(fromQuery.split(':')[1])
     : NaN;
+  const focusSlotId = typeof router.query.slot === 'string'
+    && /^\d+$/.test(router.query.slot)
+    ? Number(router.query.slot)
+    : null;
+  const replaceParticipationId =
+    typeof router.query.replace === 'string'
+    && /^\d+$/.test(router.query.replace)
+      ? Number(router.query.replace)
+      : null;
 
   useEffect(() => {
     if (!Number.isFinite(id) || id <= 0) {
@@ -184,14 +214,31 @@ export default function EscalaAtividadePage() {
       .finally(() => setBusyGroupAssignment(null));
   };
 
-  const performUndo = (
-    kind: 'participation' | 'group',
-    id: number,
-  ) => {
+  const confirmDepartmentPresence = (assignmentId: number, name: string) => {
+    setBusyDepartmentAssignment(assignmentId);
+    setActionError('');
+    setActionNotice('');
+    setUndoTarget(null);
+    schedulingApi
+      .confirmDepartmentAssignment(assignmentId)
+      .then(() => {
+        setActionNotice(t.scheduling.confirmSaved);
+        setUndoTarget({ kind: 'department', id: assignmentId, name });
+        setReloadKey((value) => value + 1);
+      })
+      .catch((confirmError) => {
+        setActionError(toSchedulingApiError(confirmError).detail);
+      })
+      .finally(() => setBusyDepartmentAssignment(null));
+  };
+
+  const performUndo = (kind: ActionKind, targetId: number) => {
     setActionError('');
     const undoRequest = kind === 'group'
-      ? schedulingApi.confirmGroupAssignment(id, true)
-      : schedulingApi.undoConfirmOnBehalf(id);
+      ? schedulingApi.confirmGroupAssignment(targetId, true)
+      : kind === 'department'
+        ? schedulingApi.confirmDepartmentAssignment(targetId, true)
+        : schedulingApi.undoConfirmOnBehalf(targetId);
     return undoRequest
       .then(() => {
         setActionNotice(t.scheduling.confirmUndone);
@@ -222,23 +269,27 @@ export default function EscalaAtividadePage() {
       .finally(() => setBusyGroupAssignment(null));
   };
 
-  const openAbsence = (
-    kind: 'participation' | 'group',
-    id: number,
-    name: string,
-  ) => {
-    setAbsenceTarget({ kind, id, name });
+  const undoDepartmentAssignment = (assignmentId: number) => {
+    setBusyDepartmentAssignment(assignmentId);
+    performUndo('department', assignmentId)
+      .finally(() => setBusyDepartmentAssignment(null));
+  };
+
+  const openAbsence = (kind: ActionKind, targetId: number, name: string) => {
+    setAbsenceTarget({ kind, id: targetId, name });
     setActionError('');
     setUndoTarget(null);
   };
 
   const submitAbsence = (
-    target: { kind: 'participation' | 'group'; id: number; name: string },
+    target: AbsenceNoticeTarget,
     payload: SchedulingAbsencePayload,
   ): Promise<SchedulingAbsenceResponse> => {
     const absenceRequest = target.kind === 'group'
       ? schedulingApi.noticeGroupAssignmentAbsence(target.id, payload)
-      : schedulingApi.noticeAbsence(target.id, payload);
+      : target.kind === 'department'
+        ? schedulingApi.noticeDepartmentAssignmentAbsence(target.id, payload)
+        : schedulingApi.noticeAbsence(target.id, payload);
     return absenceRequest.then((response) => {
       setUndoTarget(null);
       setActionNotice(t.scheduling.absenceSaved);
@@ -282,6 +333,34 @@ export default function EscalaAtividadePage() {
       .finally(() => setSavingServiceRoles(false));
   };
 
+  const openEditActivity = () => {
+    if (!activity) return;
+    setEditRequiresScale(activity.requires_scale);
+    setEditActivityError('');
+    setEditActivityOpen(true);
+  };
+
+  const saveActivity = () => {
+    if (!activity || savingActivity) return;
+    setSavingActivity(true);
+    setEditActivityError('');
+    schedulingApi
+      .updateActivity(activity.id, { requires_scale: editRequiresScale })
+      .then((data) => {
+        setActivity(data);
+        setEditActivityOpen(false);
+        setActionError('');
+        setActionNotice(t.scheduling.activityUpdated);
+      })
+      .catch((saveError) => {
+        setEditActivityError(
+          toSchedulingApiError(saveError).detail
+            || t.scheduling.activityUpdateError,
+        );
+      })
+      .finally(() => setSavingActivity(false));
+  };
+
   const description = activity
     ? formatActivityDate(
         activity.date,
@@ -293,14 +372,6 @@ export default function EscalaAtividadePage() {
   const fromDepartment = activity && Number.isFinite(fromDepartmentId)
     ? activity.departments.find((department) => department.id === fromDepartmentId)
     : undefined;
-  const backHref = fromDepartment
-    ? `/escalas/departamento/${fromDepartment.id}`
-    : '/escalas';
-  const backLabel = fromDepartment
-    ? t.scheduling.backToDepartment.replace(
-      '{department}', fromDepartment.name,
-    )
-    : t.scheduling.backToMonth;
   const orderedDepartments = activity
     ? [
         ...activity.departments.filter(
@@ -315,60 +386,703 @@ export default function EscalaAtividadePage() {
         ),
       ]
     : [];
+  const editHref = activity
+    ? `/escalas/atividade/${activity.id}?edit=1${
+      fromQuery ? `&from=${encodeURIComponent(fromQuery)}` : ''
+    }`
+    : '';
+
+  const sequence = activity
+    ? buildWorshipSequence(
+      activity.departments,
+      activity.service_roles,
+      activity.order_items,
+    )
+    : null;
+  const outOfOrderRoles = (activity?.service_roles ?? [])
+    .filter((role) => role.in_worship_order === false)
+    .map((role) => ({ ...role, presentation_order: null }));
+  const inOrderRoles = (activity?.service_roles ?? [])
+    .filter((role) => role.in_worship_order !== false);
+  const leadershipRoles = outOfOrderRoles.filter(
+    isLeadershipServiceRole,
+  );
+  const otherOutOfOrderRoles = outOfOrderRoles.filter(
+    (role) => !isLeadershipServiceRole(role),
+  );
+  const unifiedMomentDeptIds = new Set<number>();
+  const firstMomentKeyByDept = new Map<number, string>();
+  sequence?.moments.forEach((moment) => {
+    if (moment.kind !== 'TEAM') return;
+    unifiedMomentDeptIds.add(moment.department.id);
+    if (!firstMomentKeyByDept.has(moment.department.id)) {
+      firstMomentKeyByDept.set(moment.department.id, moment.key);
+    }
+  });
+
+  const missingTotal = activity
+    ? Math.max(activity.coverage.required - activity.coverage.filled, 0)
+    : 0;
+  const pendingTotal = activity?.coverage.pending_confirmation ?? 0;
+  const effectiveStatus = activity ? resolveActivityStatus(activity) : null;
+  const openPosition = activity?.departments
+    .flatMap((department) => department.positions)
+    .find((position) => position.required > position.filled);
+  const openGroupName = openPosition?.team?.trim() ?? '';
+  const hasAnyStatusAction = Boolean(
+    activity?.departments.some((department) => (
+      department.positions.some((position) => (
+        position.people.some((person) => person.can_update_status)
+      ))
+      || (department.group_assignments ?? []).some((group) => (
+        group.can_update_status
+      ))
+      || (department.department_assignments ?? []).some((assignment) => (
+        assignment.can_update_status
+      ))
+    )),
+  );
+
+  const attentionText = activity?.attention?.[0] ?? '';
+  const attentionVariant = activity
+    ? (activity.status === 'OPEN_SLOTS'
+      || activity.status === 'PENDING_CONFIRMATION'
+      ? 'warn'
+      : activity.status === 'READY'
+        ? 'good'
+        : 'neutral')
+    : 'neutral';
+  const attentionLabel = activity && effectiveStatus
+    ? (effectiveStatus === 'OPEN_SLOTS'
+      ? (missingTotal > 1
+        ? t.scheduling.missingPeople.replace('{count}', String(missingTotal))
+        : t.scheduling.missingOnePerson)
+      : effectiveStatus === 'PENDING_CONFIRMATION'
+        ? (pendingTotal > 1
+          ? t.scheduling.missingConfirmations.replace(
+            '{count}', String(pendingTotal),
+          )
+          : t.scheduling.missingOneConfirmation)
+        : effectiveStatus === 'READY'
+          ? t.scheduling.statusReady
+          : effectiveStatus === 'NO_SCALE'
+            ? t.scheduling.statusNoScale
+            : effectiveStatus === 'CANCELLED'
+              ? t.scheduling.statusCancelled
+              : effectiveStatus === 'SCALE_NOT_MOUNTED'
+                ? t.scheduling.statusScaleNotMounted
+                : effectiveStatus === 'SERVICE_ROLE_OPEN'
+                  ? t.scheduling.statusServiceRoleOpen
+                  : attentionText)
+    : '';
+
+  const renderPersonActions = (
+    personParticipation: number,
+    personName: string,
+    personStatus: string,
+    positionId: number,
+  ) => {
+    if (!activity || !personStatus) return null;
+    const published = activity.scale?.status === 'PUBLISHED';
+    const canReplace = activity.can_manage_scale
+      && participationNeedsReplacement(personStatus);
+    const busy = busyParticipation === personParticipation;
+    const content: React.ReactNode[] = [];
+    if (published && personStatus === 'PENDING') {
+      content.push(
+        <Button
+          key="confirm"
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--good"
+          leftSection={<IconCheck size={14} aria-hidden="true" />}
+          loading={busy}
+          aria-label={t.scheduling.confirmPresenceAria.replace(
+            '{name}', personName,
+          )}
+          onClick={() => confirmPresence(personParticipation, personName)}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.confirmPresenceAction}
+        </Button>,
+      );
+    }
+    if (published && personStatus === 'CONFIRMED') {
+      content.push(
+        <Button
+          key="undo"
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--neutral"
+          leftSection={<IconRefresh size={14} aria-hidden="true" />}
+          loading={busy}
+          aria-label={t.scheduling.undoConfirmationAria.replace(
+            '{name}', personName,
+          )}
+          onClick={() => undoParticipation(personParticipation)}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.undoAction}
+        </Button>,
+      );
+    }
+    if (
+      published
+      && (personStatus === 'PENDING' || personStatus === 'CONFIRMED')
+    ) {
+      content.push(
+        <Button
+          key="absence"
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--bad"
+          leftSection={<IconUserX size={14} aria-hidden="true" />}
+          aria-label={t.scheduling.registerAbsenceAria.replace(
+            '{name}', personName,
+          )}
+          onClick={() => openAbsence(
+            'participation', personParticipation, personName,
+          )}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.registerAbsenceAction}
+        </Button>,
+      );
+    }
+    if (canReplace) {
+      content.push(
+        <Link
+          key="replace"
+          href={`${editHref}&slot=${positionId}&replace=${personParticipation}`}
+          className="sched-btn sched-btn--secondary sched-btn--sm"
+          aria-label={`${t.scheduling.scheduleSubstituteAction}: ${personName}`}
+          style={{ minHeight: 48, textDecoration: 'none' }}
+        >
+          <IconPlus size={14} aria-hidden="true" />
+          {t.scheduling.scheduleSubstituteAction}
+        </Link>,
+      );
+    }
+    if (content.length === 0) return null;
+    return (
+      <div
+        role="group"
+        aria-label={t.scheduling.personActionsLabel.replace(
+          '{name}', personName,
+        )}
+        className="sched-row-actions"
+      >
+        {content}
+      </div>
+    );
+  };
+
+  const renderUnitActions = (
+    kind: 'group' | 'department',
+    assignmentId: number,
+    displayName: string,
+    status: string,
+    canUpdate: boolean | undefined,
+    busy: boolean,
+  ) => {
+    if (
+      !activity
+      || !canUpdate
+      || activity.scale?.status !== 'PUBLISHED'
+      || !['PENDING', 'CONFIRMED'].includes(status)
+    ) return null;
+    const handleConfirm = kind === 'group'
+      ? () => confirmGroupPresence(assignmentId, displayName)
+      : () => confirmDepartmentPresence(assignmentId, displayName);
+    const handleUndo = kind === 'group'
+      ? () => undoGroupAssignment(assignmentId)
+      : () => undoDepartmentAssignment(assignmentId);
+    return (
+      <div
+        role="group"
+        aria-label={t.scheduling.personActionsLabel.replace(
+          '{name}', displayName,
+        )}
+        className="sched-row-actions"
+      >
+        {status === 'PENDING' ? (
+          <Button
+            size="xs"
+            variant="subtle"
+            className="sched-action-ghost sched-action-ghost--good"
+            leftSection={<IconCheck size={14} aria-hidden="true" />}
+            loading={busy}
+            aria-label={t.scheduling.confirmPresenceAria.replace(
+              '{name}', displayName,
+            )}
+            onClick={handleConfirm}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.confirmPresenceAction}
+          </Button>
+        ) : (
+          <Button
+            size="xs"
+            variant="subtle"
+            className="sched-action-ghost sched-action-ghost--neutral"
+            leftSection={<IconRefresh size={14} aria-hidden="true" />}
+            loading={busy}
+            aria-label={t.scheduling.undoConfirmationAria.replace(
+              '{name}', displayName,
+            )}
+            onClick={handleUndo}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.undoAction}
+          </Button>
+        )}
+        <Button
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--bad"
+          leftSection={<IconUserX size={14} aria-hidden="true" />}
+          aria-label={t.scheduling.registerAbsenceAria.replace(
+            '{name}', displayName,
+          )}
+          onClick={() => openAbsence(kind, assignmentId, displayName)}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.registerAbsenceAction}
+        </Button>
+      </div>
+    );
+  };
+
+  const renderDetailPosition = (
+    position: SchedulingActivityDepartmentDetail['positions'][number],
+  ) => {
+    if (!activity) return null;
+    const inactiveCount = position.people.filter(
+      (person) => participationNeedsReplacement(person.status),
+    ).length;
+    const missing = Math.max(
+      position.required
+      - position.filled
+      - (
+        activity.can_manage_scale
+          ? inactiveCount
+          : 0
+      ),
+      0,
+    );
+    return (
+      <div key={position.id} className="sched-slot">
+        <div className="sched-slot-head">
+          <span className="sched-slot-role">
+            {position.function}
+          </span>
+        </div>
+        {position.people.map((person) => {
+          const canAct = Boolean(
+            person.can_update_status
+            && activity.scale?.status === 'PUBLISHED',
+          );
+          const canReplace = Boolean(
+            activity.can_manage_scale
+            && participationNeedsReplacement(person.status),
+          );
+          return (
+            <div
+              key={person.participation}
+              className="sched-person-row"
+            >
+              <Avatar
+                src={person.photo_url ?? undefined}
+                name={person.name}
+                alt=""
+                size={36}
+                radius="xl"
+                aria-hidden="true"
+                data-testid={`avatar-${person.participation}`}
+              />
+              <span className="sched-person-info">
+                <span className="sched-person-name">
+                  {person.name}
+                </span>
+                {person.replaces_name ? (
+                  <span className="sched-person-note">
+                    {t.scheduling.substitutingPerson.replace(
+                      '{name}', person.replaces_name,
+                    )}
+                  </span>
+                ) : null}
+              </span>
+              <StatusBadge
+                status={person.status as StatusKey}
+                size="sm"
+              />
+              {canAct || canReplace
+                ? renderPersonActions(
+                  person.participation,
+                  person.name,
+                  person.status,
+                  position.id,
+                )
+                : null}
+            </div>
+          );
+        })}
+        {Array.from({ length: missing }).map((_, index) => (
+          <div
+            key={`open-${position.id}-${index}`}
+            className="sched-ph-row"
+          >
+            <span
+              className="sched-ph-avatar"
+              aria-hidden="true"
+            />
+            <span className="sched-ph-text">
+              {t.scheduling.positionOpenSlot}
+            </span>
+            {activity.can_manage_scale ? (
+              <Link
+                href={`${editHref}&slot=${position.id}`}
+                className="sched-btn sched-btn--secondary sched-btn--sm sched-ph-action"
+                style={{
+                  minHeight: 48,
+                  textDecoration: 'none',
+                }}
+              >
+                <IconPlus size={14} aria-hidden="true" />
+                {t.scheduling.schedulePersonAction}
+              </Link>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderGroupAssignmentRow = (
+    group: NonNullable<
+      SchedulingActivityDepartmentDetail['group_assignments']
+    >[number],
+    departmentName?: string,
+    departmentColor?: string,
+  ) => {
+    const displayName = departmentName
+      ? `${departmentName} · ${group.team_name}`
+      : `${t.scheduling.groupWhole} · ${group.team_name}`;
+    return (
+      <UnitRow
+        key={`group-${group.id}`}
+        kind="group"
+        name={group.team_name}
+        departmentName={departmentName}
+        departmentColor={departmentColor}
+        status={unitStatusKey(group.status, group.state)}
+        order={group.presentation_order}
+        actions={renderUnitActions(
+          'group',
+          group.id,
+          displayName,
+          group.status,
+          group.can_update_status,
+          busyGroupAssignment === group.id,
+        )}
+      />
+    );
+  };
+
+  const renderDepartmentAssignmentInline = (
+    assignment: NonNullable<
+      SchedulingActivityDepartmentDetail['department_assignments']
+    >[number],
+  ) => {
+    const displayName = assignment.department_name;
+    return (
+      <span
+        key={`department-unit-${assignment.id}`}
+        className="sched-dept-unit"
+        data-testid={`department-unit-${assignment.id}`}
+      >
+        <StatusBadge
+          status={unitStatusKey(assignment.status, assignment.state)}
+        />
+        {renderUnitActions(
+          'department',
+          assignment.id,
+          displayName,
+          assignment.status,
+          assignment.can_update_status,
+          busyDepartmentAssignment === assignment.id,
+        )}
+      </span>
+    );
+  };
+
+  const renderDepartment = (
+    department: SchedulingActivityDepartmentDetail,
+    content?: {
+      positions: SchedulingActivityDepartmentDetail['positions'];
+      groupAssignments?: NonNullable<
+        SchedulingActivityDepartmentDetail['group_assignments']
+      >;
+      departmentAssignments?: NonNullable<
+        SchedulingActivityDepartmentDetail['department_assignments']
+      >;
+    },
+    withAnchor = true,
+  ) => {
+    if (!activity) return null;
+    const positions = content?.positions ?? department.positions;
+    const groupAssignments = withoutGroupUnitsForPositions(
+      positions,
+      content?.groupAssignments ?? department.group_assignments ?? [],
+    );
+    const departmentAssignments = content?.departmentAssignments
+      ?? department.department_assignments ?? [];
+    const groupMap = new Map<string, {
+      teamName: string;
+      order: number | null;
+      positions: typeof positions;
+    }>();
+    positions.forEach((position) => {
+      const teamName = position.team?.trim() ?? '';
+      const key = teamName || '__sem_grupo__';
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          teamName,
+          order: typeof position.presentation_order === 'number'
+            ? position.presentation_order
+            : null,
+          positions: [],
+        });
+      }
+      const group = groupMap.get(key)!;
+      if (
+        group.order === null
+        && typeof position.presentation_order === 'number'
+      ) group.order = position.presentation_order;
+      group.positions.push(position);
+    });
+    const groups = Array.from(groupMap.values());
+    const showOrder = positions.some((position) => (
+      typeof position.presentation_order === 'number'
+    ));
+
+    return (
+      <section
+        key={department.id}
+        id={withAnchor ? `department-${department.id}` : undefined}
+        className="sched-card"
+      >
+        <div className="sched-card-head">
+          <h3 className="sched-card-title">
+            <span
+              className="sched-dot"
+              aria-hidden="true"
+              style={{
+                backgroundColor: department.color || 'var(--primary)',
+              }}
+            />
+            {department.name}
+          </h3>
+          {showOrder ? (
+            <span className="sched-order-caption-right">
+              {t.scheduling.presentationOrder}
+            </span>
+          ) : null}
+          {departmentAssignments.map(renderDepartmentAssignmentInline)}
+        </div>
+        <div className="sched-card-body">
+          {positions.length === 0
+            && groupAssignments.length === 0
+            && departmentAssignments.length === 0 ? (
+            <p className="sched-meta">{t.scheduling.noPositions}</p>
+          ) : null}
+          {groups.length > 0 ? (
+            <div className="sched-slot-list">
+              {groups.map((group) => (
+                <div
+                  key={group.teamName || '__sem_grupo__'}
+                  className="sched-slot-group"
+                >
+                  {group.teamName ? (
+                    <div className="sched-grp-row">
+                      {group.order !== null ? (
+                        <OrderBadge
+                          order={group.order}
+                          name={group.teamName}
+                          size="sm"
+                        />
+                      ) : null}
+                      <span className="sched-grp-name">{group.teamName}</span>
+                    </div>
+                  ) : null}
+                  {group.positions.map(renderDetailPosition)}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {groupAssignments.map((group) => (
+            renderGroupAssignmentRow(
+              group, department.name, department.color,
+            )
+          ))}
+
+        </div>
+      </section>
+    );
+  };
 
   return (
     <AuthGuard>
       <Layout>
         <Container size="lg" py="md" className="scheduling-surface">
-          <PageHeader
-            hideDescriptionOnMobile
-            title={activity?.title ?? t.scheduling.activityTitle}
-            description={description}
-          >
-            {!editing ? (
-              <Group gap="sm" wrap="wrap">
-                <Anchor
-                  component={Link}
-                  href={backHref}
-                  style={{
-                    minHeight: 48,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
+          <div className="sched-page-head">
+            <div>
+              {!editing ? (
+                <Group
+                  component="nav"
+                  aria-label={t.scheduling.breadcrumbLabel}
+                  gap={6}
+                  wrap="wrap"
+                  align="center"
                 >
-                  <IconArrowLeft size={16} aria-hidden="true" />
-                  {backLabel}
-                </Anchor>
-                {activity?.can_manage_scale ? (
-                  <Button
+                  <Anchor
                     component={Link}
-                    href={`/escalas/atividade/${activity.id}?edit=1${
-                      fromQuery
-                        ? `&from=${encodeURIComponent(fromQuery)}`
-                        : ''
-                    }`}
-                    leftSection={<IconEdit size={16} aria-hidden="true" />}
-                    variant="light"
+                    href="/escalas"
+                    size="sm"
+                    style={{
+                      minHeight: 48,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {t.scheduling.breadcrumbSchedules}
+                  </Anchor>
+                  <Text size="sm" c="dimmed" aria-hidden="true">/</Text>
+                  {fromDepartment ? (
+                    <>
+                      <Anchor
+                        component={Link}
+                        href="/escalas/departamentos"
+                        size="sm"
+                        style={{
+                          minHeight: 48,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
+                      >
+                        {t.scheduling.departmentsTitle}
+                      </Anchor>
+                      <Text size="sm" c="dimmed" aria-hidden="true">/</Text>
+                      <Anchor
+                        component={Link}
+                        href={`/escalas/departamento/${fromDepartment.id}`}
+                        size="sm"
+                        style={{
+                          minHeight: 48,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
+                      >
+                        {fromDepartment.name}
+                      </Anchor>
+                    </>
+                  ) : (
+                    <Anchor
+                      component={Link}
+                      href="/escalas"
+                      size="sm"
+                      style={{
+                        minHeight: 48,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {t.scheduling.churchAgenda}
+                    </Anchor>
+                  )}
+                  <Text size="sm" c="dimmed" aria-hidden="true">/</Text>
+                  <Text size="sm" fw={600} aria-current="page">
+                    {activity?.title ?? t.scheduling.activityTitle}
+                  </Text>
+                </Group>
+              ) : null}
+              <h1 className="sched-page-title">
+                {activity?.title ?? t.scheduling.activityTitle}
+              </h1>
+              <p className="sched-page-sub sched-meta">
+                {description}
+                {activity?.category ? (
+                  <>
+                    <span className="sched-meta-sep" aria-hidden="true">·</span>
+                    <span>{activity.category}</span>
+                  </>
+                ) : null}
+                {activity?.location ? (
+                  <>
+                    <span className="sched-meta-sep" aria-hidden="true">·</span>
+                    <span>{activity.location}</span>
+                  </>
+                ) : null}
+              </p>
+            </div>
+            {!editing && activity ? (
+              <div className="sched-head-actions">
+                <ActivityStatusBadge
+                  status={effectiveStatus ?? activity.status}
+                  size="lg"
+                  missingCount={missingTotal || undefined}
+                  pendingCount={pendingTotal || undefined}
+                />
+                {activity.can_manage ? (
+                  <button
+                    type="button"
+                    className="sched-btn sched-btn--secondary"
+                    onClick={openEditActivity}
                     style={{ minHeight: 48 }}
                   >
-                    {t.scheduling.editScaleAction}
-                  </Button>
+                    <IconEdit size={15} aria-hidden="true" />
+                    {t.scheduling.editActivityAction}
+                  </button>
                 ) : null}
-              </Group>
+                {activity.requires_scale && activity.can_manage_scale ? (
+                  <Link
+                    href={editHref}
+                    className="sched-btn sched-btn--primary"
+                    style={{ minHeight: 48, textDecoration: 'none' }}
+                  >
+                    <IconEdit size={16} aria-hidden="true" />
+                    {effectiveStatus === 'SCALE_NOT_MOUNTED'
+                      ? t.scheduling.manageScaleAction
+                      : t.scheduling.editScaleAction}
+                  </Link>
+                ) : null}
+              </div>
             ) : null}
-          </PageHeader>
+          </div>
 
           <SchedulingModuleNav />
 
           <Stack gap="md" mt="md">
             {loading && !activity ? (
-              <Stack align="center" py="xl" gap="sm" role="status">
-                <Loader size="lg" />
-                <Text size="sm" c="dimmed">
+              <div
+                className="sched-skeleton-stack"
+                role="status"
+                aria-label={t.scheduling.activityLoading}
+              >
+                {[0, 1, 2].map((index) => (
+                  <div key={index} className="sched-card">
+                    <div className="sched-card-body">
+                      <div className="sched-skeleton sched-skeleton--title" />
+                      <div className="sched-skeleton sched-skeleton--line" />
+                      <div className="sched-skeleton sched-skeleton--line sched-skeleton--short" />
+                    </div>
+                  </div>
+                ))}
+                <span className="sched-sr-only">
                   {t.scheduling.activityLoading}
-                </Text>
-              </Stack>
+                </span>
+              </div>
             ) : null}
 
             {!loading && error ? (
@@ -388,6 +1102,8 @@ export default function EscalaAtividadePage() {
               editing ? (
                 <ScaleEditor
                   activity={activity}
+                  focusPositionId={focusSlotId}
+                  replaceParticipationId={replaceParticipationId}
                   backHref={fromQuery
                     ? `/escalas/atividade/${activity.id}?from=${
                       encodeURIComponent(fromQuery)
@@ -396,518 +1112,399 @@ export default function EscalaAtividadePage() {
                   onSaved={() => setReloadKey((value) => value + 1)}
                 />
               ) : (
-              <>
-                <Group gap="xs">
-                  <ActivityStatusBadge status={activity.status} />
-                </Group>
-
-                {activity.attention.length > 0 ? (
-                  <Alert
-                    color="orange"
-                    variant="light"
-                    title={t.scheduling.activityAttentionTitle}
-                  >
-                    <Stack gap={4} component="ul" style={{ margin: 0, paddingLeft: 18 }}>
-                      {activity.attention.map((item, index) => {
-                        const matchedDepartment = activity.departments.find(
-                          (department) => item.startsWith(`${department.name}:`),
-                        );
-                        const targetId = matchedDepartment
-                          ? `department-${matchedDepartment.id}`
+                <>
+                  {activity.requires_scale ? (
+                    <SummaryStrip
+                      variant={attentionVariant}
+                      compact={
+                        activity.status === 'READY'
+                        || activity.status === 'NO_SCALE'
+                      }
+                      message={(
+                        <>
+                          <strong>{attentionLabel}</strong>
+                          {effectiveStatus === 'SCALE_NOT_MOUNTED'
+                            && !activity.can_manage_scale
+                            ? ` ${t.scheduling.scaleNotMountedLeadershipNote}`
+                            : null}
+                          {openGroupName && activity.status === 'OPEN_SLOTS'
+                            ? ` ${t.scheduling.openSlotLeadershipNote.replace(
+                              '{group}', openGroupName,
+                            )}`
+                            : activity.attention.length === 0
+                              && activity.status === 'READY'
+                              ? ` ${t.scheduling.attentionNothingDetail}`
+                              : ''}
+                        </>
+                      )}
+                      items={activity.attention.slice(
+                        activity.status === 'OPEN_SLOTS' ? 0 : 0,
+                      ).map((item) => ({
+                        label: item,
+                        targetId: activity.departments.find((department) => (
+                          item.startsWith(`${department.name}:`)
+                        ))?.id != null
+                          ? `department-${activity.departments.find(
+                            (department) => item.startsWith(
+                              `${department.name}:`,
+                            ),
+                          )?.id}`
                           : item.startsWith('Função de culto')
-                            ? 'activity-service-roles'
-                            : '';
-                        return (
-                          <Text
-                            key={`${item}-${index}`}
-                            component="li"
-                            size="sm"
-                          >
-                            {targetId ? (
-                              <Anchor
-                                href={`#${targetId}`}
-                                onClick={(event) => {
-                                  event.preventDefault();
-                                  const element = typeof document !== 'undefined'
-                                    ? document.getElementById(targetId)
-                                    : null;
-                                  if (
-                                    element
-                                    && typeof element.scrollIntoView === 'function'
-                                  ) {
-                                    element.scrollIntoView({
-                                      behavior: 'smooth',
-                                      block: 'start',
-                                    });
-                                  }
-                                }}
-                                style={{
-                                  minHeight: 48,
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                }}
-                              >
-                                {item}
-                              </Anchor>
-                            ) : item}
-                          </Text>
-                        );
-                      })}
-                    </Stack>
-                  </Alert>
-                ) : null}
+                            ? 'activity-worship-order'
+                            : undefined,
+                      }))}
+                      itemsLabel={t.scheduling.attentionListLabel}
+                    />
+                  ) : null}
 
-                {(activity.category
-                  || activity.location
-                  || activity.description) ? (
-                  <Card withBorder radius="md" padding="md">
-                    <Stack gap={4}>
-                      {activity.category || activity.location ? (
-                        <Group gap="xs" wrap="wrap">
-                          {activity.category ? (
-                            <Text size="sm" fw={600}>
-                              {activity.category}
-                            </Text>
-                          ) : null}
-                          {activity.location ? (
-                            <Text size="sm">{activity.location}</Text>
-                          ) : null}
-                        </Group>
-                      ) : null}
-                      {activity.description ? (
-                        <Text size="sm" c="dimmed">
-                          {activity.description}
-                        </Text>
-                      ) : null}
-                    </Stack>
-                  </Card>
-                ) : null}
-
-                {orderedDepartments.map((department) => (
-                  <Card
-                    key={department.id}
-                    id={`department-${department.id}`}
-                    withBorder
-                    radius="md"
-                    padding="md"
-                  >
-                    <Stack gap="sm">
-                      <Text size="md" fw={700} component="h3">
-                        {department.name}
-                      </Text>
-
-                      {department.positions.length === 0
-                      && (department.group_assignments ?? []).length === 0 ? (
-                        <Text size="sm" c="dimmed">
-                          {t.scheduling.noPositions}
-                        </Text>
-                      ) : department.positions.length > 0 ? (
-                        department.positions.map((position) => (
-                          <Stack key={position.id} gap={4}>
-                            <Group gap={6} align="baseline">
-                              <Text size="sm" fw={600}>
-                                {position.function}
-                              </Text>
-                              <Text size="xs" c="dimmed">
-                                {formatVacancyCount(position.required, {
-                                  one: t.scheduling.positionVacancyOne,
-                                  many: t.scheduling.positionVacancyMany,
-                                })}
-                              </Text>
-                            </Group>
-                            {position.team ? (
-                              <Text size="xs" c="dimmed">
-                                {position.team}
-                              </Text>
-                            ) : null}
-                            {position.people.map((person) => {
-                              const config =
-                                PARTICIPATION_BADGE[person.status];
-                              const canAct = Boolean(
-                                person.can_update_status
-                                && activity.scale?.status === 'PUBLISHED',
-                              );
-                              return (
-                                <Stack
-                                  key={person.participation}
-                                  gap={6}
-                                  style={{ minWidth: 0 }}
-                                >
-                                  <Group
-                                    justify="space-between"
-                                    wrap="wrap"
-                                    gap="xs"
-                                  >
-                                    <Group gap="xs" wrap="nowrap">
-                                      <Avatar
-                                        src={person.photo_url ?? undefined}
-                                        name={person.name}
-                                        alt=""
-                                        size={36}
-                                        radius="xl"
-                                        aria-hidden="true"
-                                        data-testid={`avatar-${person.participation}`}
-                                      />
-                                      <Stack gap={2} style={{ minWidth: 0 }}>
-                                        <Text size="sm">{person.name}</Text>
-                                        {person.source === 'LEADER'
-                                          && person.status === 'CONFIRMED' ? (
-                                          <Badge
-                                            color="teal"
-                                            variant="light"
-                                            size="xs"
-                                          >
-                                            {t.scheduling.confirmedByLeader}
-                                          </Badge>
-                                        ) : null}
-                                      </Stack>
-                                    </Group>
-                                    <Badge
-                                      color={config.color}
-                                      variant="light"
-                                      size="sm"
-                                      leftSection={config.icon}
-                                    >
-                                      {person.status_label}
-                                    </Badge>
-                                  </Group>
-                                  {canAct
-                                  && (person.status === 'PENDING'
-                                    || person.status === 'CONFIRMED') ? (
-                                    <Box
-                                      role="group"
-                                      aria-label={t.scheduling
-                                        .personActionsLabel.replace(
-                                          '{name}', person.name,
-                                        )}
-                                      style={{
-                                        marginLeft: 44,
-                                        paddingLeft: 12,
-                                        borderLeft:
-                                          '2px solid var(--mantine-color-default-border)',
-                                      }}
-                                    >
-                                      <Group gap="xs" wrap="wrap">
-                                        {person.status === 'PENDING' ? (
-                                          <Button
-                                            size="xs"
-                                            variant="light"
-                                            color="green"
-                                            leftSection={
-                                              <IconCheck
-                                                size={14}
-                                                aria-hidden="true"
-                                              />
-                                            }
-                                            loading={
-                                              busyParticipation
-                                              === person.participation
-                                            }
-                                            aria-label={t.scheduling
-                                              .confirmPresenceAria.replace(
-                                                '{name}', person.name,
-                                              )}
-                                            onClick={() => confirmPresence(
-                                              person.participation,
-                                              person.name,
-                                            )}
-                                            style={{ minHeight: 48 }}
-                                          >
-                                            {t.scheduling.confirmPresenceAction}
-                                          </Button>
-                                        ) : (
-                                          <Button
-                                            size="xs"
-                                            variant="light"
-                                            color="gray"
-                                            leftSection={
-                                              <IconRefresh
-                                                size={14}
-                                                aria-hidden="true"
-                                              />
-                                            }
-                                            loading={
-                                              busyParticipation
-                                              === person.participation
-                                            }
-                                            aria-label={t.scheduling
-                                              .undoConfirmationAria.replace(
-                                                '{name}', person.name,
-                                              )}
-                                            onClick={() => undoParticipation(
-                                              person.participation,
-                                            )}
-                                            style={{ minHeight: 48 }}
-                                          >
-                                            {t.scheduling.undoAction}
-                                          </Button>
-                                        )}
-                                        <Button
-                                          size="xs"
-                                          variant="subtle"
-                                          color="orange"
-                                          leftSection={
-                                            <IconUserX
-                                              size={14}
-                                              aria-hidden="true"
-                                            />
-                                          }
-                                          aria-label={t.scheduling
-                                            .registerAbsenceAria.replace(
-                                              '{name}', person.name,
-                                            )}
-                                          onClick={() => openAbsence(
-                                            'participation',
-                                            person.participation,
-                                            person.name,
-                                          )}
-                                          style={{ minHeight: 48 }}
-                                        >
-                                          {t.scheduling.registerAbsenceAction}
-                                        </Button>
-                                      </Group>
-                                    </Box>
-                                  ) : null}
-                                </Stack>
-                              );
-                            })}
-                            {Array.from({
-                              length: Math.max(
-                                position.required - position.filled,
-                                0,
-                              ),
-                            }).map((_, index) => (
-                              <Group
-                                key={`open-${position.id}-${index}`}
-                                gap="xs"
-                                wrap="nowrap"
-                              >
-                                <Box
-                                  style={{
-                                    width: 36,
-                                    height: 36,
-                                    borderRadius: '50%',
-                                    border:
-                                      '1px dashed '
-                                      + 'var(--mantine-color-default-border)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: 'var(--mantine-color-dimmed)',
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <IconUserPlus
-                                    size={16}
-                                    aria-hidden="true"
-                                  />
-                                </Box>
-                                <Text size="sm" c="dimmed">
-                                  {t.scheduling.positionOpenSlot}
-                                </Text>
-                              </Group>
-                            ))}
-                          </Stack>
-                        ))
-                      ) : null}
-                      {(department.group_assignments ?? []).map((group) => {
-                        const groupName = t.scheduling.groupUnitName.replace(
-                          '{name}', group.team_name,
-                        );
-                        const config = PARTICIPATION_BADGE[group.status];
-                        const canAct = Boolean(
-                          group.can_update_status
-                          && activity.scale?.status === 'PUBLISHED',
-                        );
-                        return (
-                          <Stack key={`group-${group.id}`} gap={6}>
-                            <Group
-                              justify="space-between"
-                              wrap="wrap"
-                              gap="xs"
-                            >
-                              <Group gap="xs" wrap="nowrap">
-                                <ThemeIcon
-                                  variant="light"
-                                  color="grape"
-                                  size={36}
-                                  radius="xl"
-                                >
-                                  <IconUsers size={18} aria-hidden="true" />
-                                </ThemeIcon>
-                                <Stack gap={2} style={{ minWidth: 0 }}>
-                                  <Text size="sm" fw={600}>
-                                    {groupName}
-                                  </Text>
-                                  {group.source === 'LEADER'
-                                    && group.status === 'CONFIRMED' ? (
-                                    <Badge
-                                      color="teal"
-                                      variant="light"
-                                      size="xs"
-                                    >
-                                      {t.scheduling.confirmedByLeader}
-                                    </Badge>
-                                  ) : null}
-                                </Stack>
-                              </Group>
-                              <Badge
-                                color={config.color}
-                                variant="light"
-                                size="sm"
-                                leftSection={config.icon}
-                              >
-                                {group.status_label}
-                              </Badge>
-                            </Group>
-                            {canAct
-                            && (group.status === 'PENDING'
-                              || group.status === 'CONFIRMED') ? (
-                              <Box
-                                role="group"
-                                aria-label={t.scheduling
-                                  .personActionsLabel.replace(
-                                    '{name}', groupName,
-                                  )}
-                                style={{
-                                  marginLeft: 44,
-                                  paddingLeft: 12,
-                                  borderLeft:
-                                    '2px solid var(--mantine-color-default-border)',
-                                }}
-                              >
-                                <Group gap="xs" wrap="wrap">
-                                  {group.status === 'PENDING' ? (
-                                    <Button
-                                      size="xs"
-                                      variant="light"
-                                      color="green"
-                                      leftSection={
-                                        <IconCheck
-                                          size={14}
-                                          aria-hidden="true"
-                                        />
-                                      }
-                                      loading={busyGroupAssignment === group.id}
-                                      aria-label={t.scheduling
-                                        .confirmPresenceAria.replace(
-                                          '{name}', groupName,
-                                        )}
-                                      onClick={() => confirmGroupPresence(
-                                        group.id,
-                                        groupName,
-                                      )}
-                                      style={{ minHeight: 48 }}
-                                    >
-                                      {t.scheduling.confirmPresenceAction}
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      size="xs"
-                                      variant="light"
-                                      color="gray"
-                                      leftSection={
-                                        <IconRefresh
-                                          size={14}
-                                          aria-hidden="true"
-                                        />
-                                      }
-                                      loading={busyGroupAssignment === group.id}
-                                      aria-label={t.scheduling
-                                        .undoConfirmationAria.replace(
-                                          '{name}', groupName,
-                                        )}
-                                      onClick={() => undoGroupAssignment(
-                                        group.id,
-                                      )}
-                                      style={{ minHeight: 48 }}
-                                    >
-                                      {t.scheduling.undoAction}
-                                    </Button>
-                                  )}
-                                  <Button
-                                    size="xs"
-                                    variant="subtle"
-                                    color="orange"
-                                    leftSection={
-                                      <IconUserX
-                                        size={14}
-                                        aria-hidden="true"
-                                      />
-                                    }
-                                    aria-label={t.scheduling
-                                      .registerAbsenceAria.replace(
-                                        '{name}', groupName,
-                                      )}
-                                    onClick={() => openAbsence(
-                                      'group',
-                                      group.id,
-                                      groupName,
-                                    )}
-                                    style={{ minHeight: 48 }}
-                                  >
-                                    {t.scheduling.registerAbsenceAction}
-                                  </Button>
-                                </Group>
-                              </Box>
-                            ) : null}
-                          </Stack>
-                        );
-                      })}
-                    </Stack>
-                  </Card>
-                ))}
-
-                {activity.service_roles.length > 0
-                  || activity.can_manage_service_roles ? (
-                  <Card
-                    id="activity-service-roles"
-                    withBorder
-                    radius="md"
-                    padding="md"
-                  >
-                    <Stack gap="sm">
-                      <Group justify="space-between" align="center" wrap="wrap">
-                        <Text fw={600} component="h3">
-                          {t.scheduling.serviceRolesLabel}
-                        </Text>
-                        {activity.can_manage_service_roles ? (
-                          <Button
-                            variant="light"
-                            size="xs"
-                            leftSection={
-                              <IconEdit size={14} aria-hidden="true" />
-                            }
-                            onClick={openServiceRoles}
-                            style={{ minHeight: 48 }}
-                          >
-                            {t.scheduling.editServiceRolesAction}
-                          </Button>
-                        ) : null}
-                      </Group>
-                      {activity.service_roles.length > 0 ? (
+                  {leadershipRoles.length > 0 ? (
+                    <section
+                      className="sched-card"
+                      data-testid="worship-leadership"
+                    >
+                      <div className="sched-card-body">
                         <ServiceRoleList
-                          roles={activity.service_roles}
+                          roles={leadershipRoles}
                           withBorder={false}
                         />
-                      ) : (
-                        <Text size="sm" c="dimmed">
-                          {t.scheduling.serviceRolesEmpty}
-                        </Text>
-                      )}
-                    </Stack>
-                  </Card>
-                ) : null}
+                      </div>
+                    </section>
+                  ) : null}
 
-                {activity.scale ? (
-                  <Group gap="xs">
-                    <Badge variant="light" color="gray" size="lg">
-                      {t.scheduling.scaleLabel}: {t.scheduling.exportVersion}{' '}
-                      {activity.scale.version} · {activity.scale.status_label}
-                    </Badge>
-                  </Group>
-                ) : null}
-              </>
+                  {sequence ? (
+                    <>
+                      <section
+                        id="activity-worship-order"
+                        className="sched-card"
+                        data-testid="worship-order"
+                        aria-label={t.scheduling.worshipOrder}
+                      >
+                        <div className="sched-card-head">
+                          <h3 className="sched-card-title">
+                            {t.scheduling.worshipOrder}
+                          </h3>
+                          {activity.can_manage_service_roles ? (
+                            <button
+                              type="button"
+                              className="sched-btn sched-btn--ghost sched-btn--sm"
+                              onClick={openServiceRoles}
+                              style={{ minHeight: 48, marginLeft: 'auto' }}
+                            >
+                              <IconEdit size={14} aria-hidden="true" />
+                              {t.scheduling.editServiceRolesAction}
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="sched-card-body">
+                          {sequence.moments.length > 0 ? (
+                            <div
+                              className="sched-moment-list"
+                              data-testid="worship-moment-list"
+                            >
+                              {sequence.moments.map((moment) => {
+                                if (moment.kind === 'SERVICE_ROLE') {
+                                  const role = moment.role.presentation_order
+                                    === moment.order
+                                    ? moment.role
+                                    : {
+                                      ...moment.role,
+                                      presentation_order: moment.order,
+                                    };
+                                  return (
+                                    <div
+                                      key={moment.key}
+                                      className="sched-moment"
+                                      data-testid="worship-moment"
+                                      data-kind="SERVICE_ROLE"
+                                    >
+                                      <ServiceRoleList
+                                        roles={[role]}
+                                        withBorder={false}
+                                      />
+                                    </div>
+                                  );
+                                }
+                                const isAnchor = firstMomentKeyByDept.get(
+                                  moment.department.id,
+                                ) === moment.key;
+                                const deptColor = moment.department.color
+                                  || 'var(--primary)';
+                                return (
+                                  <div
+                                    key={moment.key}
+                                    id={isAnchor
+                                      ? `department-${moment.department.id}`
+                                      : undefined}
+                                    className="sched-moment"
+                                    data-testid="worship-moment"
+                                    data-kind="TEAM"
+                                  >
+                                    {moment.positions.length > 0 ? (
+                                      <div className="sched-slot-group">
+                                        <div className="sched-grp-row">
+                                          {moment.order != null ? (
+                                            <OrderBadge
+                                              order={moment.order}
+                                              name={moment.name}
+                                              size="sm"
+                                            />
+                                          ) : null}
+                                          <span className="sched-grp-name">
+                                            {moment.name}
+                                          </span>
+                                          <span className="sched-grp-meta">
+                                            <span aria-hidden="true">·</span>
+                                            <span
+                                              className="sched-tag sched-dept-tag"
+                                              style={{
+                                                '--dept-color': deptColor,
+                                              } as React.CSSProperties}
+                                            >
+                                              <span
+                                                className="sched-dot"
+                                                aria-hidden="true"
+                                                style={{
+                                                  backgroundColor: deptColor,
+                                                }}
+                                              />
+                                              {moment.department.name}
+                                            </span>
+                                          </span>
+                                        </div>
+                                        {moment.positions.map(
+                                          renderDetailPosition,
+                                        )}
+                                      </div>
+                                    ) : null}
+                                    {moment.groupAssignments.map((group) => (
+                                      renderGroupAssignmentRow(
+                                        group,
+                                        moment.department.name,
+                                        deptColor,
+                                      )
+                                    ))}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div
+                              className="sched-empty-state"
+                              data-testid="worship-order-empty"
+                            >
+                              <span
+                                className="sched-empty-icon"
+                                aria-hidden="true"
+                              >
+                                <IconCalendarEvent size={20} />
+                              </span>
+                              <p className="sched-empty-title">
+                                {activity.requires_scale
+                                  ? t.scheduling.worshipMomentsEmptyTitle
+                                  : t.scheduling.worshipMomentsNoScaleTitle}
+                              </p>
+                              <p className="sched-empty-text">
+                                {!activity.requires_scale
+                                  ? t.scheduling.worshipMomentsNoScaleText
+                                  : activity.scale
+                                    ? t.scheduling
+                                      .worshipMomentsMountedEmptyText
+                                    : t.scheduling.worshipMomentsEmptyText}
+                              </p>
+                              <div className="sched-empty-actions">
+                                {!activity.requires_scale
+                                  && activity.can_manage ? (
+                                  <button
+                                    type="button"
+                                    className="sched-btn sched-btn--secondary"
+                                    onClick={openEditActivity}
+                                    style={{ minHeight: 48 }}
+                                  >
+                                    <IconEdit
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                    {t.scheduling.editActivityAction}
+                                  </button>
+                                ) : null}
+                                {activity.requires_scale
+                                  && !activity.scale
+                                  && activity.can_manage_scale ? (
+                                  <Link
+                                    href={editHref}
+                                    className="sched-btn sched-btn--primary"
+                                    style={{
+                                      minHeight: 48,
+                                      textDecoration: 'none',
+                                    }}
+                                  >
+                                    <IconEdit
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                    {t.scheduling.manageScaleAction}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+
+                      <section
+                        className="sched-card"
+                        data-testid="worship-other-outside"
+                      >
+                        <div className="sched-card-head">
+                          <h3 className="sched-card-title">
+                            {t.scheduling.departmentsLabel}
+                          </h3>
+                        </div>
+                        <div className="sched-card-body">
+                          {sequence.fallbackDepartments.length > 0
+                            || otherOutOfOrderRoles.length > 0 ? (
+                            <>
+                              {otherOutOfOrderRoles.length > 0 ? (
+                                <ServiceRoleList
+                                  roles={otherOutOfOrderRoles}
+                                  withBorder={false}
+                                />
+                              ) : null}
+                              {sequence.fallbackDepartments.map((entry) => (
+                                <div
+                                  key={entry.department.id}
+                                  id={!unifiedMomentDeptIds.has(
+                                    entry.department.id,
+                                  )
+                                    ? `department-${entry.department.id}`
+                                    : undefined}
+                                  className="sched-fallback-dept"
+                                >
+                                  <div className="sched-dept-head">
+                                    <span
+                                      className="sched-dot"
+                                      aria-hidden="true"
+                                      style={{
+                                        backgroundColor:
+                                          entry.department.color
+                                          || 'var(--primary)',
+                                      }}
+                                    />
+                                    <span className="sched-dept-name">
+                                      {entry.department.name}
+                                    </span>
+                                    {entry.departmentAssignments.map(
+                                      renderDepartmentAssignmentInline,
+                                    )}
+                                  </div>
+                                  {entry.positions.map(
+                                    renderDetailPosition,
+                                  )}
+                                  {withoutGroupUnitsForPositions(
+                                    entry.positions,
+                                    entry.groupAssignments,
+                                  ).map((group) => (
+                                    renderGroupAssignmentRow(
+                                      group,
+                                      entry.department.name,
+                                      entry.department.color,
+                                    )
+                                  ))}
+                                  {entry.positions.length === 0
+                                    && entry.groupAssignments.length === 0
+                                    && entry.departmentAssignments.length
+                                      === 0 ? (
+                                    <p className="sched-meta">
+                                      {t.scheduling.noPositions}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </>
+                          ) : (
+                            <div
+                              className="sched-empty-state"
+                              data-testid="activity-departments-empty"
+                            >
+                              <span
+                                className="sched-empty-icon"
+                                aria-hidden="true"
+                              >
+                                <IconUsers size={20} />
+                              </span>
+                              <p className="sched-empty-title">
+                                {activity.requires_scale
+                                  ? t.scheduling
+                                    .activityDepartmentsEmptyTitle
+                                  : t.scheduling
+                                    .activityDepartmentsNoScaleTitle}
+                              </p>
+                              <p className="sched-empty-text">
+                                {!activity.requires_scale
+                                  ? t.scheduling
+                                    .activityDepartmentsNoScaleText
+                                  : activity.scale
+                                    ? t.scheduling
+                                      .activityDepartmentsMountedEmptyText
+                                    : t.scheduling
+                                      .activityDepartmentsEmptyText}
+                              </p>
+                              <div className="sched-empty-actions">
+                                {!activity.requires_scale
+                                  && activity.can_manage ? (
+                                  <button
+                                    type="button"
+                                    className="sched-btn sched-btn--secondary"
+                                    onClick={openEditActivity}
+                                    style={{ minHeight: 48 }}
+                                  >
+                                    <IconEdit
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                    {t.scheduling.editActivityAction}
+                                  </button>
+                                ) : null}
+                                {activity.requires_scale
+                                  && !activity.scale
+                                  && activity.can_manage_scale ? (
+                                  <Link
+                                    href={editHref}
+                                    className="sched-btn sched-btn--primary"
+                                    style={{
+                                      minHeight: 48,
+                                      textDecoration: 'none',
+                                    }}
+                                  >
+                                    <IconEdit
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                    {t.scheduling.manageScaleAction}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    </>
+                  ) : null}
+
+                  {activity.scale ? (
+                    <p className="sched-meta-foot">
+                      {(activity.scale.status === 'PUBLISHED'
+                        ? t.scheduling.publishedVersionLabel
+                        : t.scheduling.draftVersionLabel
+                      ).replace('{version}', String(activity.scale.version))}
+                      {activity.scale.updated_at
+                        ? ` · ${t.scheduling.exportUpdatedAt} ${
+                          formatUpdatedAt(activity.scale.updated_at)
+                        }`
+                        : ''}
+                    </p>
+                  ) : null}
+                </>
               )
             ) : null}
           </Stack>
@@ -944,35 +1541,135 @@ export default function EscalaAtividadePage() {
           <Modal
             opened={serviceRolesOpen}
             onClose={() => setServiceRolesOpen(false)}
-            title={t.scheduling.serviceRolesEditTitle}
+            title={(
+              <>
+                <span className="sched-modal-title-text">
+                  {t.scheduling.serviceRolesEditTitle}
+                </span>
+                <span className="sched-modal-sub">
+                  {t.scheduling.serviceRolesEditDescription}
+                </span>
+              </>
+            )}
             size="lg"
+            centered
+            classNames={{
+              content: 'scheduling-surface sched-modal-content',
+              header: 'sched-modal-header',
+              title: 'sched-modal-title',
+              body: 'sched-modal-body',
+              close: 'sched-modal-close',
+            }}
             closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
           >
-            <Stack gap="md">
+            <div className="sched-modal-stack">
               <ServiceRolesEditor
                 roles={serviceRoleDrafts}
                 onChange={setServiceRoleDrafts}
               />
               {serviceRoleError ? (
-                <Alert color="red">{serviceRoleError}</Alert>
+                <Alert color="red" className="sched-modal-alert">
+                  {serviceRoleError}
+                </Alert>
               ) : null}
-              <Group justify="flex-end" gap="sm">
-                <Button
-                  variant="default"
+              <div className="sched-modal-foot">
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--secondary"
                   onClick={() => setServiceRolesOpen(false)}
                   style={{ minHeight: 48 }}
                 >
                   {t.scheduling.cancelAction}
-                </Button>
-                <Button
+                </button>
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--primary"
                   onClick={saveServiceRoles}
-                  loading={savingServiceRoles}
+                  disabled={savingServiceRoles}
                   style={{ minHeight: 48 }}
                 >
-                  {t.scheduling.serviceRolesSaveAction}
-                </Button>
-              </Group>
-            </Stack>
+                  {savingServiceRoles
+                    ? t.scheduling.savingScale
+                    : t.scheduling.serviceRolesSaveAction}
+                </button>
+              </div>
+            </div>
+          </Modal>
+
+          <Modal
+            opened={editActivityOpen}
+            onClose={() => setEditActivityOpen(false)}
+            title={(
+              <>
+                <span className="sched-modal-title-text">
+                  {t.scheduling.editActivityTitle}
+                </span>
+                <span className="sched-modal-sub">
+                  {t.scheduling.editActivityDescription}
+                </span>
+              </>
+            )}
+            size="md"
+            centered
+            classNames={{
+              content: 'scheduling-surface sched-modal-content',
+              header: 'sched-modal-header',
+              title: 'sched-modal-title',
+              body: 'sched-modal-body',
+              close: 'sched-modal-close',
+            }}
+            closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+          >
+            <div className="sched-modal-stack">
+              {activity ? (
+                <p className="sched-modal-text">
+                  <strong>{activity.title}</strong>
+                </p>
+              ) : null}
+              <Switch
+                label={t.scheduling.requiresScaleLabel}
+                description={t.scheduling.requiresScaleToggleDescription}
+                checked={editRequiresScale}
+                onChange={(event) => setEditRequiresScale(
+                  event.currentTarget.checked,
+                )}
+                size="md"
+                classNames={EDIT_SWITCH_CLASS_NAMES}
+                data-testid="edit-requires-scale"
+              />
+              {activity?.requires_scale && !editRequiresScale
+                && activity?.scale ? (
+                <div className="sched-modal-warning">
+                  {t.scheduling.requiresScaleOffWarning}
+                </div>
+              ) : null}
+              {editActivityError ? (
+                <div className="sched-modal-error" role="alert">
+                  {editActivityError}
+                </div>
+              ) : null}
+              <div className="sched-modal-foot">
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--secondary"
+                  onClick={() => setEditActivityOpen(false)}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.cancelAction}
+                </button>
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--primary"
+                  onClick={saveActivity}
+                  disabled={savingActivity}
+                  style={{ minHeight: 48 }}
+                >
+                  {savingActivity
+                    ? t.scheduling.savingScale
+                    : t.scheduling.saveChangesAction}
+                </button>
+              </div>
+            </div>
           </Modal>
 
           <AbsenceNoticeSheet

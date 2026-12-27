@@ -50,8 +50,8 @@ describe('ServiceRoleList', () => {
     const rows = renderRoles();
 
     expect(within(rows[0]).getByText('Dirigente do culto')).toBeTruthy();
-    expect(within(rows[0]).getByText('Departamento')).toBeTruthy();
     expect(within(rows[0]).getByText('Missões')).toBeTruthy();
+    expect(within(rows[0]).queryByText('Departamento')).toBeNull();
     expect(
       within(rows[0]).getByText('Pessoa Fictícia 1'),
     ).toBeTruthy();
@@ -70,28 +70,79 @@ describe('ServiceRoleList', () => {
     expect(
       within(rows[1]).getByText('Dirigente de mocidade'),
     ).toBeTruthy();
-    expect(within(rows[1]).getByText('Departamento')).toBeTruthy();
     expect(within(rows[1]).getByText('Mocidade')).toBeTruthy();
+    expect(within(rows[1]).queryByText('Departamento')).toBeNull();
     expect(
       within(rows[1]).queryByTestId('service-role-assigned-2'),
     ).toBeNull();
   });
 
-  it('mostra pessoa e equipe com badges próprios', () => {
+  it('mostra pessoa abaixo da função e alvo de grupo sem badge de tipo', () => {
     const rows = renderRoles();
 
     expect(within(rows[2]).getByText('Preletor')).toBeTruthy();
-    expect(within(rows[2]).getByText('Pessoa')).toBeTruthy();
+    expect(within(rows[2]).queryByText('Pessoa')).toBeNull();
     expect(
       within(rows[2]).getByText('Pessoa Visitante Fictícia'),
     ).toBeTruthy();
+    expect(
+      within(rows[2]).getByTestId('service-role-assigned-3'),
+    ).toBeTruthy();
 
     expect(within(rows[3]).getByText('Ofertório')).toBeTruthy();
-    expect(within(rows[3]).getByText('Grupo')).toBeTruthy();
+    expect(within(rows[3]).queryByText('Grupo')).toBeNull();
     expect(within(rows[3]).getByText('Transmissão')).toBeTruthy();
     expect(
       within(rows[3]).queryByText('Departamento'),
     ).toBeNull();
+  });
+
+  it('mostra pessoa opcional e observação no alvo grupo', () => {
+    const roles: SchedulingServiceRoleView[] = [
+      {
+        id: 9,
+        name: 'Ofertório',
+        person: 'Diáconos',
+        target_type: 'TEAM',
+        department_name: '',
+        assigned_member_name: 'Pessoa Fictícia 8',
+        team_name: 'Diáconos',
+        notes: 'palavra no ofertório',
+      },
+    ];
+    renderWithProviders(<ServiceRoleList roles={roles} />);
+    const row = screen.getByTestId('service-role-row');
+
+    expect(within(row).getByText('Ofertório')).toBeTruthy();
+    expect(within(row).queryByText('Grupo')).toBeNull();
+    expect(within(row).getByText('Diáconos')).toBeTruthy();
+    expect(within(row).getByText('Pessoa Fictícia 8')).toBeTruthy();
+    expect(within(row).getByTestId('service-role-assigned-9')).toBeTruthy();
+    const note = within(row).getByText('palavra no ofertório');
+    expect(note).toBeTruthy();
+    expect(note.closest('.sched-role-assignee')?.textContent)
+      .toContain('Pessoa Fictícia 8');
+  });
+
+  it('mostra foto do membro quando disponível', () => {
+    renderWithProviders(
+      <ServiceRoleList
+        roles={[{
+          id: 12,
+          name: 'Preletor',
+          person: 'Pessoa Fictícia 1',
+          target_type: 'MEMBER',
+          department_name: '',
+          assigned_member_name: '',
+          member_photo_url: '/media/ficticia.jpg',
+        }]}
+      />,
+    );
+    const row = screen.getByTestId('service-role-row');
+    expect(within(row).queryByText('Pessoa')).toBeNull();
+    expect(
+      row.querySelector('img')?.getAttribute('src'),
+    ).toBe('/media/ficticia.jpg');
   });
 
   it('não usa os termos proibidos do contrato visual', () => {

@@ -17,6 +17,7 @@ import {
 import {
   IconChevronDown,
   IconChevronRight,
+  IconPencil,
   IconPlus,
   IconSearch,
   IconUserPlus,
@@ -263,12 +264,12 @@ export default function DepartmentPeopleSection({
               <Text size="sm" fw={600}>
                 {person.name || person.manual_name}
               </Text>
-              {person.source === 'MANUAL' ? (
-                <Badge size="xs" variant="light" color="orange">
-                  {t.scheduling.manualRegistration}
-                </Badge>
-              ) : null}
             </Group>
+            {person.source === 'MANUAL' ? (
+              <Text size="xs" c="dimmed">
+                {t.scheduling.manualRegistration}
+              </Text>
+            ) : null}
             {functionBadges(person)}
             {derivedFunctionName(person) ? (
               <Text size="xs" c="dimmed">
@@ -281,8 +282,9 @@ export default function DepartmentPeopleSection({
         </Group>
         {canManage ? (
           <Button
-            variant="light"
-            size="xs"
+            variant="subtle"
+            size="sm"
+            leftSection={<IconPencil size={15} aria-hidden="true" />}
             onClick={() => onEdit(person)}
             style={{ minHeight: 48 }}
           >
@@ -371,27 +373,27 @@ export default function DepartmentPeopleSection({
             <Text component="h2" fw={700} size="lg">
               {t.scheduling.peopleTitle}
             </Text>
-            <Badge variant="light" color="gray">
+            <Text size="sm" c="dimmed" data-testid="department-people-count">
               {filteredPeople.length}
-            </Badge>
+            </Text>
           </Group>
         </div>
         {canManage ? (
           <Group gap="sm" wrap="wrap">
+            <Button
+              variant="default"
+              leftSection={<IconPlus size={18} aria-hidden="true" />}
+              onClick={onImport}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.importMembers}
+            </Button>
             <Button
               leftSection={<IconUserPlus size={18} aria-hidden="true" />}
               onClick={onAdd}
               style={{ minHeight: 48 }}
             >
               {t.scheduling.addCollaborator}
-            </Button>
-            <Button
-              variant="light"
-              leftSection={<IconPlus size={18} aria-hidden="true" />}
-              onClick={onImport}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.importMembers}
             </Button>
           </Group>
         ) : null}
@@ -568,6 +570,7 @@ export default function DepartmentPeopleSection({
           : ''}
         size="md"
         closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+        classNames={{ content: 'scheduling-surface' }}
       >
         <Stack gap="md">
           <Text size="sm">

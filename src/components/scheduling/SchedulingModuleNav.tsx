@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Box, Group, Text } from '@mantine/core';
 import {
   IconBuildingChurch,
   IconCalendarEvent,
@@ -14,57 +13,69 @@ import { useLanguage } from '../../i18n';
 interface SchedulingModuleNavProps {
   departmentId?: number | string | null;
   showChurchTab?: boolean;
+  noticesCount?: number;
 }
 
+type NavItem = {
+  href: string;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }>;
+  badge?: number;
+};
+
 /**
- * Navegação do módulo: abas no desktop e barra inferior no mobile.
- * Rótulos textuais e alvos de 48 px; a página atual é marcada por aria-current.
+ * Navegação do módulo em dois grupos: trabalho (Agenda da igreja,
+ * Departamentos) × pessoal/registro (Minhas escalas, Avisos, Histórico).
+ * No mobile mantém a barra inferior com os mesmos destinos e alvos de 48 px.
  */
 export default function SchedulingModuleNav({
   showChurchTab = true,
+  noticesCount,
 }: SchedulingModuleNavProps) {
   const { t } = useLanguage();
   const router = useRouter();
 
-  const items = [
-    ...(showChurchTab
-      ? [
-          {
-            href: '/escalas',
-            label: t.scheduling.churchTab,
-            icon: IconBuildingChurch,
-          },
-        ]
-      : []),
-    ...(showChurchTab
-      ? [
-          {
-            href: '/escalas/departamentos',
-            label: t.scheduling.departmentTab,
-            icon: IconUsers,
-          },
-        ]
-      : []),
+  const workItems: NavItem[] = showChurchTab
+    ? [
+        {
+          href: '/escalas',
+          label: t.scheduling.churchAgenda,
+          shortLabel: t.scheduling.navShortAgenda,
+          icon: IconBuildingChurch,
+        },
+        {
+          href: '/escalas/departamentos',
+          label: t.scheduling.departmentsLabel,
+          shortLabel: t.scheduling.navShortDepartment,
+          icon: IconUsers,
+        },
+      ]
+    : [];
+
+  const personalItems: NavItem[] = [
     {
       href: '/escalas/minhas',
       label: t.scheduling.mySchedules,
+      shortLabel: t.scheduling.navShortMySchedules,
       icon: IconCalendarEvent,
     },
     {
       href: '/escalas/avisos',
       label: t.scheduling.notices,
+      shortLabel: t.scheduling.navShortNotices,
       icon: IconSpeakerphone,
+      badge: noticesCount && noticesCount > 0 ? noticesCount : undefined,
     },
     {
       href: '/escalas/historico',
       label: t.scheduling.history,
+      shortLabel: t.scheduling.navShortHistory,
       icon: IconHistory,
     },
   ];
+  const items = [...workItems, ...personalItems];
 
-  // Quem entrou pelas próprias escalas (membro/voluntário) não pode ver as
-  // abas de gestão do módulo; o contexto `entry=member` precisa acompanhar
-  // os links para continuar valendo em Avisos, Histórico etc.
   const memberEntry = !showChurchTab;
   const linkHref = (href: string) => (
     memberEntry ? `${href}?entry=member` : href
@@ -89,10 +100,7 @@ export default function SchedulingModuleNav({
     return router.pathname.startsWith(href);
   };
 
-  const renderItem = (
-    item: (typeof items)[number],
-    mobile: boolean,
-  ) => {
+  const renderDesktopItem = (item: NavItem) => {
     const active = isActive(item.href);
     const Icon = item.icon;
     return (
@@ -100,39 +108,22 @@ export default function SchedulingModuleNav({
         key={item.href}
         href={linkHref(item.href)}
         aria-current={active ? 'page' : undefined}
-        style={{
-          display: 'flex',
-          flexDirection: mobile ? 'column' : 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 4,
-          minHeight: 48,
-          minWidth: mobile ? 56 : undefined,
-          padding: mobile ? '6px 8px' : '8px 14px',
-          borderRadius: 'var(--mantine-radius-md)',
-          textDecoration: 'none',
-          color: active
-            ? 'var(--mantine-primary-color-filled)'
-            : 'var(--mantine-color-dimmed)',
-          backgroundColor: active
-            ? 'var(--mantine-primary-color-light)'
-            : 'transparent',
-          fontWeight: active ? 600 : 400,
-        }}
+        className={`sched-mnav-item${active ? ' is-active' : ''}`}
+        style={{ minHeight: 48 }}
       >
-        <Icon size={20} aria-hidden="true" />
-        <Text size={mobile ? 'xs' : 'sm'} component="span">
-          {item.label}
-        </Text>
+        <Icon size={15} aria-hidden={true} />
+        <span>{item.label}</span>
+        {item.badge ? (
+          <span className="sched-nav-count" aria-hidden="true">
+            {item.badge}
+          </span>
+        ) : null}
       </Link>
     );
   };
 
   return (
     <>
-      {/* Reserva o espaço da barra fixa no fim do documento. O padding fica
-          no body porque a barra é renderizada no topo da página, junto ao
-          cabeçalho, e um espaçador em fluxo aqui abriria um vão no topo. */}
       <style>{`
         .scheduling-surface {
           --mantine-color-dimmed: var(--mantine-color-gray-7);
@@ -146,15 +137,31 @@ export default function SchedulingModuleNav({
           }
         }
       `}</style>
-      <Box component="nav" aria-label={t.scheduling.moduleNav} visibleFrom="sm">
-        <Group gap="xs" wrap="wrap">
-          {items.map((item) => renderItem(item, false))}
-        </Group>
-      </Box>
-      <Box
-        component="nav"
+      <nav
         aria-label={t.scheduling.moduleNav}
-        hiddenFrom="sm"
+        className="sched-module-nav"
+      >
+        <div
+          role="group"
+          aria-label={t.scheduling.moduleNavWork}
+          style={{ display: 'flex', alignItems: 'center' }}
+        >
+          {workItems.map(renderDesktopItem)}
+        </div>
+        {workItems.length > 0 ? (
+          <span className="sched-mnav-sep" aria-hidden="true" />
+        ) : null}
+        <div
+          role="group"
+          aria-label={t.scheduling.moduleNavPersonal}
+          style={{ display: 'flex', alignItems: 'center' }}
+        >
+          {personalItems.map(renderDesktopItem)}
+        </div>
+      </nav>
+
+      <nav
+        aria-label={t.scheduling.moduleNav}
         data-testid="scheduling-module-nav-mobile"
         style={{
           position: 'fixed',
@@ -163,15 +170,57 @@ export default function SchedulingModuleNav({
           bottom: 0,
           zIndex: 100,
           paddingBottom: 'env(safe-area-inset-bottom)',
-          backgroundColor: 'var(--mantine-color-body)',
-          borderTop: '1px solid var(--mantine-color-default-border)',
-          boxShadow: '0 -2px 8px rgba(0, 0, 0, 0.06)',
+          backgroundColor: 'var(--surface, #ffffff)',
+          borderTop: '1px solid var(--line, #dce2df)',
+          display: 'none',
         }}
+        className="sched-mobile-nav"
       >
-        <Group gap={0} justify="space-around" wrap="nowrap">
-          {items.map((item) => renderItem(item, true))}
-        </Group>
-      </Box>
+        <style>{`
+          @media (max-width: 47.99em) {
+            .sched-mobile-nav { display: grid !important; grid-template-columns: repeat(${items.length}, minmax(0, 1fr)); }
+            nav[aria-label="${t.scheduling.moduleNav}"]:not(.sched-mobile-nav) { display: none; }
+          }
+        `}</style>
+        <div
+          style={{
+            gridColumn: '1 / -1',
+            display: 'grid',
+            gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
+            alignItems: 'center',
+          }}
+        >
+          {items.map((item) => {
+            const active = isActive(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={linkHref(item.href)}
+                aria-current={active ? 'page' : undefined}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 2,
+                  minHeight: 56,
+                  padding: '6px 4px',
+                  textDecoration: 'none',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: active
+                    ? 'var(--primary-ink, #1b3e60)'
+                    : 'var(--muted, #566270)',
+                }}
+              >
+                <Icon size={18} aria-hidden={true} />
+                <span>{item.shortLabel}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </>
   );
 }

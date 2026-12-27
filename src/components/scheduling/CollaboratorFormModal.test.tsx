@@ -36,6 +36,7 @@ describe('CollaboratorFormModal', () => {
           name: 'Pessoa do Diretório',
           has_account: false,
           status: 'ACTIVE',
+          area: 'Louvor',
           already_linked: false,
         },
       ],
@@ -59,11 +60,12 @@ describe('CollaboratorFormModal', () => {
       screen.getByPlaceholderText('Digite o nome'),
       { target: { value: 'Pessoa' } },
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /buscar pessoa na igreja/i }),
-    );
 
+    expect(
+      screen.queryByRole('button', { name: /buscar pessoa da igreja/i }),
+    ).toBeNull();
     expect(await screen.findByText('Pessoa do Diretório')).toBeTruthy();
+    expect(screen.getByText('Área de atuação: Louvor')).toBeTruthy();
     expect(screen.queryByText(/acesso ao app/i)).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: /Pessoa do Diretório/i }),
@@ -94,14 +96,21 @@ describe('CollaboratorFormModal', () => {
     );
 
     fireEvent.click(screen.getByRole('radio', { name: 'Cadastro manual' }));
+    expect(
+      screen.getByText('Informe o nome para continuar.'),
+    ).toBeTruthy();
     fireEvent.change(await screen.findByLabelText('Nome'), {
       target: { value: 'Pessoa Nova Fictícia' },
     });
-    const functionsInput = screen.getAllByLabelText('Funções')
-      .find((element) => element.tagName === 'INPUT') as HTMLInputElement;
-    fireEvent.click(functionsInput);
-    fireEvent.click(await screen.findByText('Fotografia · Câmera'));
+    expect(screen.queryByText('Informe o nome para continuar.')).toBeNull();
+    const chip = screen.getByRole('button', { name: 'Fotografia · Câmera' });
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByDisplayValue('Câmera')).toBeTruthy();
+    expect(
+      screen.getByText('Será cadastrada no grupo Câmera'),
+    ).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: /salvar pessoa/i }),
     );

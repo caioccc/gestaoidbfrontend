@@ -19,7 +19,7 @@ import type {
 import { formatSchedulingTimestamp } from '../../utils/schedulingFormat';
 
 export interface AbsenceNoticeTarget {
-  kind: 'participation' | 'group';
+  kind: 'participation' | 'group' | 'department';
   id: number;
   name: string;
 }
@@ -109,6 +109,7 @@ export default function AbsenceNoticeSheet({
       onClose={onClose}
       title={title}
       size="md"
+      classNames={{ content: 'scheduling-surface' }}
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
     >
       {receipt ? (

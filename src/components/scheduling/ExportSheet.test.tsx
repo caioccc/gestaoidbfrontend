@@ -70,12 +70,11 @@ describe('ExportSheet', () => {
     );
 
     expect(await screen.findByText('Exportar escala')).toBeTruthy();
-    expect(await screen.findByText('Versão 2')).toBeTruthy();
+    expect(await screen.findAllByText(/Versão 2/)).toBeTruthy();
     expect(screen.getAllByText(/Atualizado em/).length)
       .toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getAllByText('Igreja inteira').length,
-    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('export-meta').textContent)
+      .toMatch(/^Igreja inteira · Dezembro de 2026 · Versão 2 · atualizada em /);
     expect(screen.getByText('IF')).toBeTruthy();
     expect(
       screen.getAllByText('Culto da Noite Fictício').length,
@@ -177,7 +176,7 @@ describe('ExportSheet', () => {
       />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     fireEvent.click(screen.getByRole('button', { name: /baixar pdf/i }));
     await waitFor(() => {
       expect(mocks.exportPdf).toHaveBeenCalledWith(
@@ -209,7 +208,7 @@ describe('ExportSheet', () => {
       />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     expect(screen.getByText('Cartões para a igreja')).toBeTruthy();
     fireEvent.click(screen.getByText('Matriz de coordenação'));
     expect(
@@ -238,7 +237,7 @@ describe('ExportSheet', () => {
       />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     fireEvent.click(screen.getByRole('button', { name: /baixar pdf/i }));
 
     expect(
@@ -257,7 +256,7 @@ describe('ExportSheet', () => {
       />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     fireEvent.click(screen.getByRole('button', { name: /copiar texto/i }));
 
     expect(
@@ -282,7 +281,7 @@ describe('ExportSheet', () => {
       screen.getByRole('button', { name: /tentar novamente/i }),
     );
 
-    expect(await screen.findByText('Versão 2')).toBeTruthy();
+    expect(await screen.findAllByText(/Versão 2/)).toBeTruthy();
   });
 
   it('oferece a imagem vertical para WhatsApp', async () => {
@@ -290,7 +289,7 @@ describe('ExportSheet', () => {
       <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     fireEvent.click(
       screen.getByRole('tab', { name: /imagem para whatsapp/i }),
     );
@@ -305,7 +304,7 @@ describe('ExportSheet', () => {
       <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
     );
 
-    await screen.findByText('Versão 2');
+    await screen.findAllByText(/Versão 2/);
     fireEvent.click(
       screen.getByRole('tab', { name: /texto para whatsapp/i }),
     );

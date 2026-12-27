@@ -2,9 +2,11 @@ import React from 'react';
 import Link from 'next/link';
 import { Button, Card, Group, Stack, Text } from '@mantine/core';
 import {
+  IconAlertTriangle,
   IconArrowRight,
   IconEdit,
   IconEye,
+  IconPlus,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import type {
@@ -14,6 +16,11 @@ import type {
 import { formatActivityDate } from '../../utils/schedulingFormat';
 import ActivityStatusBadge from './ActivityStatusBadge';
 import ParticipationList from './ParticipationList';
+import {
+  resolveActivityStatus,
+  serviceRoleMissing,
+  statusLabel,
+} from './statusVisuals';
 
 interface DepartmentActivityCardProps {
   activity: SchedulingActivity;
@@ -22,6 +29,13 @@ interface DepartmentActivityCardProps {
   departmentId?: number;
   /** Rótulo do botão de edição; liderança de grupo vê "Editar escala do grupo". */
   editLabel?: string;
+  /** Confirmação em um toque na própria lista de pessoas/unidades. */
+  onConfirmPerson?: (participationId: number, name: string) => void;
+  confirmBusyParticipation?: number | null;
+  onConfirmGroupAssignment?: (assignmentId: number, name: string) => void;
+  confirmBusyGroupAssignment?: number | null;
+  onConfirmDepartmentAssignment?: (assignmentId: number, name: string) => void;
+  confirmBusyDepartmentAssignment?: number | null;
 }
 
 /**
@@ -34,6 +48,12 @@ export default function DepartmentActivityCard({
   canManage,
   departmentId,
   editLabel,
+  onConfirmPerson,
+  confirmBusyParticipation,
+  onConfirmGroupAssignment,
+  confirmBusyGroupAssignment,
+  onConfirmDepartmentAssignment,
+  confirmBusyDepartmentAssignment,
 }: DepartmentActivityCardProps) {
   const { t } = useLanguage();
   const kicker = formatActivityDate(
@@ -47,7 +67,11 @@ export default function DepartmentActivityCard({
       || (department.group_assignments ?? []).length > 0
     ),
   );
-  const label = editLabel ?? t.scheduling.editScaleAction;
+  const label = editLabel ?? (
+    resolveActivityStatus(activity) === 'SCALE_NOT_MOUNTED'
+      ? t.scheduling.manageScaleAction
+      : t.scheduling.editScaleAction
+  );
   const originQuery = departmentId != null
     ? `from=department:${departmentId}`
     : '';
@@ -62,22 +86,55 @@ export default function DepartmentActivityCard({
       ? activity.departments.find((item) => item.id === departmentId)
       : undefined
   ) ?? activity.departments[0];
-  const statusLabels: Record<string, string> = {
-    READY: t.scheduling.statusReady,
-    OPEN_SLOTS: t.scheduling.statusOpenSlots,
-    PENDING_CONFIRMATION: t.scheduling.statusPendingConfirmation,
-    NO_SCALE: t.scheduling.statusNoScale,
-    CANCELLED: t.scheduling.statusCancelled,
-  };
   const primaryStatus: SchedulingActivityStatus = (
     activity.status === 'NO_SCALE' || activity.status === 'CANCELLED'
       ? activity.status
       : (scopeDepartment?.status ?? activity.status)
   );
-  const globalStatusLabel = activity.status_label
-    || statusLabels[activity.status]
-    || activity.status;
-  const showGlobalSecondary = primaryStatus !== activity.status;
+  const countSource = primaryStatus === activity.status
+    ? activity.coverage
+    : (scopeDepartment ?? activity.coverage);
+  const missingCount = Math.max(
+    countSource.required - countSource.filled,
+    0,
+  );
+  const pendingCount = countSource.pending_confirmation;
+  const globalStatus = activity.status === 'OPEN_SLOTS'
+    && serviceRoleMissing(activity)
+    ? 'SERVICE_ROLE_OPEN'
+    : activity.status;
+  const globalStatusLabel = statusLabel(globalStatus, t.scheduling, {
+    missingCount: Math.max(
+      activity.coverage.required - activity.coverage.filled,
+      0,
+    ) || undefined,
+    pendingCount: activity.coverage.pending_confirmation || undefined,
+  });
+  const showGlobalSecondary = primaryStatus !== activity.status
+    && (
+      activity.status === 'OPEN_SLOTS'
+      || activity.status === 'PENDING_CONFIRMATION'
+    );
+  const scopePositions = scopeDepartment?.positions ?? [];
+  const pendingDetail = (() => {
+    if (
+      primaryStatus !== 'OPEN_SLOTS'
+      && primaryStatus !== 'PENDING_CONFIRMATION'
+    ) {
+      return '';
+    }
+    const position = primaryStatus === 'OPEN_SLOTS'
+      ? scopePositions.find(
+        (item) => item.required > item.filled || item.state === 'OPEN',
+      )
+      : scopePositions.find(
+        (item) => item.people.some((person) => person.status === 'PENDING'),
+      );
+    if (!position) return '';
+    return position.team
+      ? `${position.function} · ${position.team}`
+      : position.function;
+  })();
 
   return (
     <Card
@@ -93,22 +150,35 @@ export default function DepartmentActivityCard({
           <Text size="xs" c="dimmed" fw={600}>
             {kicker}
           </Text>
-          <ActivityStatusBadge status={primaryStatus} size="sm" />
+          <ActivityStatusBadge
+            status={primaryStatus}
+            size="sm"
+            missingCount={missingCount || undefined}
+            pendingCount={pendingCount || undefined}
+          />
         </Group>
 
         <Text component="h3" fw={700} size="md">
           {activity.title}
         </Text>
+        {pendingDetail ? (
+          <p
+            className="sched-meta"
+            data-testid="department-activity-pending-detail"
+          >
+            <IconAlertTriangle size={14} aria-hidden="true" />
+            <span>{pendingDetail}</span>
+          </p>
+        ) : null}
         {showGlobalSecondary ? (
-          <Text
-            size="sm"
-            c="dimmed"
+          <p
+            className="sched-meta"
             data-testid="department-activity-activity-status"
           >
-            {t.scheduling.activityStatusSecondary.replace(
-              '{status}', globalStatusLabel,
+            {t.scheduling.churchPendingLine.replace(
+              '{detail}', globalStatusLabel,
             )}
-          </Text>
+          </p>
         ) : null}
 
         {activity.requires_scale ? (
@@ -120,8 +190,33 @@ export default function DepartmentActivityCard({
                     {department.name}
                   </Text>
                   <ParticipationList
+                    departmentName={department.name}
+                    departmentColor={department.color}
                     positions={department.positions}
                     groupAssignments={department.group_assignments}
+                    departmentAssignments={department.department_assignments}
+                    openSlotAction={canManage && activity.requires_scale ? (
+                      <Button
+                        component={Link}
+                        href={editHref}
+                        variant="default"
+                        size="sm"
+                        leftSection={<IconPlus size={14} aria-hidden="true" />}
+                        style={{ minHeight: 48 }}
+                      >
+                        {t.scheduling.schedulePersonAction}
+                      </Button>
+                    ) : undefined}
+                    onConfirmPerson={onConfirmPerson}
+                    confirmBusyParticipation={confirmBusyParticipation}
+                    onConfirmGroupAssignment={onConfirmGroupAssignment}
+                    confirmBusyGroupAssignment={confirmBusyGroupAssignment}
+                    onConfirmDepartmentAssignment={
+                      onConfirmDepartmentAssignment
+                    }
+                    confirmBusyDepartmentAssignment={
+                      confirmBusyDepartmentAssignment
+                    }
                   />
                 </Stack>
               ))}
@@ -167,7 +262,7 @@ export default function DepartmentActivityCard({
               component={Link}
               href={editHref}
               leftSection={<IconEdit size={16} aria-hidden="true" />}
-              variant="light"
+              variant="filled"
               size="sm"
               style={{ minHeight: 48 }}
             >

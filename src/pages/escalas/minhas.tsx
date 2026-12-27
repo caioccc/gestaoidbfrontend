@@ -98,12 +98,7 @@ function buildMyScheduleText(
       `${item.department_name} · ${item.function_name}`
       + (item.team_name ? ` · ${item.team_name}` : ''),
     );
-    lines.push(
-      `${t.scheduling.statusLabel}: ${status}`
-      + (item.source === 'LEADER' && item.status === 'CONFIRMED'
-        ? ` (${t.scheduling.confirmedByLeader})`
-        : ''),
-    );
+    lines.push(`${t.scheduling.statusLabel}: ${status}`);
     if (item.location) {
       lines.push(`${t.scheduling.myScheduleWhereLabel}: ${item.location}`);
     }
@@ -193,10 +188,6 @@ export default function MinhasEscalasPage() {
           <SchedulingModuleNav showChurchTab={!memberEntry} />
 
           <Stack gap="md" mt="md">
-            <Alert color="blue" variant="light">
-              {t.scheduling.mySchedulesReadOnlyHint}
-            </Alert>
-
             {loading ? (
               <Stack align="center" py="xl" gap="sm" role="status">
                 <Loader size="lg" />
@@ -304,12 +295,7 @@ export default function MinhasEscalasPage() {
                                 t.scheduling.awaitingLeaderRecordLabel,
                               )}
                             </Badge>
-                            {item.source === 'LEADER'
-                              && item.status === 'CONFIRMED' ? (
-                              <Badge color="teal" variant="light">
-                                {t.scheduling.confirmedByLeader}
-                              </Badge>
-                            ) : null}
+
                           </Group>
                         </Group>
 
@@ -344,6 +330,7 @@ export default function MinhasEscalasPage() {
             title={t.scheduling.myScheduleExportTitle}
             size="md"
             closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+            classNames={{ content: 'scheduling-surface' }}
           >
             <Stack gap="md">
               <Text size="sm" c="dimmed">

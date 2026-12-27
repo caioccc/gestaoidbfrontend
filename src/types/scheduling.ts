@@ -30,6 +30,16 @@ export type SchedulingGroupAssignmentStatus =
   | 'PENDING'
   | 'CONFIRMED'
   | 'ABSENCE_NOTICED';
+export type SchedulingDepartmentAssignmentStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'ABSENCE_NOTICED';
+
+export interface SchedulingGroupOrder {
+  team: number | null;
+  team_name: string;
+  order: number;
+}
 export type SchedulingAbsenceStatus = 'OPEN' | 'ACKNOWLEDGED' | 'CLOSED';
 export type SchedulingCoverageStatus =
   | 'OPEN'
@@ -56,15 +66,31 @@ export type SchedulingServiceRoleTargetType =
   | 'DEPARTMENT'
   | 'MANUAL';
 
+export interface SchedulingOrderItem {
+  kind: 'TEAM' | 'SERVICE_ROLE';
+  team?: number | null;
+  service_role?: number | null;
+  name: string;
+  order: number;
+}
+
 export interface SchedulingServiceRoleView {
   id: number;
   name: string;
   person: string;
+  has_responsible?: boolean;
+  in_worship_order?: boolean;
+  member_photo_url?: string | null;
+  assigned_member_photo_url?: string | null;
+  department_color?: string | null;
+  presentation_order?: number | null;
   target_type?: SchedulingServiceRoleTargetType;
   department_name?: string;
   assigned_member_name?: string;
   member_id?: number | null;
   team_id?: number | null;
+  team_name?: string;
+  team?: string;
   department_id?: number | null;
   assigned_member_id?: number | null;
   manual_name?: string;
@@ -85,21 +111,25 @@ export interface SchedulingCoverageSummary {
 }
 
 export interface SchedulingPositionPerson {
+  participation?: number | null;
   name: string;
   status: SchedulingParticipationStatus;
   status_label: string;
   display_state: SchedulingPositionDisplayState | '';
   display_state_label: string;
+  can_update_status?: boolean;
 }
 
 export interface SchedulingDepartmentPosition {
   id: number;
   function: string;
   team: string;
+  team_id?: number | null;
   required: number;
   filled: number;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
   people: SchedulingPositionPerson[];
 }
 
@@ -111,11 +141,14 @@ export interface SchedulingGroupAssignment {
   status_label: string;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
+  can_update_status?: boolean;
 }
 
 export interface SchedulingDepartmentCoverage {
   id: number;
   name: string;
+  color?: string;
   required: number;
   filled: number;
   confirmed: number;
@@ -125,6 +158,20 @@ export interface SchedulingDepartmentCoverage {
   attention_details: string[];
   positions: SchedulingDepartmentPosition[];
   group_assignments?: SchedulingGroupAssignment[];
+  department_assignments?: SchedulingDepartmentAssignmentView[];
+  group_order?: SchedulingGroupOrder[];
+}
+
+export interface SchedulingDepartmentAssignmentView {
+  id: number;
+  department: number | null;
+  department_name: string;
+  status: SchedulingDepartmentAssignmentStatus;
+  status_label: string;
+  state: SchedulingPositionDisplayState;
+  state_label: string;
+  source?: SchedulingParticipationSource;
+  can_update_status?: boolean;
 }
 
 export interface SchedulingActivity {
@@ -140,6 +187,7 @@ export interface SchedulingActivity {
   coverage: SchedulingCoverageSummary;
   departments: SchedulingDepartmentCoverage[];
   service_roles?: SchedulingServiceRoleView[];
+  order_items?: SchedulingOrderItem[];
   attention: string[];
   updated_at: string;
   location?: string;
@@ -247,6 +295,8 @@ export interface SchedulingServiceRole {
   id?: number;
   name: string;
   sort_order?: number;
+  in_worship_order?: boolean;
+  presentation_order?: number | null;
   member: number | null;
   member_name?: string;
   team: number | null;
@@ -284,6 +334,8 @@ export interface SchedulingScaleParticipation {
   status: SchedulingParticipationStatus;
   status_label: string;
   source: SchedulingParticipationSource;
+  substituted_by_name?: string;
+  replaces_name?: string;
 }
 
 export interface SchedulingScalePosition {
@@ -294,6 +346,7 @@ export interface SchedulingScalePosition {
   team_name: string;
   required_count: number;
   sort_order: number;
+  presentation_order?: number | null;
   notes: string;
   participations: SchedulingScaleParticipation[];
 }
@@ -303,6 +356,16 @@ export interface SchedulingScaleGroupAssignment {
   team: number | null;
   team_name: string;
   status: SchedulingGroupAssignmentStatus;
+  status_label: string;
+  presentation_order?: number | null;
+  source: SchedulingParticipationSource;
+}
+
+export interface SchedulingScaleDepartmentAssignment {
+  id: number;
+  department: number | null;
+  department_name: string;
+  status: SchedulingDepartmentAssignmentStatus;
   status_label: string;
   source: SchedulingParticipationSource;
 }
@@ -314,6 +377,8 @@ export interface SchedulingScaleSection {
   notes: string;
   positions: SchedulingScalePosition[];
   group_assignments?: SchedulingScaleGroupAssignment[];
+  department_assignments?: SchedulingScaleDepartmentAssignment[];
+  group_order?: SchedulingGroupOrder[];
 }
 
 export interface SchedulingScale {
@@ -329,8 +394,10 @@ export interface SchedulingScale {
   sections: SchedulingScaleSection[];
   service_roles: SchedulingServiceRole[];
   can_manage: boolean;
+  can_reorder_groups?: boolean;
   warnings?: string[];
   official_url?: string;
+  order_items?: SchedulingOrderItem[];
 }
 
 export interface SchedulingScalePositionPayload {
@@ -341,12 +408,17 @@ export interface SchedulingScalePositionPayload {
   sort_order?: number;
   notes?: string;
   collaborators?: number[];
+  substitutions?: Array<{
+    original: number;
+    substitute: number;
+  }>;
 }
 
 export interface SchedulingServiceRolePayload {
   id?: number;
   name: string;
   sort_order?: number;
+  in_worship_order?: boolean;
   member?: number | null;
   team?: number | null;
   department?: number | null;
@@ -361,8 +433,13 @@ export interface SchedulingScalePayload {
     notes?: string;
     positions: SchedulingScalePositionPayload[];
     group_assignments?: Array<{ team: number }>;
+    department_assignments?: Array<{ department: number }>;
   }>;
   service_roles?: SchedulingServiceRolePayload[];
+  moment_order?: Array<{
+    kind: 'TEAM' | 'SERVICE_ROLE';
+    id: number;
+  }>;
   notes?: string;
   partial?: boolean;
 }
@@ -434,6 +511,7 @@ export interface SchedulingExportPosition {
   team: string;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
   line: string;
   people: SchedulingPositionPerson[];
 }
@@ -444,6 +522,16 @@ export interface SchedulingExportGroupAssignment {
   status: SchedulingGroupAssignmentStatus;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
+  line: string;
+}
+
+export interface SchedulingExportDepartmentAssignment {
+  department: string | number | null;
+  department_name: string;
+  status: SchedulingDepartmentAssignmentStatus;
+  state: SchedulingPositionDisplayState;
+  state_label: string;
   line: string;
 }
 
@@ -452,6 +540,8 @@ export interface SchedulingExportDepartment {
   name: string;
   positions: SchedulingExportPosition[];
   group_assignments?: SchedulingExportGroupAssignment[];
+  department_assignments?: SchedulingExportDepartmentAssignment[];
+  group_order?: SchedulingGroupOrder[];
 }
 
 export type SchedulingExportServiceRole = SchedulingServiceRoleView;
@@ -468,6 +558,7 @@ export interface SchedulingExportActivity {
   status_label: string;
   departments: SchedulingExportDepartment[];
   service_roles: SchedulingExportServiceRole[];
+  order_items?: SchedulingOrderItem[];
 }
 
 export interface SchedulingExportPreview {
@@ -503,17 +594,21 @@ export interface SchedulingParticipationPerson {
   status_label: string;
   source: SchedulingParticipationSource;
   can_update_status?: boolean;
+  substituted_by_name?: string;
+  replaces_name?: string;
 }
 
 export interface SchedulingActivityPositionDetail {
   id: number;
   function: string;
   team: string;
+  team_id?: number | null;
   required: number;
   filled: number;
   confirmed: number;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
   people: SchedulingParticipationPerson[];
 }
 
@@ -525,13 +620,20 @@ export interface SchedulingActivityGroupAssignment {
   status_label: string;
   state: SchedulingPositionDisplayState;
   state_label: string;
+  presentation_order?: number | null;
   source: SchedulingParticipationSource;
   can_update_status?: boolean;
+}
+
+export interface SchedulingActivityDepartmentAssignment
+  extends SchedulingDepartmentAssignmentView {
+  source: SchedulingParticipationSource;
 }
 
 export interface SchedulingActivityDepartmentDetail {
   id: number;
   name: string;
+  color?: string;
   required: number;
   filled: number;
   confirmed: number;
@@ -542,6 +644,8 @@ export interface SchedulingActivityDepartmentDetail {
   attention_details: string[];
   positions: SchedulingActivityPositionDetail[];
   group_assignments?: SchedulingActivityGroupAssignment[];
+  department_assignments?: SchedulingActivityDepartmentAssignment[];
+  group_order?: SchedulingGroupOrder[];
 }
 
 export interface SchedulingActivityScaleInfo {
@@ -570,6 +674,7 @@ export interface SchedulingActivityDetail {
   coverage: SchedulingCoverageSummary;
   departments: SchedulingActivityDepartmentDetail[];
   service_roles: SchedulingServiceRoleView[];
+  order_items?: SchedulingOrderItem[];
   scale: SchedulingActivityScaleInfo | null;
   attention: string[];
   updated_at: string | null;
@@ -577,6 +682,7 @@ export interface SchedulingActivityDetail {
   can_manage_scale?: boolean;
   can_manage_all_scale?: boolean;
   can_manage_service_roles?: boolean;
+  can_reorder_groups?: boolean;
 }
 
 export interface SchedulingCreatedActivity extends SchedulingActivityDetail {
@@ -618,6 +724,21 @@ export interface SchedulingGroupAssignmentStatusResponse {
   confirmed_by_name: string;
 }
 
+export interface SchedulingDepartmentAssignmentStatusResponse {
+  id: number;
+  status: SchedulingDepartmentAssignmentStatus;
+  status_label: string;
+  source: SchedulingParticipationSource;
+  confirmed_at: string | null;
+  confirmed_by_name: string;
+}
+
+export interface SchedulingGroupOrderResponse {
+  activity: number;
+  version: number;
+  group_order: SchedulingGroupOrder[];
+}
+
 export interface SchedulingAbsenceResponse {
   id: number;
   status: SchedulingAbsenceStatus;
@@ -627,6 +748,7 @@ export interface SchedulingAbsenceResponse {
   owner_name?: string;
   participation?: SchedulingParticipationStatusResponse | null;
   group_assignment?: SchedulingGroupAssignmentStatusResponse | null;
+  department_assignment?: SchedulingDepartmentAssignmentStatusResponse | null;
 }
 
 export interface SchedulingLegacyAssignment {
@@ -713,17 +835,22 @@ export interface SchedulingCollaboratorPayload {
   functions?: Array<{ function: number; is_primary?: boolean }>;
 }
 
+export interface SchedulingImportRow {
+  member_id: number;
+  name: string;
+  has_account: boolean;
+  area?: string;
+  already_linked?: boolean;
+  suggested_function: number | null;
+}
+
 export interface SchedulingImportPreview {
   active_members: number;
   with_account: number;
   without_account: number;
   already_linked: number;
-  suggested: Array<{
-    member_id: number;
-    name: string;
-    has_account: boolean;
-    suggested_function: number | null;
-  }>;
+  suggested: SchedulingImportRow[];
+  rows?: SchedulingImportRow[];
 }
 
 export interface SchedulingImportCommitPayload {
@@ -761,6 +888,7 @@ export interface SchedulingCandidateMember {
   name: string;
   has_account: boolean;
   status: string;
+  area?: string;
   already_linked: boolean;
 }
 

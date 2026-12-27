@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Checkbox,
@@ -12,7 +13,8 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
-import { IconDownload, IconSearch } from '@tabler/icons-react';
+import { IconDownload } from '@tabler/icons-react';
+import LiveSearchField from './LiveSearchField';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
 import type {
@@ -112,9 +114,25 @@ export default function DepartmentImportModal({
     };
   }, [opened, departmentId, fixedTeamId, t.scheduling.importError]);
 
+  const candidateRows = useMemo(() => {
+    if (!preview) return [];
+    const source = preview.rows ?? preview.suggested.map((row) => ({
+      ...row,
+      already_linked: false,
+    }));
+    return source.map((row) => ({
+      ...row,
+      already_linked: Boolean(row.already_linked),
+    }));
+  }, [preview]);
   const normalizedSearch = search.trim().toLowerCase();
-  const visibleSuggested = (preview?.suggested ?? []).filter((member) => (
-    !normalizedSearch || member.name.toLowerCase().includes(normalizedSearch)
+  const visibleRows = candidateRows.filter((member) => (
+    !normalizedSearch
+    || member.name.toLowerCase().includes(normalizedSearch)
+    || (member.area ?? '').toLowerCase().includes(normalizedSearch)
+  ));
+  const availableVisible = visibleRows.filter((member) => (
+    !member.already_linked
   ));
 
   const toggleMember = (memberId: number) => {
@@ -126,22 +144,35 @@ export default function DepartmentImportModal({
   };
 
   const allSelected = Boolean(
-    visibleSuggested.length > 0
-    && visibleSuggested.every((member) => selected.includes(member.member_id)),
+    availableVisible.length > 0
+    && availableVisible.every((member) => selected.includes(member.member_id)),
   );
 
   const toggleAll = () => {
     if (allSelected) {
       setSelected((current) => current.filter(
-        (id) => !visibleSuggested.some((member) => member.member_id === id),
+        (id) => !availableVisible.some((member) => member.member_id === id),
       ));
     } else {
       setSelected((current) => Array.from(new Set([
         ...current,
-        ...visibleSuggested.map((member) => member.member_id),
+        ...availableVisible.map((member) => member.member_id),
       ])));
     }
   };
+
+  const selectedCountLabel = selected.length === 1
+    ? t.scheduling.importSelectedCountOne
+    : t.scheduling.importSelectedCount.replace(
+      '{count}', String(selected.length),
+    );
+  const commitLabel = selected.length === 0
+    ? t.scheduling.importCommitAction
+    : selected.length === 1
+      ? t.scheduling.importAddPersonAction
+      : t.scheduling.importAddPeopleAction.replace(
+        '{count}', String(selected.length),
+      );
 
   const commit = () => {
     if (selected.length === 0) return;
@@ -152,7 +183,7 @@ export default function DepartmentImportModal({
       : (teamId ? Number(teamId) : null);
     const functionsByMember: Record<string, number[]> = {};
     selected.forEach((memberId) => {
-      const suggestion = preview?.suggested.find(
+      const suggestion = candidateRows.find(
         (member) => member.member_id === memberId,
       );
       if (suggestion?.suggested_function != null) {
@@ -184,6 +215,7 @@ export default function DepartmentImportModal({
       onClose={onClose}
       title={t.scheduling.importTitle}
       size="lg"
+      classNames={{ content: 'scheduling-surface' }}
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
     >
       <Stack gap="md">
@@ -207,9 +239,14 @@ export default function DepartmentImportModal({
         {preview ? (
           <>
             <Text size="sm" c="dimmed">
-              {t.scheduling.importSummary
-                .replace('{active}', String(preview.active_members))
-                .replace('{linked}', String(preview.already_linked))}
+              {t.scheduling.importAvailableCount
+                .replace(
+                  '{count}',
+                  String(Math.max(
+                    preview.active_members - preview.already_linked, 0,
+                  )),
+                )
+                .replace('{other}', String(preview.already_linked))}
             </Text>
 
             {fixedTeamId != null ? (
@@ -241,39 +278,67 @@ export default function DepartmentImportModal({
               </Text>
             ) : (
               <>
-                <TextInput
-                  leftSection={<IconSearch size={16} aria-hidden="true" />}
+                <LiveSearchField
+                  label={t.scheduling.importSearchPlaceholder}
                   placeholder={t.scheduling.importSearchPlaceholder}
-                  aria-label={t.scheduling.importSearchPlaceholder}
                   value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
-                  size="md"
-                  styles={{ input: { minHeight: 48 } }}
+                  onChange={setSearch}
+                  resultCount={
+                    search.trim() ? visibleRows.length : undefined
+                  }
+                  results={null}
                 />
 
                 <Checkbox
                   checked={allSelected}
                   indeterminate={
-                    visibleSuggested.some((member) => (
+                    availableVisible.some((member) => (
                       selected.includes(member.member_id)
                     )) && !allSelected
                   }
                   onChange={toggleAll}
-                  label={t.scheduling.importSelectAll}
+                  label={t.scheduling.importSelectAllAction}
                   size="md"
                 />
 
                 <Stack gap={6}>
-                  {visibleSuggested.map((member) => (
+                  {visibleRows.map((member) => (
                     <Checkbox
                       key={member.member_id}
-                      checked={selected.includes(member.member_id)}
-                      onChange={() => toggleMember(member.member_id)}
+                      checked={member.already_linked
+                        ? false
+                        : selected.includes(member.member_id)}
+                      disabled={member.already_linked}
+                      onChange={() => {
+                        if (!member.already_linked) {
+                          toggleMember(member.member_id);
+                        }
+                      }}
                       size="md"
                       label={
-                        <Group gap={6} wrap="wrap" align="center">
-                          <Text size="sm">{member.name}</Text>
-                          {member.suggested_function ? (
+                        <Group gap={8} wrap="nowrap" align="center">
+                          <Avatar
+                            size={32}
+                            radius="xl"
+                            name={member.name}
+                            alt=""
+                            aria-hidden="true"
+                          />
+                          <Stack gap={0} style={{ minWidth: 0 }}>
+                            <Text size="sm">{member.name}</Text>
+                            {member.area ? (
+                              <Text size="xs" c="dimmed">
+                                {t.scheduling.personAreaPrefix.replace(
+                                  '{area}', member.area,
+                                )}
+                              </Text>
+                            ) : null}
+                          </Stack>
+                          {member.already_linked ? (
+                            <Badge size="xs" variant="light" color="gray">
+                              {t.scheduling.importAlreadyInGroup}
+                            </Badge>
+                          ) : member.suggested_function ? (
                             <Badge size="xs" variant="light" color="blue">
                               {t.scheduling.importSuggestedFunction.replace(
                                 '{name}',
@@ -286,7 +351,7 @@ export default function DepartmentImportModal({
                       }
                     />
                   ))}
-                  {visibleSuggested.length === 0 ? (
+                  {visibleRows.length === 0 ? (
                     <Text size="sm" c="dimmed">
                       {t.scheduling.addFromDirectoryEmpty}
                     </Text>
@@ -305,9 +370,7 @@ export default function DepartmentImportModal({
 
             <Group justify="space-between" gap="sm" wrap="wrap">
               <Text size="xs" c="dimmed">
-                {t.scheduling.importSelectedCount.replace(
-                  '{count}', String(selected.length),
-                )}
+                {selectedCountLabel}
               </Text>
               <Group gap="sm">
                 <Button
@@ -324,7 +387,7 @@ export default function DepartmentImportModal({
                   disabled={selected.length === 0}
                   style={{ minHeight: 48 }}
                 >
-                  {t.scheduling.importCommitAction}
+                  {commitLabel}
                 </Button>
               </Group>
             </Group>

@@ -1,12 +1,24 @@
 import React from 'react';
-import { IconCheck, IconClock, IconUser } from '@tabler/icons-react';
+import {
+  STATUS_VISUALS,
+  TONE_CSS_COLOR,
+  statusTone,
+  type StatusKey,
+} from './statusVisuals';
 
 export const PARTICIPATION_STATUS_COLOR: Record<string, string> = {
-  CONFIRMED: 'var(--mantine-color-green-6)',
-  PENDING: 'var(--mantine-color-yellow-6)',
-  ASSIGNED: 'var(--mantine-color-blue-6)',
+  CONFIRMED: TONE_CSS_COLOR.good,
+  PENDING: TONE_CSS_COLOR.warn,
+  ASSIGNED: TONE_CSS_COLOR.neutral,
+  ABSENCE_NOTICED: TONE_CSS_COLOR.warn,
+  DECLINED: TONE_CSS_COLOR.bad,
+  SUBSTITUTED: TONE_CSS_COLOR.neutral,
 };
 
+/**
+ * Ícone colorido do estado de participação/grupo. Ícones e tons vêm da
+ * mesma fonte única de `statusVisuals.tsx` usada pelo `StatusBadge`.
+ */
 export default function ParticipationStatusIcon({
   state,
   size = 14,
@@ -16,24 +28,19 @@ export default function ParticipationStatusIcon({
   size?: number;
   color?: string;
 }) {
-  const icon = state === 'CONFIRMED'
-    ? <IconCheck size={size} aria-hidden="true" />
-    : state === 'PENDING'
-      ? <IconClock size={size} aria-hidden="true" />
-      : state === 'ASSIGNED'
-        ? <IconUser size={size} aria-hidden="true" />
-        : null;
-
-  if (!icon) return null;
+  const visual = STATUS_VISUALS[state as StatusKey];
+  if (!visual || !(state in PARTICIPATION_STATUS_COLOR)) return null;
+  const Icon = visual.icon;
   return (
     <span
+      data-tone={statusTone(state as StatusKey)}
       style={{
         color: color ?? PARTICIPATION_STATUS_COLOR[state],
         display: 'inline-flex',
         flexShrink: 0,
       }}
     >
-      {icon}
+      <Icon size={size} aria-hidden="true" />
     </span>
   );
 }
