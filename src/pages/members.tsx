@@ -11,6 +11,7 @@ import {
   ThemeIcon,
   Modal,
   TextInput,
+  FileInput,
   Table,
   Avatar,
   Tabs,
@@ -29,6 +30,7 @@ import { useForm } from '@mantine/form';
 import { useMediaQuery } from '@mantine/hooks';
 import {
   IconUsersGroup,
+  IconUser,
   IconPlus,
   IconTrash,
   IconPencil,
@@ -51,6 +53,7 @@ import {
   IconAlertTriangle,
   IconClockCheck,
   IconFileSpreadsheet,
+  IconFilter,
   IconAdjustmentsHorizontal,
   IconEye,
   IconMapPin,
@@ -100,6 +103,10 @@ interface PersistedMembersFilters {
   entry?: string | null;
   photo?: string | null;
   cardStatus?: string | null;
+  gender?: string | null;
+  ministerialRole?: string | null;
+  administrativeRole?: string | null;
+  isLeader?: string | null;
   pageSize?: number;
   page?: number;
 }
@@ -185,6 +192,10 @@ function MembersTab({
   const [fCardStatus, setFCardStatus] = useState<string | null>(
     initialFilters.cardStatus ?? null
   );
+  const [fGender, setFGender] = useState<string | null>(initialFilters.gender ?? null);
+  const [fMinisterialRole, setFMinisterialRole] = useState<string | null>(initialFilters.ministerialRole ?? null);
+  const [fAdministrativeRole, setFAdministrativeRole] = useState<string | null>(initialFilters.administrativeRole ?? null);
+  const [fIsLeader, setFIsLeader] = useState<string | null>(initialFilters.isLeader ?? null);
   const loadSeq = useRef(0);
   const [dPhoto, setDPhoto] = useState<string | null>(null);
   const isWide = useMediaQuery('(min-width: 1300px)');
@@ -197,6 +208,10 @@ function MembersTab({
   const [dMarital, setDMarital] = useState<string | null>(null);
   const [dEntry, setDEntry] = useState<string | null>(null);
   const [dCardStatus, setDCardStatus] = useState<string | null>(null);
+  const [dGender, setDGender] = useState<string | null>(null);
+  const [dMinisterialRole, setDMinisterialRole] = useState<string | null>(null);
+  const [dAdministrativeRole, setDAdministrativeRole] = useState<string | null>(null);
+  const [dIsLeader, setDIsLeader] = useState<string | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(() => setDbSearch(fSearch), 300);
@@ -213,6 +228,10 @@ function MembersTab({
       entry: fEntry,
       photo: fPhoto,
       cardStatus: fCardStatus,
+      gender: fGender,
+      ministerialRole: fMinisterialRole,
+      administrativeRole: fAdministrativeRole,
+      isLeader: fIsLeader,
       pageSize,
       page,
     });
@@ -225,6 +244,10 @@ function MembersTab({
     fEntry,
     fPhoto,
     fCardStatus,
+    fGender,
+    fMinisterialRole,
+    fAdministrativeRole,
+    fIsLeader,
     pageSize,
     page,
   ]);
@@ -322,7 +345,42 @@ function MembersTab({
     { value: 'BATISMO', label: t.membersPage.entryBatismo },
     { value: 'RECONCILIACAO', label: t.membersPage.entryReconciliacao },
     { value: 'TRANSFERENCIA', label: t.membersPage.entryTransferencia },
+    { value: 'ECC', label: t.membersPage.entryEcc },
+    { value: 'CONVITE', label: t.membersPage.entryConvite },
+    { value: 'EJC', label: t.membersPage.entryEjc },
+    { value: 'GC', label: t.membersPage.entryGc },
     { value: 'OUTRO', label: t.membersPage.entryOther },
+  ];
+  const genderFilterOptions = [
+    { value: 'M', label: t.membersPage.genderMale },
+    { value: 'F', label: t.membersPage.genderFemale },
+  ];
+  const ministerialRoleFilterOptions = [
+    { value: 'MEMBRO', label: t.membersPage.ministerialRoleMember },
+    { value: 'AUXILIAR', label: t.membersPage.ministerialRoleAuxiliar },
+    { value: 'DIACONO', label: t.membersPage.ministerialRoleDiacono },
+    { value: 'DIACONISA', label: t.membersPage.ministerialRoleDiaconisa },
+    { value: 'MISSIONARIO', label: t.membersPage.ministerialRoleMissionario },
+    { value: 'EVANGELISTA', label: t.membersPage.ministerialRoleEvangelista },
+    { value: 'PASTOR', label: t.membersPage.ministerialRolePastor },
+    { value: 'PASTORA', label: t.membersPage.ministerialRolePastora },
+    { value: 'BISPO', label: t.membersPage.ministerialRoleBispo },
+  ];
+  const administrativeRoleFilterOptions = [
+    { value: 'PRESIDENTE', label: t.membersPage.adminRolePresidente },
+    { value: 'VICE_PRESIDENTE', label: t.membersPage.adminRoleVicePresidente },
+    { value: 'SECRETARIO', label: t.membersPage.adminRoleSecretario },
+    { value: 'TESOUREIRO', label: t.membersPage.adminRoleTesoureiro },
+    { value: 'CONSELHO_FISCAL', label: t.membersPage.adminRoleConselhoFiscal },
+    { value: 'CONSELHO_GERAL', label: t.membersPage.adminRoleConselhoGeral },
+    { value: 'SUPERINTENDENTE_NACIONAL', label: t.membersPage.adminRoleSuperintendenteNacional },
+    { value: 'SUPERVISOR_REGIONAL', label: t.membersPage.adminRoleSupervisorRegional },
+    { value: 'DIRETOR', label: t.membersPage.adminRoleDiretor },
+    { value: 'COORDENADOR', label: t.membersPage.adminRoleCoordenador },
+  ];
+  const leaderFilterOptions = [
+    { value: 'true', label: 'Sim' },
+    { value: 'false', label: 'Não' },
   ];
 
   const filterParams = (): Record<string, string> => {
@@ -335,6 +393,10 @@ function MembersTab({
     if (fEntry) params.church_entry = fEntry;
     if (fPhoto) params.photo = fPhoto;
     if (fCardStatus) params.card_status = fCardStatus;
+    if (fGender) params.gender = fGender;
+    if (fMinisterialRole) params.ministerial_role = fMinisterialRole;
+    if (fAdministrativeRole) params.administrative_role = fAdministrativeRole;
+    if (fIsLeader) params.is_leader = fIsLeader;
     return params;
   };
 
@@ -346,7 +408,11 @@ function MembersTab({
     !!fMarital ||
     !!fEntry ||
     !!fPhoto ||
-    !!fCardStatus;
+    !!fCardStatus ||
+    !!fGender ||
+    !!fMinisterialRole ||
+    !!fAdministrativeRole ||
+    !!fIsLeader;
 
   const clearFilters = () => {
     setFSearch('');
@@ -357,6 +423,10 @@ function MembersTab({
     setFEntry(null);
     setFPhoto(null);
     setFCardStatus(null);
+    setFGender(null);
+    setFMinisterialRole(null);
+    setFAdministrativeRole(null);
+    setFIsLeader(null);
     setPage(1);
   };
 
@@ -367,8 +437,10 @@ function MembersTab({
     fEducation,
     fMarital,
     fEntry,
-    fPhoto,
-    fCardStatus,
+    fGender,
+    fMinisterialRole,
+    fAdministrativeRole,
+    fIsLeader,
   ].filter(Boolean).length;
 
   const openFilterDrawer = () => {
@@ -379,6 +451,10 @@ function MembersTab({
     setDEntry(fEntry);
     setDPhoto(fPhoto);
     setDCardStatus(fCardStatus);
+    setDGender(fGender);
+    setDMinisterialRole(fMinisterialRole);
+    setDAdministrativeRole(fAdministrativeRole);
+    setDIsLeader(fIsLeader);
     setFilterDrawerOpen(true);
   };
 
@@ -389,6 +465,11 @@ function MembersTab({
     setFMarital(dMarital);
     setFEntry(dEntry);
     setFPhoto(dPhoto);
+    setFCardStatus(dCardStatus);
+    setFGender(dGender);
+    setFMinisterialRole(dMinisterialRole);
+    setFAdministrativeRole(dAdministrativeRole);
+    setFIsLeader(dIsLeader);
     setPage(1);
     setFilterDrawerOpen(false);
   };
@@ -401,6 +482,10 @@ function MembersTab({
     setDEntry(null);
     setDPhoto(null);
     setDCardStatus(null);
+    setDGender(null);
+    setDMinisterialRole(null);
+    setDAdministrativeRole(null);
+    setDIsLeader(null);
   };
 
   const openRenew = () => {
@@ -569,6 +654,10 @@ function MembersTab({
     fEntry,
     fPhoto,
     fCardStatus,
+    fGender,
+    fMinisterialRole,
+    fAdministrativeRole,
+    fIsLeader,
   ]);
 
   useEffect(() => {
@@ -918,7 +1007,7 @@ function MembersTab({
                 size="md"
                 onClick={openFilterDrawer}
                 data-testid="members-open-filters"
-                aria-label={t.membersPage.filterTitle}
+                aria-label={t.membersPage.advancedFilters}
               >
                 <IconAdjustmentsHorizontal size={16} />
               </ActionIcon>
@@ -1126,75 +1215,8 @@ function MembersTab({
                   setFSearch(e.currentTarget.value);
                   setPage(1);
                 }}
-                style={{ flex: 1, minWidth: 200 }}
+                style={{ flex: 1, minWidth: 220 }}
                 data-testid="members-filter-search"
-              />
-              <Select
-                placeholder={t.membersPage.filterStatus}
-                clearable
-                size="sm"
-                data={statusFilterOptions}
-                value={fStatus}
-                onChange={(v) => {
-                  setFStatus(v);
-                  setPage(1);
-                }}
-                w={130}
-                data-testid="members-filter-status"
-              />
-              <Select
-                placeholder={t.membersPage.filterArea}
-                clearable
-                size="sm"
-                data={areaFilterOptions}
-                value={fArea}
-                onChange={(v) => {
-                  setFArea(v);
-                  setPage(1);
-                }}
-                w={150}
-                searchable
-                data-testid="members-filter-area"
-              />
-              <Select
-                placeholder={t.membersPage.filterEducation}
-                clearable
-                size="sm"
-                data={educationFilterOptions}
-                value={fEducation}
-                onChange={(v) => {
-                  setFEducation(v);
-                  setPage(1);
-                }}
-                w={170}
-                searchable
-                data-testid="members-filter-education"
-              />
-              <Select
-                placeholder={t.membersPage.filterMarital}
-                clearable
-                size="sm"
-                data={maritalFilterOptions}
-                value={fMarital}
-                onChange={(v) => {
-                  setFMarital(v);
-                  setPage(1);
-                }}
-                w={150}
-                data-testid="members-filter-marital"
-              />
-              <Select
-                placeholder={t.membersPage.filterEntry}
-                clearable
-                size="sm"
-                data={entryFilterOptions}
-                value={fEntry}
-                onChange={(v) => {
-                  setFEntry(v);
-                  setPage(1);
-                }}
-                w={160}
-                data-testid="members-filter-entry"
               />
               <Select
                 placeholder={t.membersPage.filterPhoto}
@@ -1206,7 +1228,7 @@ function MembersTab({
                   setFPhoto(v);
                   setPage(1);
                 }}
-                w={150}
+                w={160}
                 data-testid="members-filter-photo"
               />
               <Select
@@ -1219,9 +1241,18 @@ function MembersTab({
                   setFCardStatus(v);
                   setPage(1);
                 }}
-                w={170}
+                w={190}
                 data-testid="members-filter-card-status"
               />
+              <Button
+                variant="light"
+                size="sm"
+                leftSection={<IconFilter size={16} />}
+                onClick={openFilterDrawer}
+                data-testid="members-advanced-filters"
+              >
+                {t.membersPage.advancedFilters}{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </Button>
               <Button
                 variant="subtle"
                 size="xs"
@@ -1242,108 +1273,35 @@ function MembersTab({
         </>
       )}
 
-      <Drawer
-        opened={isMobile && filterDrawerOpen}
+      <Modal
+        opened={filterDrawerOpen}
         onClose={() => setFilterDrawerOpen(false)}
-        position="bottom"
-        size="md"
-        radius="lg"
-        withCloseButton
-        title={t.membersPage.filterTitle}
-        padding="md"
-        styles={{ content: { maxHeight: '80vh' } }}
+        title={t.membersPage.advancedFiltersTitle}
+        centered
+        size="lg"
+        fullScreen={isMobile}
         data-testid="members-filter-drawer"
       >
-        <Stack gap="md" justify="space-between" h="100%">
-          <Stack gap="sm" style={{ overflowY: 'auto', flex: 1 }}>
-            <Select
-              label={t.membersPage.filterStatus}
-              placeholder={t.membersPage.filterStatus}
-              clearable
-              data={statusFilterOptions}
-              value={dStatus}
-              onChange={setDStatus}
-              data-testid="members-draft-status"
-            />
-            <Select
-              label={t.membersPage.filterArea}
-              placeholder={t.membersPage.filterArea}
-              clearable
-              searchable
-              data={areaFilterOptions}
-              value={dArea}
-              onChange={setDArea}
-              data-testid="members-draft-area"
-            />
-            <Select
-              label={t.membersPage.filterEducation}
-              placeholder={t.membersPage.filterEducation}
-              clearable
-              searchable
-              data={educationFilterOptions}
-              value={dEducation}
-              onChange={setDEducation}
-              data-testid="members-draft-education"
-            />
-            <Select
-              label={t.membersPage.filterMarital}
-              placeholder={t.membersPage.filterMarital}
-              clearable
-              data={maritalFilterOptions}
-              value={dMarital}
-              onChange={setDMarital}
-              data-testid="members-draft-marital"
-            />
-            <Select
-              label={t.membersPage.filterEntry}
-              placeholder={t.membersPage.filterEntry}
-              clearable
-              data={entryFilterOptions}
-              value={dEntry}
-              onChange={setDEntry}
-              data-testid="members-draft-entry"
-            />
-            <Select
-              label={t.membersPage.filterPhoto}
-              placeholder={t.membersPage.filterPhoto}
-              clearable
-              data={photoFilterOptions}
-              value={dPhoto}
-              onChange={setDPhoto}
-              data-testid="members-draft-photo"
-            />
-            <Select
-              label={t.membersPage.filterCardStatus}
-              placeholder={t.membersPage.filterCardStatus}
-              clearable
-              data={cardStatusFilterOptions}
-              value={dCardStatus}
-              onChange={setDCardStatus}
-              data-testid="members-draft-card-status"
-            />
-          </Stack>
-          <Group gap="xs" wrap="nowrap">
-            <Button
-              variant="subtle"
-              size="sm"
-              style={{ flex: 1 }}
-              onClick={clearFilterDrawer}
-              data-testid="members-draft-clear"
-            >
-              {t.common.clearFilters}
-            </Button>
-            <Button
-              variant="filled"
-              size="sm"
-              style={{ flex: 1 }}
-              onClick={applyFilterDrawer}
-              data-testid="members-draft-apply"
-            >
-              {t.common.applyFilters}
-            </Button>
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Select label={t.membersPage.filterStatus} placeholder={t.membersPage.filterStatus} clearable data={statusFilterOptions} value={dStatus} onChange={setDStatus} data-testid="members-draft-status" />
+            <Select label={t.membersPage.filterArea} placeholder={t.membersPage.filterArea} clearable searchable data={areaFilterOptions} value={dArea} onChange={setDArea} data-testid="members-draft-area" />
+            <Select label={t.membersPage.filterEducation} placeholder={t.membersPage.filterEducation} clearable searchable data={educationFilterOptions} value={dEducation} onChange={setDEducation} data-testid="members-draft-education" />
+            <Select label={t.membersPage.filterMarital} placeholder={t.membersPage.filterMarital} clearable data={maritalFilterOptions} value={dMarital} onChange={setDMarital} data-testid="members-draft-marital" />
+            <Select label={t.membersPage.filterEntry} placeholder={t.membersPage.filterEntry} clearable data={entryFilterOptions} value={dEntry} onChange={setDEntry} data-testid="members-draft-entry" />
+            <Select label={t.membersPage.filterPhoto} placeholder={t.membersPage.filterPhoto} clearable data={photoFilterOptions} value={dPhoto} onChange={setDPhoto} data-testid="members-draft-photo" />
+            <Select label={t.membersPage.filterCardStatus} placeholder={t.membersPage.filterCardStatus} clearable data={cardStatusFilterOptions} value={dCardStatus} onChange={setDCardStatus} data-testid="members-draft-card-status" />
+            <Select label={t.membersPage.filterGender} placeholder={t.membersPage.filterGender} clearable data={genderFilterOptions} value={dGender} onChange={setDGender} data-testid="members-draft-gender" />
+            <Select label={t.membersPage.filterMinisterialRole} placeholder={t.membersPage.filterMinisterialRole} clearable data={ministerialRoleFilterOptions} value={dMinisterialRole} onChange={setDMinisterialRole} data-testid="members-draft-ministerial-role" />
+            <Select label={t.membersPage.filterAdministrativeRole} placeholder={t.membersPage.filterAdministrativeRole} clearable data={administrativeRoleFilterOptions} value={dAdministrativeRole} onChange={setDAdministrativeRole} data-testid="members-draft-administrative-role" />
+            <Select label={t.membersPage.filterIsLeader} placeholder={t.membersPage.filterIsLeader} clearable data={leaderFilterOptions} value={dIsLeader} onChange={setDIsLeader} data-testid="members-draft-is-leader" />
+          </SimpleGrid>
+          <Group gap="xs" justify="flex-end">
+            <Button variant="subtle" onClick={clearFilterDrawer} data-testid="members-draft-clear">{t.common.clearFilters}</Button>
+            <Button onClick={applyFilterDrawer} data-testid="members-draft-apply">{t.common.applyFilters}</Button>
           </Group>
         </Stack>
-      </Drawer>
+      </Modal>
 
       <Card withBorder shadow="sm" p={0}>
         {loading ? (
@@ -1663,7 +1621,11 @@ function MembersTab({
 function AreasTab() {
   const { t } = useLanguage();
   const fb = useFeedback();
+  const { church } = useCurrentChurch();
+  const cardData = useChurchCardConfig();
+  const isMobile = useIsMobile();
   const [areas, setAreas] = useState<MinistryArea[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<MinistryArea | null>(null);
@@ -1671,14 +1633,25 @@ function AreasTab() {
   const [toDelete, setToDelete] = useState<MinistryArea | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [counts, setCounts] = useState<Record<number, number>>({});
+  const [selectedArea, setSelectedArea] = useState<MinistryArea | null>(null);
+  const [areaSearch, setAreaSearch] = useState('');
+  const [viewingMember, setViewingMember] = useState<Member | null>(null);
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [cardMember, setCardMember] = useState<Member | null>(null);
+  const [waMember, setWaMember] = useState<Member | null>(null);
+  const [memberFormOpen, setMemberFormOpen] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
     Promise.all([accountsApi.ministryAreas(), accountsApi.members()])
-      .then(([areasData, members]) => {
+      .then(([areasData, membersData]) => {
         setAreas(areasData);
+        setMembers(membersData);
         const countByArea: Record<number, number> = {};
-        for (const m of members) {
+        for (const m of membersData) {
           for (const a of m.ministry_areas_display) {
             countByArea[a.id] = (countByArea[a.id] || 0) + 1;
           }
@@ -1688,6 +1661,7 @@ function AreasTab() {
       .catch(() => {
         setAreas([]);
         setCounts({});
+        setMembers([]);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -1707,6 +1681,9 @@ function AreasTab() {
     setEditing(null);
     form.setValues({ name: '' });
     form.resetDirty();
+    setImageFile(null);
+    setImagePreview(null);
+    setRemoveImage(false);
     setOpened(true);
   };
 
@@ -1714,6 +1691,9 @@ function AreasTab() {
     setEditing(a);
     form.setValues({ name: a.name });
     form.resetDirty();
+    setImageFile(null);
+    setImagePreview(a.image || null);
+    setRemoveImage(false);
     setOpened(true);
   };
 
@@ -1721,19 +1701,27 @@ function AreasTab() {
     const valid = form.validate();
     if (valid.hasErrors) return;
     setSaving(true);
-    const payload = { name: toUpperCamelWords(form.values.name) };
     try {
-      if (editing) {
-        await accountsApi.updateMinistryArea(editing.id, payload);
+      const name = toUpperCamelWords(form.values.name);
+      if (imageFile) {
+        const fd = new FormData();
+        fd.append('name', name);
+        fd.append('image', imageFile);
+        if (editing) await accountsApi.updateMinistryArea(editing.id, fd);
+        else await accountsApi.createMinistryArea(fd);
+      } else if (removeImage && editing) {
+        await accountsApi.updateMinistryArea(editing.id, { name, image: null } as any);
       } else {
-        await accountsApi.createMinistryArea(payload);
+        const payload: any = { name };
+        if (editing) await accountsApi.updateMinistryArea(editing.id, payload);
+        else await accountsApi.createMinistryArea(payload);
       }
       fb.success(t.membersPage.areaSaved);
       setOpened(false);
       load();
     } catch (err: any) {
       const data = err?.response?.data;
-      const msg = data?.name?.[0] || data?.detail;
+      const msg = data?.name?.[0] || data?.detail || data?.image?.[0];
       fb.error(msg || t.overview);
     } finally {
       setSaving(false);
@@ -1755,6 +1743,20 @@ function AreasTab() {
         }
   };
 
+  const filteredAreaMembers = selectedArea
+    ? members.filter((m) => {
+        const inArea = (m.ministry_areas_display || []).some((a) => a.id === selectedArea.id);
+        if (!inArea) return false;
+        const q = areaSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (m.name || '').toLowerCase().includes(q) || (m.phone || '').includes(q) || (m.email || '').toLowerCase().includes(q);
+      })
+    : [];
+
+  const openMemberActions = (m: Member) => {
+    setViewingMember(m);
+  };
+
   const cards = areas.map((a) => (
     <Card
       key={a.id}
@@ -1762,12 +1764,14 @@ function AreasTab() {
       shadow="sm"
       p="md"
       data-testid={`area-card-${a.id}`}
+      style={{ cursor: 'pointer' }}
+      onClick={() => { setSelectedArea(a); setAreaSearch(''); }}
     >
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
-          <ThemeIcon size="lg" radius="xl" color="teal" variant="light">
+          <Avatar src={a.image || null} size="lg" radius="xl" color="teal">
             <IconBuildingChurch size={20} />
-          </ThemeIcon>
+          </Avatar>
           <Box style={{ minWidth: 0 }}>
             <Text fw={600} truncate>
               {a.name}
@@ -1779,14 +1783,14 @@ function AreasTab() {
         </Group>
         <Menu shadow="md" width={180} position="bottom-end">
           <Menu.Target>
-            <ActionIcon variant="subtle" data-testid={`area-menu-${a.id}`}>
+            <ActionIcon variant="subtle" data-testid={`area-menu-${a.id}`} onClick={(e) => e.stopPropagation()}>
               <IconDotsVertical size={16} />
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item
               leftSection={<IconPencil size={14} />}
-              onClick={() => openEdit(a)}
+              onClick={(e) => { e.stopPropagation(); openEdit(a); }}
               data-testid={`area-edit-${a.id}`}
             >
               {t.common.edit}
@@ -1794,7 +1798,7 @@ function AreasTab() {
             <Menu.Item
               leftSection={<IconTrash size={14} />}
               color="red"
-              onClick={() => setToDelete(a)}
+              onClick={(e) => { e.stopPropagation(); setToDelete(a); }}
               data-testid={`area-delete-${a.id}`}
             >
               {t.common.delete}
@@ -1846,6 +1850,35 @@ function AreasTab() {
               placeholder={t.membersPage.areaName}
               {...form.getInputProps('name')}
             />
+            <Stack gap={6}>
+              <Text size="sm" fw={500}>{t.membersPage.areaImage}</Text>
+              <Group gap="sm" align="center">
+                <Avatar src={imagePreview} size={56} radius="md" color="teal">
+                  <IconBuildingChurch size={24} />
+                </Avatar>
+                <Stack gap={6} style={{ flex: 1 }}>
+                  <FileInput
+                    accept="image/png,image/jpeg,image/webp"
+                    placeholder={t.membersPage.areaImage}
+                    value={imageFile}
+                    onChange={(file: File | null) => {
+                      setImageFile(file);
+                      setRemoveImage(false);
+                      if (file) setImagePreview(URL.createObjectURL(file));
+                      else setImagePreview(editing?.image || null);
+                    }}
+                    clearable
+                    data-testid="area-image"
+                  />
+                  <Text size="xs" c="dimmed">{t.membersPage.areaImageHint}</Text>
+                </Stack>
+              </Group>
+              {imagePreview && !imageFile && (
+                <Button variant="subtle" color="red" size="xs" onClick={() => { setImagePreview(null); setRemoveImage(true); }}>
+                  {t.common.delete}
+                </Button>
+              )}
+            </Stack>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setOpened(false)}>
                 {t.common.cancel}
@@ -1857,6 +1890,113 @@ function AreasTab() {
           </Stack>
         </form>
       </Modal>
+
+      <Modal
+        opened={!!selectedArea}
+        onClose={() => { setSelectedArea(null); setAreaSearch(''); }}
+        title={selectedArea ? `${t.membersPage.areaMembersTitle} ? ${selectedArea.name}` : t.membersPage.areaMembersTitle}
+        fullScreen={isMobile}
+        size="xl"
+        centered={!isMobile}
+      >
+        <Stack gap="md">
+          <TextInput
+            placeholder={t.membersPage.areaMembersSearch}
+            leftSection={<IconSearch size={16} />}
+            value={areaSearch}
+            onChange={(e) => setAreaSearch(e.currentTarget.value)}
+            data-testid="area-members-search"
+          />
+          {filteredAreaMembers.length === 0 ? (
+            <Text c="dimmed" ta="center" py="lg">{areaSearch.trim() ? t.membersPage.areaMembersEmptySearch : t.membersPage.areaMembersEmpty}</Text>
+          ) : isMobile ? (
+            <Stack gap="sm">
+              {filteredAreaMembers.map((m) => (
+                <Card key={m.id} withBorder p="sm" radius="md">
+                  <Group justify="space-between" wrap="nowrap">
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <Avatar src={m.photo || null} radius="xl" color="blue">{m.name?.charAt(0)?.toUpperCase()}</Avatar>
+                      <Box style={{ minWidth: 0 }}>
+                        <Text fw={600} truncate>{m.name}</Text>
+                        <Text size="xs" c="dimmed" truncate>{m.phone || m.email || '?'}</Text>
+                      </Box>
+                    </Group>
+                    <Menu shadow="md" width={200} position="bottom-end">
+                      <Menu.Target><ActionIcon variant="subtle"><IconDotsVertical size={16} /></ActionIcon></Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item leftSection={<IconUser size={14} />} onClick={() => setViewingMember(m)}>{t.membersPage.viewProfile}</Menu.Item>
+                        <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => { setEditingMember(m); setMemberFormOpen(true); }}>{t.common.edit}</Menu.Item>
+                        <Menu.Item leftSection={<IconId size={14} />} onClick={() => setCardMember(m)}>{t.membersPage.viewCard}</Menu.Item>
+                        <Menu.Item leftSection={<IconBrandWhatsapp size={14} />} color="green" disabled={!m.phone} onClick={() => setWaMember(m)}>{t.membersPage.sendWhatsApp}</Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Group>
+                </Card>
+              ))}
+            </Stack>
+          ) : (
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+              {filteredAreaMembers.map((m) => (
+                <Card key={m.id} withBorder p="md" radius="md">
+                  <Group justify="space-between" align="flex-start" wrap="nowrap">
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <Avatar src={m.photo || null} size="lg" radius="xl" color="blue">{m.name?.charAt(0)?.toUpperCase()}</Avatar>
+                      <Box style={{ minWidth: 0 }}>
+                        <Text fw={600} truncate>{m.name}</Text>
+                        <Text size="xs" c="dimmed" truncate>{m.phone || '?'}</Text>
+                        <Text size="xs" c="dimmed" truncate>{m.email || '?'}</Text>
+                      </Box>
+                    </Group>
+                    <Menu shadow="md" width={200} position="bottom-end">
+                      <Menu.Target><ActionIcon variant="subtle"><IconDotsVertical size={16} /></ActionIcon></Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item leftSection={<IconUser size={14} />} onClick={() => setViewingMember(m)}>{t.membersPage.viewProfile}</Menu.Item>
+                        <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => { setEditingMember(m); setMemberFormOpen(true); }}>{t.common.edit}</Menu.Item>
+                        <Menu.Item leftSection={<IconId size={14} />} onClick={() => setCardMember(m)}>{t.membersPage.viewCard}</Menu.Item>
+                        <Menu.Item leftSection={<IconBrandWhatsapp size={14} />} color="green" disabled={!m.phone} onClick={() => setWaMember(m)}>{t.membersPage.sendWhatsApp}</Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Group>
+                </Card>
+              ))}
+            </SimpleGrid>
+          )}
+        </Stack>
+      </Modal>
+
+      <MemberFormModal
+        opened={memberFormOpen || !!viewingMember}
+        onClose={() => { setMemberFormOpen(false); setEditingMember(null); setViewingMember(null); }}
+        member={editingMember ?? viewingMember}
+        areas={areas}
+        churchName={(cardData.config as any).churchName || (cardData.profile as any)?.name || church?.name || ''}
+        cardConfig={cardData.config}
+        churchContact={cardData.contact}
+        members={members}
+        viewOnly={!!viewingMember && !memberFormOpen}
+        onEdit={() => { setEditingMember(viewingMember); setViewingMember(null); setMemberFormOpen(true); }}
+        onSave={async (payload, isEdit) => {
+          const res = isEdit && editingMember
+            ? await accountsApi.updateMember(editingMember.id, payload)
+            : await accountsApi.createMember(payload);
+          await load();
+          return res;
+        }}
+      />
+      <MemberCardModal
+        opened={!!cardMember}
+        onClose={() => setCardMember(null)}
+        member={cardMember}
+        churchName={(cardData.config as any).churchName || (cardData.profile as any)?.name || church?.name || ''}
+        logoUrl={((cardData.profile as any)?.logo ?? (cardData.config as any).logo_url ?? (cardData.config as any).logo ?? null)}
+        config={cardData.config}
+        churchContact={cardData.contact}
+      />
+      <SendWhatsAppModal
+        opened={!!waMember}
+        onClose={() => setWaMember(null)}
+        member={waMember}
+      />
 
       <Modal
         opened={!!toDelete}

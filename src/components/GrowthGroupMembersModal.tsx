@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import {
   ActionIcon,
   Alert,
+  Badge,
+  Box,
   Button,
-  Divider,
   Group,
   Modal,
-  MultiSelect,
+  Paper,
+  Select,
+  SimpleGrid,
   Stack,
-  Table,
   Text,
   TextInput,
 } from '@mantine/core';
@@ -18,6 +20,7 @@ import { accountsApi, growthGroupsApi } from '../api/accounts';
 import { useLanguage } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
 import { formatDateBR } from '../utils/formatDate';
+import { useIsCompactList } from '../hooks/useListBreakpoint';
 import MemberFormModal from './MemberFormModal';
 import type { GrowthGroup, GrowthGroupMembership, Member } from '../types';
 
@@ -32,9 +35,10 @@ interface Props {
 export default function GrowthGroupMembersModal({ opened, group, onClose, onSaved, canRemove = true }: Props) {
   const { t } = useLanguage();
   const fb = useFeedback();
+  const isCompact = useIsCompactList();
   const [members, setMembers] = useState<Member[]>([]);
   const [activeMemberships, setActiveMemberships] = useState<GrowthGroupMembership[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [pending, setPending] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -63,7 +67,6 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
       setMembers(memberList);
       const active = memberships.filter((m) => m.status === 'ACTIVE');
       setActiveMemberships(active);
-      setSelected(active.filter((m) => !m.is_guest && m.member != null).map((m) => String(m.member)));
     } catch {
       setError('Erro ao carregar membros.');
     } finally {
@@ -73,24 +76,27 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
 
   useEffect(() => {
     if (!opened || !group) return;
+    setPending([]);
     load(group.id);
     // lazy load aux data for member edit
     accountsApi.ministryAreas().then(setAreas).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, group?.id]);
 
-  const options = members.map((member) => ({ value: String(member.id), label: member.name }));
+  const savedIds = activeMemberships
+    .filter((m) => !m.is_guest && m.member != null)
+    .map((m) => m.member as number);
+  const options = members
+    .filter((m) => !savedIds.includes(m.id) && !pending.includes(m.id))
+    .map((m) => ({ value: String(m.id), label: m.name }));
 
   const handleSaveMembers = async () => {
     if (!group) return;
     setSaving(true);
     setError('');
     try {
-      const ids = selected.map(Number);
-      const payload = canRemove
-        ? ids
-        : Array.from(new Set([...activeMemberships.filter((m) => !m.is_guest && m.member != null).map((m) => m.member as number), ...ids]));
-      await growthGroupsApi.syncGroupMembers(group.id, payload);
+      await growthGroupsApi.syncGroupMembers(group.id, Array.from(new Set([...savedIds, ...pending])));
+      setPending([]);
       fb.success('Membros do GC atualizados.');
       await load(group.id);
       onSaved();
@@ -192,55 +198,50 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
 
   return (
     <>
-      <Modal opened={opened} onClose={onClose} title={group ? `Gerenciar membros: ${group.name}` : 'Gerenciar membros'} centered size="100%">
+      <Modal opened={opened} onClose={onClose} title={group ? `Gerenciar membros: ${group.name}` : 'Gerenciar membros'} centered={!isCompact} fullScreen={isCompact} size="lg" styles={{ header: { background: 'var(--mantine-color-body)', zIndex: 10 }, body: { paddingBottom: 0 } }}>
         <Stack gap="md">
-          <Text size="sm" c="dimmed">Selecione membros cadastrados para o GC. Participantes avulsos (sem cadastro no módulo de Membros) podem ser adicionados abaixo.</Text>
           {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
 
-          <MultiSelect label="Membros cadastrados" placeholder="Selecione membros" data={options} value={selected} onChange={setSelected} searchable clearable disabled={loading || saving} nothingFoundMessage="Nenhum membro" />
-          <Group justify="space-between">
-            <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={openAddGuest}>Adicionar pessoa avulsa</Button>
-            <Group>
+          <Select
+            aria-label="Adicionar membro"
+            placeholder="Adicionar membro cadastrado..."
+            size="md"
+            searchable
+            data={options}
+            value={null}
+            onChange={(v) => v && setPending((prev) => [...prev, Number(v)])}
+            disabled={loading || saving}
+            nothingFoundMessage="Nenhum membro"
+          />
+          <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={openAddGuest}>Pessoa avulsa</Button>
+
+          <Text fw={700} size="sm">Participantes no GC ({activeMemberships.length + pending.length})</Text>
+          <SimpleGrid cols={1} spacing="xs">
+            {pending.map((id) => {
+              const member = members.find((x) => x.id === id);
+              return (
+                <ParticipantCard key={`p-${id}`} name={member?.name || ''} badge="A salvar" color="orange" birth={member?.birth_date}
+                  onRemove={() => setPending((prev) => prev.filter((x) => x !== id))} />
+              );
+            })}
+            {memberRows.map((m) => (
+              <ParticipantCard key={`m-${m.id}`} name={m.member_name || m.display_name || ''} badge="Membro" color="blue"
+                birth={members.find((x) => x.id === m.member)?.birth_date}
+                onEdit={() => handleEditMember(m)} onRemove={canRemove ? () => handleRemoveMember(m) : undefined} />
+            ))}
+            {guestRows.map((m) => (
+              <ParticipantCard key={`g-${m.id}`} name={m.guest_name || m.display_name || ''} badge="Avulso" color="grape" birth={m.guest_birth_date}
+                onEdit={() => openEditGuest(m)} onRemove={canRemove ? () => handleRemoveGuest(m) : undefined} />
+            ))}
+          </SimpleGrid>
+          {activeMemberships.length + pending.length === 0 && <Text c="dimmed" ta="center" size="sm">Nenhum participante ativo.</Text>}
+
+          <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" py="md" style={{ zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>
+            <Group grow>
               <Button variant="default" onClick={onClose} disabled={saving}>Fechar</Button>
               <Button loading={saving} disabled={loading} onClick={handleSaveMembers}>Salvar membros</Button>
             </Group>
-          </Group>
-
-          <Divider label="Participantes no GC" labelPosition="center" />
-          <Table striped withTableBorder>
-            <Table.Thead><Table.Tr><Table.Th>Nome</Table.Th><Table.Th>Tipo</Table.Th><Table.Th>Nascimento</Table.Th><Table.Th>Ações</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>
-              {memberRows.map((m) => (
-                <Table.Tr key={`m-${m.id}`}>
-                  <Table.Td>{m.member_name || m.display_name}</Table.Td>
-                  <Table.Td><Text size="sm">Membro</Text></Table.Td>
-                  <Table.Td>{formatDateBR((members.find(x=>x.id===m.member)?.birth_date) || null)}</Table.Td>
-                  <Table.Td>
-                    <Group gap="xs">
-                      <ActionIcon variant="subtle" color="blue" onClick={() => handleEditMember(m)} title="Editar membro"><IconEdit size={16} /></ActionIcon>
-                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveMember(m)} title="Remover do GC"><IconTrash size={16} /></ActionIcon>}
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-              {guestRows.map((m) => (
-                <Table.Tr key={`g-${m.id}`}>
-                  <Table.Td>{m.guest_name || m.display_name}</Table.Td>
-                  <Table.Td><Text size="sm">Avulso</Text></Table.Td>
-                  <Table.Td>{formatDateBR(m.guest_birth_date || null)}</Table.Td>
-                  <Table.Td>
-                    <Group gap="xs">
-                      <ActionIcon variant="subtle" color="blue" onClick={() => openEditGuest(m)} title="Editar avulso"><IconEdit size={16} /></ActionIcon>
-                      {canRemove && <ActionIcon variant="subtle" color="red" onClick={() => handleRemoveGuest(m)} title="Remover avulso"><IconTrash size={16} /></ActionIcon>}
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-              {memberRows.length === 0 && guestRows.length === 0 && (
-                <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" size="sm">Nenhum participante ativo.</Text></Table.Td></Table.Tr>
-              )}
-            </Table.Tbody>
-          </Table>
+          </Box>
         </Stack>
       </Modal>
 
@@ -267,5 +268,30 @@ export default function GrowthGroupMembersModal({ opened, group, onClose, onSave
         onSave={handleSaveMember}
       />
     </>
+  );
+}
+
+function ParticipantCard({ name, badge, color, birth, onEdit, onRemove }: {
+  name: string;
+  badge: string;
+  color: string;
+  birth?: string | null;
+  onEdit?: () => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <Paper withBorder radius="md" p="sm">
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Box style={{ minWidth: 0 }}>
+          <Text fw={600} size="sm">{name}</Text>
+          <Badge variant="light" color={color} size="sm">{badge}</Badge>
+          <Text size="xs" c="dimmed">Nasc.: {formatDateBR(birth || null)}</Text>
+        </Box>
+        <Group gap={4} wrap="nowrap">
+          {onEdit && <ActionIcon variant="light" color="blue" size="xl" onClick={onEdit} aria-label={`Editar ${name}`}><IconEdit size={18} /></ActionIcon>}
+          {onRemove && <ActionIcon variant="light" color="red" size="xl" onClick={onRemove} aria-label={`Remover ${name}`}><IconTrash size={18} /></ActionIcon>}
+        </Group>
+      </Group>
+    </Paper>
   );
 }

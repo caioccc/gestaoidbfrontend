@@ -5,7 +5,7 @@ import { BarChart, DonutChart } from '@mantine/charts';
 import { Carousel } from '@mantine/carousel';
 import Autoplay from 'embla-carousel-autoplay';
 import type { EmblaCarouselType } from 'embla-carousel';
-import { IconAlertTriangle, IconCalendarEvent, IconChartBar, IconChevronLeft, IconChevronRight, IconDownload, IconTrophy, IconUserCheck, IconUserPlus, IconUsersGroup } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCalendarEvent, IconChartBar, IconChevronLeft, IconChevronRight, IconDownload, IconTrophy, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
 import { gcMeetingReportsApi, growthGroupsApi } from '../../api/accounts';
 import { MonthYearPicker } from '../MonthYearPicker';
 import { formatDateBR } from '../../utils/formatDate';
@@ -14,7 +14,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import MobileItemCard from '../MobileItemCard';
 import type { GrowthGroup, GrowthGroupMeetingReport } from '../../types';
 
-type SummaryRow = { group_id: number; group_name: string; leader_name: string; reports_count: number; present_total: number; visitors_total: number; realized_count: number; realized_present_total: number; present_average: number; visitor_average: number; last_report_date: string | null; sent: boolean; };
+type SummaryRow = { group_id: number; group_name: string; leader_name: string; reports_count: number; present_total: number; visitors_total: number; realized_count: number; realized_present_total: number; present_average: number; visitor_average: number; last_report_date: string | null; sent: boolean; reminder_whatsapp_url?: string | null; };
 
 function downloadCsv(filename: string, rows: (string | number)[][]) {
   const escape = (v: string | number) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -26,7 +26,7 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
   URL.revokeObjectURL(url);
 }
 
-export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canManageAll: boolean }) {
+export default function GCReportsPanel({ groups, onRegisterMeeting }: { groups: GrowthGroup[]; canManageAll: boolean; onRegisterMeeting?: (groupId: number | null) => void }) {
   const isMobile = useIsMobile();
   const now = new Date();
   const [year, setYear] = useState<number>(now.getFullYear());
@@ -35,6 +35,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
   const [summary, setSummary] = useState<SummaryRow[]>([]);
   const [reports, setReports] = useState<GrowthGroupMeetingReport[]>([]);
   const [groupMembers, setGroupMembers] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const carouselApi = useRef<EmblaCarouselType | null>(null);
   const monthStr = `${year}-${String(month).padStart(2, '0')}`;
   const autoplay = useRef(Autoplay({
@@ -45,6 +46,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
   }));
 
   const load = () => {
+    setLoaded(false);
     const params: any = { month: monthStr };
     if (groupFilter) params.group = groupFilter;
     Promise.all([
@@ -55,6 +57,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
       setSummary(((sum as any)?.results || []) as SummaryRow[]);
       setReports(Array.isArray(list) ? list : (((list as any).results || []) as GrowthGroupMeetingReport[]));
       setGroupMembers(Array.isArray(members) ? members : []);
+      setLoaded(true);
     });
   };
 
@@ -167,6 +170,32 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
     downloadCsv(`relatorio-gcs-${monthStr}.csv`, rows);
   };
 
+  const isEmpty = loaded && reports.length === 0;
+  const decimal = (v: number | string) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  const summaryCard = (r: SummaryRow) => (
+    <Paper
+      withBorder
+      p="sm"
+      radius="md"
+      h="100%"
+      style={{ borderLeft: `4px solid var(--mantine-color-${r.sent ? 'teal' : 'orange'}-6)` }}
+    >
+      <Group justify="space-between" align="flex-start" mb={4} wrap="nowrap" gap="xs">
+        <Text fw={600} style={{ minWidth: 0 }}>{r.group_name}</Text>
+        <Badge color={r.sent ? 'teal' : 'orange'} variant="light" style={{ flexShrink: 0 }}>{r.sent ? 'Enviado' : 'Pendente'}</Badge>
+      </Group>
+      <Text size="xs" c="dimmed">Líder: {r.leader_name || '-'}</Text>
+      <Text size="xs" c="dimmed">Encontros: {r.reports_count} • Média: {decimal(r.present_average)} • Visitantes: {r.visitors_total}</Text>
+      <Text size="xs" c="dimmed">Último check-in: {formatDateBR(r.last_report_date)}</Text>
+      {r.reminder_whatsapp_url && (
+        <Button component="a" href={r.reminder_whatsapp_url} target="_blank" rel="noopener noreferrer" variant="default" size="xs" mt="xs" fullWidth>
+          Cobrar líder
+        </Button>
+      )}
+    </Paper>
+  );
+
   return (
     <Stack gap="md">
       <Group justify="space-between" align="end" wrap="wrap">
@@ -177,6 +206,21 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
         <Button variant="light" leftSection={<IconDownload size={16} />} onClick={exportCsv}>Exportar CSV</Button>
       </Group>
 
+      {isMobile ? (
+        <SimpleGrid cols={2} spacing="xs">
+          {[
+            { label: 'Check-ins', value: `${kpis.sent}/${kpis.activeGroups}` },
+            { label: 'Pendentes', value: kpis.pending },
+            { label: 'Média/enc.', value: decimal(kpis.avgPresent) },
+            { label: 'Visitantes', value: kpis.visitors },
+          ].map((k) => (
+            <Paper key={k.label} withBorder p="xs" radius="md">
+              <Text size="xs" c="dimmed">{k.label}</Text>
+              <Text fw={700} size="xl">{k.value}</Text>
+            </Paper>
+          ))}
+        </SimpleGrid>
+      ) : (
       <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} spacing="md">
         <Kpi title="GCs no filtro" value={kpis.activeGroups} color="teal" hint={undefined} />
         <Kpi title="Check-ins enviados" value={kpis.sent} color="green" hint={`${kpis.rate}%`} />
@@ -185,7 +229,20 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
         <Kpi title="Presentes (média)" value={Number(kpis.avgPresent).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} color="indigo" hint="por encontro realizado" />
         <Kpi title="Visitantes" value={kpis.visitors} color="grape" hint={undefined} />
       </SimpleGrid>
+      )}
 
+      {isEmpty && (
+        <Paper withBorder p="md" radius="md" ta="center">
+          <ThemeIcon variant="light" color="orange" size="lg" radius="md"><IconCalendarEvent size={20} /></ThemeIcon>
+          <Text fw={600} mt="xs">Nenhum encontro registrado no período</Text>
+          <Text size="sm" c="dimmed">Registre um encontro ou cobre o check-in dos líderes pendentes abaixo.</Text>
+          {onRegisterMeeting && (
+            <Button mt="sm" leftSection={<IconUserPlus size={16} />} onClick={() => onRegisterMeeting(groupFilter ? Number(groupFilter) : null)}>Registrar encontro</Button>
+          )}
+        </Paper>
+      )}
+
+      {!isEmpty && (
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
         <Paper withBorder p="md" radius="md">
           <Text fw={600} mb="sm">Presentes x Visitantes por encontro</Text>
@@ -207,8 +264,9 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
           ) : <Text c="dimmed" ta="center" py="xl">Sem dados no período.</Text>}
         </Paper>
       </SimpleGrid>
+      )}
 
-      {!groupFilter && (
+      {!isEmpty && !groupFilter && (
         <Paper withBorder p="md" radius="md">
           <Text fw={600} mb="sm">Média de presentes x visitantes por GC (mês)</Text>
           {byGroup.length > 0 ? (
@@ -217,7 +275,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
         </Paper>
       )}
 
-      {groupFilter && (
+      {!isEmpty && groupFilter && (
         <>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <InsightCard title="Participação média" color="teal" icon={<IconUserCheck size={18} />}>
@@ -304,7 +362,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
         </>
       )}
 
-      {!groupFilter && (
+      {!isEmpty && !groupFilter && (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
           <InsightCard title="Participação média" color="teal" icon={<IconUserCheck size={18} />}>
             {groupInsights.groupsWithData > 0 ? (
@@ -326,7 +384,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
       <Paper withBorder p="md" radius="md">
         <Group justify="space-between" mb="sm">
           <Text fw={600}>Resumo por GC</Text>
-          {filteredSummary.length > 1 && (
+          {!isMobile && filteredSummary.length > 1 && (
             <Group gap={4}>
               <ActionIcon
                 variant="light"
@@ -347,7 +405,11 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
             </Group>
           )}
         </Group>
-        {filteredSummary.length > 0 ? (
+        {isMobile && filteredSummary.length > 0 ? (
+          <Stack gap="xs">
+            {filteredSummary.map((r) => <div key={r.group_id}>{summaryCard(r)}</div>)}
+          </Stack>
+        ) : filteredSummary.length > 0 ? (
           <Carousel
             slideSize={{ base: '100%', sm: '50%', lg: '33.333333%' }}
             slideGap="sm"
@@ -364,31 +426,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
           >
             {filteredSummary.map((r) => (
               <Carousel.Slide key={r.group_id} h="100%">
-                <Paper
-                  withBorder
-                  p="sm"
-                  radius="md"
-                  h="100%"
-                  bg={r.sent ? 'teal.0' : 'orange.0'}
-                  style={{ borderLeft: `4px solid var(--mantine-color-${r.sent ? 'teal' : 'orange'}-6)` }}
-                >
-                  <Group justify="space-between" mb="xs" wrap="nowrap">
-                    <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                      <ThemeIcon size="md" radius="md" color={r.sent ? 'teal' : 'orange'} variant="light">
-                        <IconUsersGroup size={17} />
-                      </ThemeIcon>
-                      <Text fw={600} lineClamp={1}>{r.group_name}</Text>
-                    </Group>
-                    {r.sent ? <Badge color="green" variant="light">Enviado</Badge> : <Badge color="gray" variant="light">Pendente</Badge>}
-                  </Group>
-                  <Text size="xs" c="dimmed">Líder: {r.leader_name || '-'}</Text>
-                  <SimpleGrid cols={2} mt={6}>
-                    <SummaryMetric icon={<IconCalendarEvent size={14} />} label="Encontros" value={r.reports_count} color={r.sent ? 'teal' : 'orange'} />
-                    <SummaryMetric icon={<IconUserCheck size={14} />} label="Média/encontro" value={Number(r.present_average || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} color={r.sent ? 'teal' : 'orange'} />
-                    <SummaryMetric icon={<IconUserPlus size={14} />} label="Visitantes" value={r.visitors_total} color={r.sent ? 'teal' : 'orange'} />
-                  </SimpleGrid>
-                  <Text size="xs" c="dimmed" mt={4}>Último check-in: {formatDateBR(r.last_report_date)}</Text>
-                </Paper>
+                {summaryCard(r)}
               </Carousel.Slide>
             ))}
           </Carousel>
@@ -397,6 +435,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
         )}
       </Paper>
 
+      {!isEmpty && (
       <Paper withBorder p="md" radius="md">
         <Text fw={600} mb="sm">Encontros do período</Text>
         {isMobile ? (
@@ -441,6 +480,7 @@ export default function GCReportsPanel({ groups }: { groups: GrowthGroup[]; canM
           </ScrollArea.Autosize>
         )}
       </Paper>
+      )}
     </Stack>
   );
 }
@@ -493,17 +533,5 @@ function AttendanceRankList({ rows, emptyText, detailLabel }: { rows: { key: str
         </div>
       ))}
     </Stack>
-  );
-}
-
-function SummaryMetric({ icon, label, value, color }: { icon: ReactNode; label: string; value: number | string; color: string }) {
-  return (
-    <Group gap={6} wrap="nowrap">
-      <ThemeIcon size="sm" radius="xl" color={color} variant="light">{icon}</ThemeIcon>
-      <div>
-        <Text size="xs" c="dimmed">{label}</Text>
-        <Text size="sm" fw={600}>{value}</Text>
-      </div>
-    </Group>
   );
 }

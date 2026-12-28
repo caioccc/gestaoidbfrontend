@@ -876,6 +876,10 @@ export type ChurchEntry =
   | 'BATISMO'
   | 'RECONCILIACAO'
   | 'TRANSFERENCIA'
+  | 'ECC'
+  | 'CONVITE'
+  | 'EJC'
+  | 'GC'
   | 'OUTRO';
 
 export type MaritalStatus =
@@ -894,6 +898,31 @@ export type EducationLevel =
   | 'SUPERIOR_INCOMPLETO'
   | 'SUPERIOR'
   | 'POS_GRADUACAO';
+
+export type Gender = 'M' | 'F';
+
+export type MinisterialRole =
+  | 'MEMBRO'
+  | 'AUXILIAR'
+  | 'DIACONO'
+  | 'DIACONISA'
+  | 'MISSIONARIO'
+  | 'EVANGELISTA'
+  | 'PASTOR'
+  | 'PASTORA'
+  | 'BISPO';
+
+export type AdministrativeRole =
+  | 'PRESIDENTE'
+  | 'VICE_PRESIDENTE'
+  | 'SECRETARIO'
+  | 'TESOUREIRO'
+  | 'CONSELHO_FISCAL'
+  | 'CONSELHO_GERAL'
+  | 'SUPERINTENDENTE_NACIONAL'
+  | 'SUPERVISOR_REGIONAL'
+  | 'DIRETOR'
+  | 'COORDENADOR';
 
 export type Kinship =
   | 'CONJUGE'
@@ -921,6 +950,7 @@ export interface MinistryArea {
   id: number;
   church: number;
   name: string;
+  image?: string | null;
   created_at: string;
 }
 
@@ -979,6 +1009,16 @@ export interface Member {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender?: Gender | '';
+  gender_display?: string;
+  ministerial_role?: MinisterialRole | '';
+  ministerial_role_display?: string;
+  administrative_role?: AdministrativeRole | '';
+  administrative_role_display?: string;
+  is_leader?: boolean;
+  leader_area?: number | null;
+  leader_area_name?: string;
+  leader_area_other?: string;
   education_level: EducationLevel | '';
   education_level_display: string;
   marital_status: MaritalStatus | '';
@@ -1189,6 +1229,12 @@ export interface PublicFormPrefill {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  ministerial_role?: MinisterialRole | '';
+  administrative_role?: AdministrativeRole | '';
+  is_leader: boolean;
+  leader_area: number | null;
+  leader_area_other: string;
   education_level: string | null;
   marital_status: string | null;
   marriage_date: string | null;
@@ -1230,6 +1276,7 @@ export interface PublicFormMeta {
     city: string;
     state: string;
   };
+  leader_area_options: { id: number; name: string }[];
   member_name?: string | null;
   card_number?: string | null;
   qr_hash?: string | null;
@@ -1260,6 +1307,12 @@ export interface MemberSubmissionData {
   born_in_city: string;
   born_in_state: string;
   profession: string;
+  gender: Gender | '';
+  ministerial_role: MinisterialRole | '';
+  administrative_role: AdministrativeRole | '';
+  is_leader: boolean;
+  leader_area: number | null;
+  leader_area_other: string;
   education_level: string;
   marital_status: string;
   marriage_date: string | null;
@@ -1274,6 +1327,17 @@ export interface MemberSubmissionData {
   city: string;
   state: string;
   cep: string;
+  latitude: number | null;
+  longitude: number | null;
+  location_source: 'UNKNOWN' | 'MANUAL' | 'GEOCODED';
+  photo: string;
+  photo_removed?: boolean;
+  relatives: {
+    name: string;
+    kinship: Kinship | '';
+    birth_date: string | null;
+    phone: string;
+  }[];
   notes: string;
 }
 
@@ -2597,8 +2661,16 @@ export interface SundaySchoolClass {
   room_location: string;
   is_active: boolean;
   enrollment_count: number;
+  month_presence_percent: number;
+  month_sessions_count: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface SundaySchoolSummary {
+  active_classes: number;
+  enrolled_total: number;
+  present_today: number;
 }
 
 export interface SundaySchoolClassPayload {
@@ -2613,6 +2685,7 @@ export interface SundaySchoolClassPayload {
 export interface SundaySchoolEnrollment {
   id: number;
   sunday_school_class: number;
+  class_name?: string;
   member: number | null;
   member_name: string;
   student_name: string;
@@ -2620,6 +2693,8 @@ export interface SundaySchoolEnrollment {
   whatsapp_url: string | null;
   is_active: boolean;
   joined_at: string;
+  presence_percent?: number;
+  last_presence_date?: string | null;
 }
 
 export interface SundaySchoolEnrollmentPayload {

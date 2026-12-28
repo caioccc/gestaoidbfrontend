@@ -151,7 +151,7 @@ export default function ContentContextHeader() {
       >
         <Group gap={6} wrap="nowrap" miw={0} style={{ flex: 1, minWidth: 0 }}>
           {rootCrumb && (
-            <>
+            <Group gap={6} wrap="nowrap" visibleFrom="sm">
               <UnstyledButton
                 onClick={() => router.push(rootCrumb.href)}
                 style={{
@@ -163,7 +163,7 @@ export default function ContentContextHeader() {
                 {rootCrumb.label}
               </UnstyledButton>
               {separator}
-            </>
+            </Group>
           )}
 
           <Group gap={6} wrap="nowrap" miw={0} style={{ flexShrink: 1, minWidth: 0 }}>
@@ -180,7 +180,8 @@ export default function ContentContextHeader() {
               fw={600}
               truncate
               style={{
-                maxWidth: 'clamp(120px, 40vw, 300px)',
+                maxWidth: 300,
+                minWidth: 0,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
@@ -201,7 +202,7 @@ export default function ContentContextHeader() {
         <Badge
           color={isSede ? 'blue' : 'teal'}
           variant="light"
-          size="sm"
+          size="xs"
           style={{ flexShrink: 0 }}
         >
           {badge}

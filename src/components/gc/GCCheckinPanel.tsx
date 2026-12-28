@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Badge, Box, Button, Divider, Group, Menu, Modal, NumberInput, Paper, Progress, Select, SimpleGrid, Stack, Stepper, Switch, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Group, Menu, Modal, Paper, Progress, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, UnstyledButton } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconDots, IconPencil, IconPlus, IconTrash, IconUserPlus } from '@tabler/icons-react';
 import dayjs from 'dayjs';
@@ -9,9 +9,10 @@ import { useFeedback } from '../../hooks/useFeedback';
 import { MonthYearPicker } from '../MonthYearPicker';
 import { useIsCompactList } from '../../hooks/useListBreakpoint';
 import MobileItemCard from '../MobileItemCard';
+import CountStepper from '../CountStepper';
 import type { GrowthGroup, GrowthGroupMeetingAttendance, GrowthGroupMeetingReport } from '../../types';
 
-export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLeaderOnly = false, myMemberId, groups, openSignal }: { canManageAll: boolean; canDelete?: boolean; isGcLeaderOnly?: boolean; myMemberId: number | null; groups: GrowthGroup[]; openSignal?: number }) {
+export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLeaderOnly = false, myMemberId, groups, openSignal, initialGroupId = null }: { canManageAll: boolean; canDelete?: boolean; isGcLeaderOnly?: boolean; myMemberId: number | null; groups: GrowthGroup[]; openSignal?: number; initialGroupId?: number | null }) {
   const fb = useFeedback();
   const isCompact = useIsCompactList();
   const [reports, setReports] = useState<GrowthGroupMeetingReport[]>([]);
@@ -24,7 +25,6 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
   const [groupMembers, setGroupMembers] = useState<any[]>([]);
   const [summary, setSummary] = useState<any[]>([]);
   const [opened, setOpened] = useState(false);
-  const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<GrowthGroupMeetingReport | null>(null);
   const [toDelete, setToDelete] = useState<GrowthGroupMeetingReport | null>(null);
@@ -100,11 +100,11 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
   const openNew = async () => {
     const mg = myGroupsRef.current;
     const onlyGroup = mg.length === 1 ? mg[0] : (groups.length === 1 && (isGcLeaderOnly || canManageAll) ? groups[0] : null);
-    const g = onlyGroup
-      ? String(onlyGroup.id)
+    const preset = mg.find(x => x.id === initialGroupId) ?? onlyGroup;
+    const g = preset
+      ? String(preset.id)
       : (groupFilterRef.current && mg.some(x => String(x.id) === groupFilterRef.current) ? groupFilterRef.current : '');
     setEditing(null);
-    setStep(0);
     setForm({ group: g, meeting_date: new Date(), status: 'REALIZADO', topic: '', notes: '', prayer_requests: '', visitors_count: 0, attendances: [] });
     setOpened(true);
     if (g) await loadMembers(Number(g));
@@ -120,7 +120,6 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
 
   const openEdit = async (r: GrowthGroupMeetingReport) => {
     setEditing(r);
-    setStep(0);
     setForm({
       group: String(r.group),
       meeting_date: r.meeting_date ? new Date(`${r.meeting_date}T00:00:00`) : new Date(),
@@ -139,7 +138,7 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
     setForm((f: any) => { const a = [...f.attendances]; a[idx] = { ...a[idx], present }; return { ...f, attendances: a }; });
   };
   const markAll = (present: boolean) => setForm((f: any) => ({ ...f, attendances: f.attendances.map((a: any) => ({ ...a, present })) }));
-  const addVisitor = () => setForm((f: any) => ({ ...f, attendances: [...f.attendances, { member: null, person_name: '', is_visitor: true, present: true, _fromGroup: false }] }));
+  const addVisitor = () => setForm((f: any) => ({ ...f, visitors_count: Math.max(Number(f.visitors_count || 0), f.attendances.filter((a: any) => !a.member && !a._fromGroup).length + 1), attendances: [...f.attendances, { member: null, person_name: '', is_visitor: true, present: true, _fromGroup: false }] }));
   const updateVisitorName = (idx: number, name: string) => setForm((f: any) => { const a = [...f.attendances]; a[idx] = { ...a[idx], person_name: name }; return { ...f, attendances: a }; });
   const removeAttendance = (idx: number) => setForm((f: any) => ({ ...f, attendances: f.attendances.filter((_: any, i: number) => i !== idx) }));
 
@@ -166,8 +165,7 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
       fb.success(editing ? 'Encontro atualizado.' : 'Check-in registrado.');
       setOpened(false);
       setEditing(null);
-      setStep(0);
-      load();
+        load();
     } catch (e: any) {
       const data = e?.response?.data;
       const msg = data?.detail || data?.group?.[0] || data?.meeting_date?.[0] || data?.non_field_errors?.[0] || 'Erro ao salvar encontro.';
@@ -189,7 +187,8 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
 
   const canEditReport = (r: GrowthGroupMeetingReport) => canManageAll || isGcLeaderOnly || (!!myMemberId && groups.find(g => g.id === r.group)?.leader === myMemberId);
   const attendanceColor = (value?: 'P' | 'F' | '-') => value === 'P' ? 'green' : value === 'F' ? 'red' : 'gray';
-  const stepTitles = ['Encontro', 'Detalhes', 'Presenças'];
+  const presentTotal = form.attendances.filter((a: any) => a.present && (a.member || a._fromGroup)).length;
+  const isNamedVisitor = (a: any) => !a.member && !a._fromGroup;
 
   const memberReport = useMemo(() => {
     if (!selectedGroupId) return { rows: [] as any[], meetings: [] as GrowthGroupMeetingReport[], realizedCount: 0, avgRate: 0, atRisk: 0 };
@@ -425,70 +424,62 @@ export default function GCCheckinPanel({ canManageAll, canDelete = false, isGcLe
         )}
       </Paper>
 
-      <Modal opened={opened} onClose={() => { setOpened(false); setEditing(null); setStep(0); }} title={editing ? 'Editar encontro' : 'Registrar encontro'} fullScreen={isCompact} centered={!isCompact} size="lg">
-        <Stack style={{ height: isCompact ? '100dvh' : 'auto' }} gap="md">
-          {isCompact && (
-            <Stack gap={4} mb="xs">
-              <Text size="sm" fw={600}>Passo {step + 1} de {stepTitles.length}: {stepTitles[step]}</Text>
-              <Progress value={((step + 1) / stepTitles.length) * 100} size="xs" />
-            </Stack>
-          )}
-          <Stepper active={step} onStepClick={setStep} allowNextStepsSelect color="teal" size={isCompact ? 'sm' : 'md'} iconSize={isCompact ? 26 : 32} styles={isCompact ? { steps: { display: 'none' } } : undefined}>
-            <Stepper.Step label="Encontro" description={isCompact ? undefined : 'Data e status'}>
-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'} maw={isCompact ? undefined : 620}>
-                {isGcLeaderOnly || (!canManageAll && myGroups.length <= 1) ? (
-                  <TextInput label="GC" value={singleGroupText || myGroups[0]?.name || groups[0]?.name || ''} readOnly />
-                ) : (
-                  <Select label="GC" data={myGroups.map(g => ({ value: String(g.id), label: g.name }))} value={form.group} onChange={onGroupChange} required disabled={!!editing && !canManageAll} />
-                )}
-                <DateInput label="Data do encontro" value={form.meeting_date} onChange={(v) => setForm({ ...form, meeting_date: v })} valueFormat="DD/MM/YYYY" required />
-                <Select label="Status do encontro" data={[{ value: 'REALIZADO', label: 'Realizado' }, { value: 'CANCELADO', label: 'Cancelado / Adiado' }]} value={form.status} onChange={(v) => setForm({ ...form, status: v || 'REALIZADO' })} />
-              </Stack>
-            </Stepper.Step>
-            <Stepper.Step label="Detalhes" description={isCompact ? undefined : 'Tema e observações'}>
-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'} maw={isCompact ? undefined : 620}>
-                <NumberInput label="Visitantes" min={0} value={form.visitors_count} onChange={(v) => setForm({ ...form, visitors_count: Number(v || 0) })} />
-                <TextInput label="Tema / palavra (opcional)" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.currentTarget.value })} />
-                <Textarea label="Pedidos de oração" value={form.prayer_requests} onChange={(e) => setForm({ ...form, prayer_requests: e.currentTarget.value })} minRows={3} />
-                <Textarea label="Observações / resumo" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} minRows={3} />
-              </Stack>
-            </Stepper.Step>
-            <Stepper.Step label="Presenças" description={isCompact ? undefined : 'Integrantes do GC'}>
-              <Stack gap="sm" mt={isCompact ? 0 : 'xl'}>
-                <Group gap="xs" wrap="wrap">
-                  <Button size="xs" variant="light" fullWidth={isCompact} onClick={() => markAll(true)}>Marcar todos presentes</Button>
-                  <Button size="xs" variant="subtle" fullWidth={isCompact} onClick={() => markAll(false)}>Limpar</Button>
-                  <Button size="xs" variant="light" fullWidth={isCompact} leftSection={<IconUserPlus size={14} />} onClick={addVisitor}>Adicionar visitante</Button>
-                </Group>
-                <Divider label="Presença dos integrantes" />
-                <Stack gap={6}>
-                  {form.attendances.map((a: any, idx: number) => (
-                    <Paper key={idx} withBorder p="xs" radius="md">
-                      <Group justify="space-between" gap="xs" wrap="wrap">
-                        <Switch checked={!!a.present} onChange={(e) => toggle(idx, e.currentTarget.checked)} label={(a.member || a._fromGroup) ? (a.member_name || a.person_name || 'Participante') : undefined} aria-label="Presença" style={{ flex: 1, minWidth: 180 }} />
-                        {a.is_visitor && <Badge size="xs" color="grape">Visitante</Badge>}
-                        {!a.member && !a._fromGroup && (
-                          <Group gap="xs" wrap="nowrap" w="100%">
-                            <TextInput placeholder="Nome do visitante" value={a.person_name} onChange={(e) => updateVisitorName(idx, e.currentTarget.value)} style={{ flex: 1 }} />
-                            <ActionIcon variant="subtle" color="red" aria-label="Remover visitante" onClick={() => removeAttendance(idx)}><IconTrash size={16} /></ActionIcon>
-                          </Group>
-                        )}
-                      </Group>
-                    </Paper>
-                  ))}
-                  {form.attendances.length === 0 && <Text size="sm" c="dimmed">Selecione um GC para carregar integrantes.</Text>}
-                </Stack>
-              </Stack>
-            </Stepper.Step>
-          </Stepper>
-          <Group justify="flex-end" mt="auto" pt="xl" gap="sm" wrap="wrap" style={{ position: isCompact ? 'sticky' : undefined, bottom: isCompact ? 0 : undefined, backgroundColor: isCompact ? 'var(--mantine-color-body)' : undefined, zIndex: 1 }}>
-            {step > 0 && <Button variant="default" fullWidth={isCompact} onClick={() => setStep((s) => s - 1)}>Voltar</Button>}
-            {step < 2 ? (
-              <Button fullWidth={isCompact} onClick={() => setStep((s) => s + 1)}>Próximo</Button>
+      <Modal opened={opened} onClose={() => { setOpened(false); setEditing(null); }} title={editing ? 'Editar encontro' : 'Registrar encontro'} fullScreen={isCompact} centered={!isCompact} size="lg" styles={{ header: { background: 'var(--mantine-color-body)', zIndex: 10 }, body: { paddingBottom: 0 } }}>
+        <Stack gap="lg">
+          <Stack gap="sm">
+            <Text fw={700}>Dados do encontro</Text>
+            {isGcLeaderOnly || (!canManageAll && myGroups.length <= 1) ? (
+              <TextInput label="GC" value={singleGroupText || myGroups[0]?.name || groups[0]?.name || ''} readOnly />
             ) : (
-              <Button fullWidth={isCompact} loading={saving} onClick={save}>Salvar</Button>
+              <Select label="GC" data={myGroups.map(g => ({ value: String(g.id), label: g.name }))} value={form.group} onChange={onGroupChange} required disabled={!!editing && !canManageAll} />
             )}
-          </Group>
+            <SimpleGrid cols={2} spacing="sm">
+              <DateInput label="Data" value={form.meeting_date} onChange={(v) => setForm((f: any) => ({ ...f, meeting_date: v }))} valueFormat="DD/MM/YYYY" required />
+              <Select label="Status" data={[{ value: 'REALIZADO', label: 'Realizado' }, { value: 'CANCELADO', label: 'Cancelado / Adiado' }]} value={form.status} onChange={(v) => setForm((f: any) => ({ ...f, status: v || 'REALIZADO' }))} />
+            </SimpleGrid>
+          </Stack>
+
+          <Stack gap="xs">
+            <Text fw={700}>Presenças</Text>
+            <Group gap="xs" grow>
+              <Button variant="light" onClick={() => markAll(true)}>Marcar todos presentes</Button>
+              <Button variant="default" onClick={() => markAll(false)}>Limpar</Button>
+            </Group>
+            {form.attendances.map((a: any, idx: number) => isNamedVisitor(a) ? null : (
+              <Paper key={idx} withBorder radius="md" bg={`var(--mantine-color-${a.present ? 'teal' : 'yellow'}-light)`}>
+                <UnstyledButton w="100%" p="sm" mih={52} aria-pressed={!!a.present} onClick={() => toggle(idx, !a.present)}>
+                  <Group justify="space-between" wrap="nowrap" gap="xs">
+                    <Box style={{ minWidth: 0 }}>
+                      <Text size="sm" fw={600}>{a.member_name || a.person_name || 'Participante'}</Text>
+                      <Text size="xs" c="dimmed">{a.member ? 'Membro' : 'Avulso'}</Text>
+                    </Box>
+                    <Badge variant="filled" color={a.present ? 'teal' : 'yellow'} style={{ flexShrink: 0 }}>{a.present ? 'Presente' : 'Falta'}</Badge>
+                  </Group>
+                </UnstyledButton>
+              </Paper>
+            ))}
+            {form.attendances.length === 0 && <Text size="sm" c="dimmed">Selecione um GC para carregar integrantes.</Text>}
+          </Stack>
+
+          <Stack gap="sm">
+            <Text fw={700}>Detalhes e visitantes</Text>
+            <CountStepper label="Visitantes" value={Number(form.visitors_count || 0)} onChange={(v) => setForm((f: any) => ({ ...f, visitors_count: v }))} />
+            {form.attendances.map((a: any, idx: number) => isNamedVisitor(a) ? (
+              <Group key={idx} gap="xs" wrap="nowrap">
+                <TextInput placeholder="Nome do visitante" aria-label="Nome do visitante" value={a.person_name} onChange={(e) => updateVisitorName(idx, e.currentTarget.value)} style={{ flex: 1 }} />
+                <ActionIcon variant="subtle" color="red" size="xl" aria-label="Remover visitante" onClick={() => removeAttendance(idx)}><IconTrash size={18} /></ActionIcon>
+              </Group>
+            ) : null)}
+            <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={addVisitor}>Adicionar visitante</Button>
+            <TextInput label="Tema / palavra (opcional)" value={form.topic} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, topic: v })); }} />
+            <Textarea label="Pedidos de oração" value={form.prayer_requests} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, prayer_requests: v })); }} minRows={3} autosize />
+            <Textarea label="Observações / resumo" value={form.notes} onChange={(e) => { const v = e.currentTarget.value; setForm((f: any) => ({ ...f, notes: v })); }} minRows={3} autosize />
+          </Stack>
+
+          <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" py="md" style={{ zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>
+            <Text size="sm" c="dimmed" ta="center" mb={6} aria-live="polite">{presentTotal} presentes • {Number(form.visitors_count || 0)} visitantes</Text>
+            <Button fullWidth size="md" loading={saving} onClick={save}>Salvar encontro</Button>
+          </Box>
         </Stack>
       </Modal>
 
