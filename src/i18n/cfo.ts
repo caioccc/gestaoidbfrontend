@@ -3,6 +3,20 @@ import type { SupportedLocale } from './translations';
 type CFODict = Record<string, string>;
 
 const pt: CFODict = {
+  homeError: 'Não foi possível carregar.',
+  pendingCalls: 'Chamadas pendentes',
+  doCall: 'Fazer chamada',
+  pendingGrades: 'Notas pendentes',
+  doGrades: 'Lançar notas',
+  nothingPending: 'Nada pendente.',
+  missingGrades: 'Sem nota',
+  noCalls: 'sem chamadas registradas',
+  noNotices: 'Nenhum aviso.',
+  sendInvite: 'Enviar convite de acesso',
+  inviteSent: 'Convite enviado por e-mail.',
+  inviteNoEmail: 'Matrícula sem e-mail: corrija para enviar o convite.',
+  inviteInactive: 'A conta deste e-mail está desativada.',
+  inviteFailed: 'O e-mail não pôde ser enviado. Tente reenviar.',
   title: 'CFO — Curso de Formação de Obreiros',
   subtitle: 'Gestão acadêmica, matrículas, chamada, materiais e certificados',
   dashboard: 'Painel do CFO',
@@ -398,6 +412,20 @@ const pt: CFODict = {
 };
 
 const en: CFODict = {
+  homeError: 'Could not load.',
+  pendingCalls: 'Pending roll calls',
+  doCall: 'Take roll',
+  pendingGrades: 'Pending grades',
+  doGrades: 'Enter grades',
+  nothingPending: 'Nothing pending.',
+  missingGrades: 'Missing',
+  noCalls: 'no roll calls yet',
+  noNotices: 'No notices.',
+  sendInvite: 'Send access invite',
+  inviteSent: 'Invite sent by email.',
+  inviteNoEmail: 'Enrollment has no email.',
+  inviteInactive: 'The account for this email is disabled.',
+  inviteFailed: 'The email could not be sent. Try again.',
   ...pt,
   title: 'CFO — Ministers Training Course',
   subtitle: 'Academic management, enrollments, attendance, materials and certificates',
@@ -783,6 +811,20 @@ const en: CFODict = {
 };
 
 const es: CFODict = {
+  homeError: 'No fue posible cargar.',
+  pendingCalls: 'Llamadas pendientes',
+  doCall: 'Pasar lista',
+  pendingGrades: 'Notas pendientes',
+  doGrades: 'Registrar notas',
+  nothingPending: 'Nada pendiente.',
+  missingGrades: 'Sin nota',
+  noCalls: 'sin llamadas registradas',
+  noNotices: 'Ningún aviso.',
+  sendInvite: 'Enviar invitación de acceso',
+  inviteSent: 'Invitación enviada por correo.',
+  inviteNoEmail: 'Matrícula sin correo.',
+  inviteInactive: 'La cuenta de este correo está desactivada.',
+  inviteFailed: 'No se pudo enviar el correo. Intente de nuevo.',
   ...pt,
   title: 'CFO — Curso de Formación de Obreros',
   subtitle: 'Gestión académica, matrículas, asistencia, materiales y certificados',

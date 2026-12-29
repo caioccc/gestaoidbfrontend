@@ -53,6 +53,7 @@ import { accountsApi } from '../../api/accounts';
 import { useAuth, useRoleHelpers } from '../../contexts/AuthContext';
 import { useFeedback } from '../../hooks/useFeedback';
 import { useIsCompactList } from '../../hooks/useListBreakpoint';
+import { cfoAccessApi, type InviteResult } from '../../api/cfoAccess';
 import { useCFOTranslation } from '../../i18n/cfo';
 import { useLanguage } from '../../i18n';
 import { isValidCpf, isValidEmail, toISO } from '../../utils/format';
@@ -361,6 +362,22 @@ export default function CFOEnrollmentsPage() {
     }
   };
 
+  const showInvite = (result?: InviteResult) => {
+    if (result === 'no_email') fb.error(cfo.inviteNoEmail);
+    else if (result === 'inactive') fb.error(cfo.inviteInactive);
+    else if (result === 'email_failed') fb.error(cfo.inviteFailed);
+    else fb.success(result === 'sent' ? cfo.inviteSent : cfo.success);
+  };
+
+  const sendInvite = async (id: number) => {
+    try {
+      showInvite((await cfoAccessApi.invite(id)).invite);
+      list.reload();
+    } catch (err) {
+      fb.fromError(err);
+    }
+  };
+
   const runAction = async (id: number, action: 'approve' | 'reject' | 'lock' | 'conclude') => {
     try {
       if (action === 'reject') {
@@ -368,7 +385,12 @@ export default function CFOEnrollmentsPage() {
         setRejectReason('');
         return;
       }
-      if (action === 'approve') await cfoApi.matriculas.approve(id);
+      if (action === 'approve') {
+        const result = (await cfoApi.matriculas.approve(id)) as unknown as { invite?: InviteResult };
+        showInvite(result?.invite);
+        list.reload();
+        return;
+      }
       if (action === 'lock') await cfoApi.matriculas.lock(id);
       if (action === 'conclude') await cfoApi.matriculas.conclude(id);
       fb.success(cfo.success);
@@ -427,6 +449,9 @@ export default function CFOEnrollmentsPage() {
           <Menu.Item leftSection={<IconCheck size={16} />} onClick={() => runAction(item.id, 'approve')}>{cfo.approve}</Menu.Item>
           <Menu.Item color="red" leftSection={<IconX size={16} />} onClick={() => runAction(item.id, 'reject')}>{cfo.reject}</Menu.Item>
         </>
+      )}
+      {(item.status === 'DEFERIDO' || item.status === 'CONCLUIDO') && (
+        <Menu.Item onClick={() => sendInvite(item.id)}>{cfo.sendInvite}</Menu.Item>
       )}
       {item.status === 'DEFERIDO' && (
         <>

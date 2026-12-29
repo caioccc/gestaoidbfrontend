@@ -25,6 +25,7 @@ import {
   IconUsersGroup,
 } from '@tabler/icons-react';
 import Link from 'next/link';
+import CFOHome from '../../components/cfo/CFOHome';
 import PageHeader from '../../components/PageHeader';
 import EmptyState from '../../components/EmptyState';
 import { YearPicker } from '../../components/MonthYearPicker';
@@ -68,7 +69,17 @@ function StatCard({
   return <Link href={href} style={{ textDecoration: 'none', color: 'inherit' }}>{content}</Link>;
 }
 
-export default function CFODashboardPage() {
+export default function CFOHomePage() {
+  const { user } = useAuth();
+  const { canManageCfo, isCfoStaff, isCfoStudent } = useRoleHelpers(user);
+  // Direção e liderança seguem no painel geral; professor e aluno veem o que é deles
+  if (user && !canManageCfo) {
+    return <CFOHome teaching={isCfoStaff} studying={isCfoStudent} />;
+  }
+  return <CFODashboardPage />;
+}
+
+function CFODashboardPage() {
   const { user } = useAuth();
   const { canManageCfo, isCfoStudent } = useRoleHelpers(user);
   const { locale } = useLanguage();

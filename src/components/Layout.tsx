@@ -938,7 +938,8 @@ function HeaderControls() {
         <ChurchSwitcher />
       </Box>
 
-      <NotificationBell />
+      {/* Aluno externo não tem papel na igreja nem notificações */}
+      {user?.role || user?.is_staff ? <NotificationBell /> : null}
 
       <Box visibleFrom="sm">
         <Menu shadow="md" width={140}>

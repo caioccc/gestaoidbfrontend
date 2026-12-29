@@ -111,6 +111,7 @@ const PUBLIC_ROUTES = [
   '/check-in/[token]',
   '/inscricao/[token]',
   '/cfo/requerimento/[token]',
+  '/cfo/definir-senha/[uid]/[token]',
   '/catalogo-livros/[hash]',
   '/cartao',
   '/cartao/[token]',
