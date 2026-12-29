@@ -170,8 +170,14 @@ export interface AddChurchUserPayload {
   email: string;
   name?: string;
   role: Role;
+  member?: number | null;
   password: string;
   password2: string;
+}
+
+export interface UpdateChurchUserPayload {
+  role?: Role;
+  member?: number | null;
 }
 
 export interface CreateChurchPayload {
@@ -356,13 +362,31 @@ export const accountsApi = {
   addChurchUser: (churchId: number, payload: AddChurchUserPayload): Promise<ChurchMembership> =>
     apiClient.post(`/api/accounts/churches/${churchId}/users/`, payload).then((r) => r.data),
 
-  updateChurchUserRole: (churchId: number, membershipId: number, role: Role): Promise<ChurchMembership> =>
+  updateChurchUser: (
+    churchId: number,
+    membershipId: number,
+    payload: UpdateChurchUserPayload,
+  ): Promise<ChurchMembership> =>
     apiClient
-      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/`, { role })
+      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/`, payload)
       .then((r) => r.data),
 
   removeChurchUser: (churchId: number, membershipId: number): Promise<void> =>
     apiClient.delete(`/api/accounts/churches/${churchId}/users/${membershipId}/`).then((r) => r.data),
+
+  getUserPermissions: (churchId: number, membershipId: number): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .get(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`)
+      .then((r) => r.data),
+
+  updateUserPermissions: (
+    churchId: number,
+    membershipId: number,
+    overrides: { code: string; allowed: boolean }[],
+  ): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`, { overrides })
+      .then((r) => r.data),
 
   pendingCongregations: (): Promise<PendingChurch[]> =>
     apiClient.get('/api/accounts/pending-congregations/').then((r) => r.data),
@@ -387,6 +411,9 @@ export const accountsApi = {
 
   member: (id: number): Promise<Member> =>
     apiClient.get(`/api/accounts/members/${id}/`).then((r) => r.data),
+
+  churchMembers: (churchId: number): Promise<Member[]> =>
+    apiClient.get(`/api/accounts/churches/${churchId}/members/`).then((r) => r.data),
 
     membersPage: (params?: MemberListParams): Promise<MemberListResponse> =>
       apiClient
@@ -750,9 +777,6 @@ export const accountsApi = {
     apiClient
       .get(`/api/accounts/members/${id}/declaration/`, { responseType: 'blob' })
       .then((r) => r.data),
-
-  churchMembers: (churchId: number): Promise<Member[]> =>
-    apiClient.get(`/api/accounts/churches/${churchId}/members/`).then((r) => r.data),
 
   createChurchMember: (churchId: number, payload: Partial<Member>): Promise<Member> =>
     apiClient.post(`/api/accounts/churches/${churchId}/members/`, payload).then((r) => r.data),

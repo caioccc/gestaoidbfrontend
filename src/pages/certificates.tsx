@@ -6,14 +6,12 @@ import {
   Badge,
   Box,
   Button,
-  Card,
   Group,
   Indicator,
   Modal,
   Paper,
   Select,
   Stack,
-  Table,
   Tabs,
   Text,
   TextInput,
@@ -44,6 +42,7 @@ import {
   useListPagination,
   useServerPagination,
 } from "../components/ListPagination";
+import { ListCard, ListTable } from "../components/lists";
 import CertificateIssueModal from "../components/CertificateIssueModal";
 import CertificateTemplateModal from "../components/CertificateTemplateModal";
 import { useLanguage } from "../i18n";
@@ -67,7 +66,7 @@ export default function CertificatesPage() {
   }, [router.query.tab]);
 
   return (
-    <AuthGuard roles={["PASTOR", "ADMIN_TECNICO", "SECRETARIA"]}>
+    <AuthGuard roles={["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "LIDER"]}>
       <Layout>
         <PageHeader
           title={t.certificates.title}
@@ -351,13 +350,27 @@ function IssuedTab() {
         </Group>
       )}
 
+      <ListCard
+        pagination={
+          <ListPagination
+            page={page}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={changePageSize}
+            total={total}
+            totalPages={totalPages}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            testId="certificates-pagination"
+          />
+        }
+      >
         {loading ? (
-          <SkeletonResponsiveTable rows={7} columns={5} />
+          <SkeletonResponsiveTable rows={7} columns={5} inCard={false} />
         ) : certificates.length === 0 ? (
-        <Card withBorder>
           <div data-testid="cert-empty">
             <EmptyState
-              variant="center"
+              variant="panel"
               icon={<IconCertificate size={24} />}
               title={hasFilters ? t.certificates.filterEmpty : t.certificates.emptyIssued}
               action={
@@ -374,29 +387,28 @@ function IssuedTab() {
               }
             />
           </div>
-        </Card>
-      ) : (
-        <Card withBorder padding={0}>
-          <Box visibleFrom="lg">
-            <Table highlightOnHover verticalSpacing="sm" horizontalSpacing="md">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t.certificates.templateType}</Table.Th>
-                  <Table.Th>{t.certificates.recipient}</Table.Th>
-                  <Table.Th>{t.certificates.eventDate}</Table.Th>
-                  <Table.Th>{t.certificates.registry}</Table.Th>
-                  <Table.Th ta="right">{t.common.actions}</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
+        ) : (
+          <>
+            <Box visibleFrom="lg">
+              <ListTable>
+              <ListTable.Thead>
+                <ListTable.Tr>
+                  <ListTable.Th>{t.certificates.templateType}</ListTable.Th>
+                  <ListTable.Th>{t.certificates.recipient}</ListTable.Th>
+                  <ListTable.Th>{t.certificates.eventDate}</ListTable.Th>
+                  <ListTable.Th>{t.certificates.registry}</ListTable.Th>
+                  <ListTable.Th ta="right">{t.common.actions}</ListTable.Th>
+                </ListTable.Tr>
+              </ListTable.Thead>
+              <ListTable.Tbody>
                 {certificates.map((cert) => (
-                  <Table.Tr key={cert.id}>
-                    <Table.Td>
+                  <ListTable.Tr key={cert.id}>
+                    <ListTable.Td>
                       <Badge color="teal" variant="light" size="sm">
                         {cert.certificate_type_display}
                       </Badge>
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Text fw={500} size="sm">
                         {cert.recipient_name}
                       </Text>
@@ -405,16 +417,16 @@ function IssuedTab() {
                           {cert.member_name}
                         </Text>
                       ) : null}
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Text size="sm">{formatPtDate(cert.event_date)}</Text>
                       {cert.officiant_name ? (
                         <Text size="xs" c="dimmed">
                           {cert.officiant_name}
                         </Text>
                       ) : null}
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Text size="xs">
                         {[
                           cert.registry_number &&
@@ -427,14 +439,14 @@ function IssuedTab() {
                           .filter(Boolean)
                           .join(" · ")}
                       </Text>
-                    </Table.Td>
-                    <Table.Td>{certActions(cert)}</Table.Td>
-                  </Table.Tr>
+                    </ListTable.Td>
+                    <ListTable.Td>{certActions(cert)}</ListTable.Td>
+                  </ListTable.Tr>
                 ))}
-              </Table.Tbody>
-            </Table>
-          </Box>
-          <Stack hiddenFrom="lg" gap="xs" p="sm">
+              </ListTable.Tbody>
+              </ListTable>
+            </Box>
+            <Stack hiddenFrom="lg" gap="xs" p="sm">
             {certificates.map((cert) => (
               <MobileItemCard
                 key={cert.id}
@@ -498,21 +510,10 @@ function IssuedTab() {
                 </Stack>
               </MobileItemCard>
             ))}
-          </Stack>
-        </Card>
-      )}
-
-      <ListPagination
-        page={page}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={changePageSize}
-        total={total}
-        totalPages={totalPages}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        testId="certificates-pagination"
-      />
+            </Stack>
+          </>
+        )}
+      </ListCard>
 
       <CertificateIssueModal
         opened={issueOpen}
@@ -702,33 +703,46 @@ function TemplatesTab() {
         </Box>
       </Group>
 
+      <ListCard
+        pagination={
+          <ListPagination
+            page={pagination.page}
+            onPageChange={pagination.setPage}
+            pageSize={pagination.pageSize}
+            onPageSizeChange={pagination.changePageSize}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            rangeStart={pagination.rangeStart}
+            rangeEnd={pagination.rangeEnd}
+            testId="certificate-templates-pagination"
+          />
+        }
+      >
         {loading ? (
-          <SkeletonResponsiveTable rows={7} columns={5} breakpoint="lg" />
+          <SkeletonResponsiveTable rows={7} columns={5} breakpoint="lg" inCard={false} />
         ) : templates.length === 0 ? (
-        <Card withBorder>
           <EmptyState
-            variant="center"
+            variant="panel"
             icon={<IconFileDescription size={24} />}
             title={t.certificates.emptyTemplates}
           />
-        </Card>
-      ) : (
-        <>
-          <Box visibleFrom="lg">
-            <Table highlightOnHover verticalSpacing="sm" horizontalSpacing="md">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t.certificates.templateName}</Table.Th>
-                  <Table.Th>{t.certificates.templateType}</Table.Th>
-                  <Table.Th>{t.certificates.layoutMode}</Table.Th>
-                  <Table.Th>{t.common.status}</Table.Th>
-                  <Table.Th ta="right">{t.common.actions}</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
+        ) : (
+          <>
+            <Box visibleFrom="lg">
+              <ListTable>
+              <ListTable.Thead>
+                <ListTable.Tr>
+                  <ListTable.Th>{t.certificates.templateName}</ListTable.Th>
+                  <ListTable.Th>{t.certificates.templateType}</ListTable.Th>
+                  <ListTable.Th>{t.certificates.layoutMode}</ListTable.Th>
+                  <ListTable.Th>{t.common.status}</ListTable.Th>
+                  <ListTable.Th ta="right">{t.common.actions}</ListTable.Th>
+                </ListTable.Tr>
+              </ListTable.Thead>
+              <ListTable.Tbody>
                 {pagination.pageItems.map((tmpl) => (
-                  <Table.Tr key={tmpl.id}>
-                    <Table.Td>
+                  <ListTable.Tr key={tmpl.id}>
+                    <ListTable.Td>
                       <Group gap="sm" wrap="nowrap">
                         <ThemeIcon
                           radius="md"
@@ -752,16 +766,16 @@ function TemplatesTab() {
                           {tmpl.name}
                         </Text>
                       </Group>
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Badge color="teal" variant="light" size="sm">
                         {tmpl.certificate_type_display}
                       </Badge>
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Text size="sm">{tmpl.layout_mode_display}</Text>
-                    </Table.Td>
-                    <Table.Td>
+                    </ListTable.Td>
+                    <ListTable.Td>
                       <Badge
                         color={tmpl.is_active ? "green" : "gray"}
                         variant="light"
@@ -771,14 +785,14 @@ function TemplatesTab() {
                           ? t.certificates.active
                           : t.certificates.inactive}
                       </Badge>
-                    </Table.Td>
-                    <Table.Td>{templateActions(tmpl)}</Table.Td>
-                  </Table.Tr>
+                    </ListTable.Td>
+                    <ListTable.Td>{templateActions(tmpl)}</ListTable.Td>
+                  </ListTable.Tr>
                 ))}
-              </Table.Tbody>
-            </Table>
-          </Box>
-          <Stack hiddenFrom="lg" gap="xs">
+              </ListTable.Tbody>
+              </ListTable>
+            </Box>
+            <Stack hiddenFrom="lg" gap="xs">
             {pagination.pageItems.map((tmpl) => (
               <MobileItemCard
                 key={tmpl.id}
@@ -832,21 +846,10 @@ function TemplatesTab() {
                 </Stack>
               </MobileItemCard>
             ))}
-          </Stack>
-        </>
-      )}
-
-      <ListPagination
-        page={pagination.page}
-        onPageChange={pagination.setPage}
-        pageSize={pagination.pageSize}
-        onPageSizeChange={pagination.changePageSize}
-        total={pagination.total}
-        totalPages={pagination.totalPages}
-        rangeStart={pagination.rangeStart}
-        rangeEnd={pagination.rangeEnd}
-        testId="certificate-templates-pagination"
-      />
+            </Stack>
+          </>
+        )}
+      </ListCard>
 
       <CertificateTemplateModal
         opened={modalOpen}

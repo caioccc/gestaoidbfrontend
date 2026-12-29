@@ -16,7 +16,6 @@ import {
   Select,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   Tooltip,
 } from '@mantine/core';
@@ -54,6 +53,7 @@ import {
   SkeletonSongGallery,
   SkeletonTableCells,
 } from '../components/LoadingSkeleton';
+import { ListTable } from '../components/lists';
 import { useLanguage } from '../i18n';
 import type { SupportedLocale } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
@@ -802,28 +802,28 @@ function SetlistTableView({
 
   return (
     <Paper withBorder>
-      <Table.ScrollContainer minWidth={900}>
-        <Table highlightOnHover verticalSpacing="sm">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t.music.setlistDate}</Table.Th>
-              <Table.Th>{t.music.setlistDescription}</Table.Th>
-              <Table.Th>{t.music.setlistTheme}</Table.Th>
-              <Table.Th>{t.music.setlistBand}</Table.Th>
-              <Table.Th>{t.music.setlistSongs}</Table.Th>
-              <Table.Th>{t.music.setlistCreatedBy}</Table.Th>
-              <Table.Th></Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
+      <ListTable.ScrollContainer minWidth={900}>
+        <ListTable>
+          <ListTable.Thead>
+            <ListTable.Tr>
+              <ListTable.Th>{t.music.setlistDate}</ListTable.Th>
+              <ListTable.Th>{t.music.setlistDescription}</ListTable.Th>
+              <ListTable.Th>{t.music.setlistTheme}</ListTable.Th>
+              <ListTable.Th>{t.music.setlistBand}</ListTable.Th>
+              <ListTable.Th>{t.music.setlistSongs}</ListTable.Th>
+              <ListTable.Th>{t.music.setlistCreatedBy}</ListTable.Th>
+              <ListTable.Th></ListTable.Th>
+            </ListTable.Tr>
+          </ListTable.Thead>
+          <ListTable.Tbody>
             {setlists.map((setlist) => {
               const items = sortedItems(setlist);
               return (
-                <Table.Tr key={setlist.id}>
-                  <Table.Td>
+                <ListTable.Tr key={setlist.id}>
+                  <ListTable.Td>
                     <Text size="sm" fw={600}>{formatDateLabel(setlist.date, locale)}</Text>
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     <Group gap={6}>
                       <Text size="sm">{toUpperCamelWords(setlist.description || '')}</Text>
                       {setlist.is_private ? <SetlistPrivateBadge size="xs" /> : null}
@@ -853,31 +853,31 @@ function SetlistTableView({
                         ) : null}
                       </Stack>
                     ) : null}
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     {setlist.theme ? (
                       <Badge variant="light">{setlist.theme}</Badge>
                     ) : (
                       <Text c="dimmed">—</Text>
                     )}
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     {setlist.band_name ? (
                       <Badge variant="dot" color={setlist.band_color}>{setlist.band_name}</Badge>
                     ) : (
                       <Text c="dimmed">—</Text>
                     )}
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     <Group gap={4}>
                       <IconMusic size={14} style={{ color: 'var(--mantine-color-dimmed)' }} />
                       <Text size="sm">{setlist.items.length} {t.music.songCountLabel}</Text>
                     </Group>
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     <Text size="sm">{setlist.created_by_name || '—'}</Text>
-                  </Table.Td>
-                  <Table.Td>
+                  </ListTable.Td>
+                  <ListTable.Td>
                     <Group gap={6} wrap="nowrap">
                       <PlaySetlistButton setlist={setlist} />
                       <SetlistActions
@@ -889,13 +889,13 @@ function SetlistTableView({
                         onDelete={onDelete}
                       />
                     </Group>
-                  </Table.Td>
-                </Table.Tr>
+                  </ListTable.Td>
+                </ListTable.Tr>
               );
             })}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
+          </ListTable.Tbody>
+        </ListTable>
+      </ListTable.ScrollContainer>
     </Paper>
   );
 }
@@ -1137,9 +1137,9 @@ const fb = useFeedback();
             </Stack>
           ) : (
             <Paper withBorder>
-              <Table.ScrollContainer minWidth={900}>
+              <ListTable.ScrollContainer minWidth={900}>
                 <SkeletonTableCells rows={PAGE_SIZE} columns={7} />
-              </Table.ScrollContainer>
+              </ListTable.ScrollContainer>
             </Paper>
           )
         ) : setlists.length === 0 ? (

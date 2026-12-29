@@ -11,6 +11,9 @@ export const ROLE_LABELS: Record<Role, string> = {
   LOUVOR: 'Líder de Louvor & Música',
   MUSICO: 'Músico / Voluntário',
   PROFESSOR_EBD: 'Professor(a) de EBD',
+  PROFESSOR_CFO: 'Professor(a) do CFO',
+  LIDER_CFO: 'Líder do CFO',
+  LIDER: 'Líder',
   LIDER_GERAL_GC: 'Líder Geral de GCs',
   LIDER_GC: 'Líder de GC Específico',
 };
@@ -20,17 +23,22 @@ export interface RoleOption {
   label: string;
 }
 
-// Ordem de exibição: o papel novo aparece junto do Pastor, não no fim da lista.
+// Ordem de exibi��ǜo: o papel novo aparece junto do Pastor, nǜo no fim da lista.
 const ROLE_DISPLAY_ORDER: Role[] = [
   'MEMBRO',
   'PASTOR',
   'ADMIN_TECNICO',
   'SECRETARIA',
   'TESOUREIRO',
+  'LIDER',
   'INTERCESSAO',
   'LOUVOR',
   'MUSICO',
   'PROFESSOR_EBD',
+  'PROFESSOR_CFO',
+  'LIDER_CFO',
+  'LIDER_GERAL_GC',
+  'LIDER_GC',
 ];
 
 /**
@@ -89,17 +97,17 @@ export function layoutRoleVisibility(user: UserSession | null) {
       !!user?.can_access_sede_congregations ||
       (user?.church?.church_type === 'INDEPENDENT' && hasRole('PASTOR')),
     canSeeMembers: hasRole(
-      'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO',
+      'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER',
     ),
     canSeeGrowthGroups: hasRole(
-      'MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER_GERAL_GC', 'LIDER_GC',
+      'MEMBRO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'INTERCESSAO', 'PROFESSOR_EBD', 'LIDER', 'LIDER_GERAL_GC', 'LIDER_GC',
     ),
     canSeeVisitation: hasRole(
-      'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'INTERCESSAO',
+      'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'INTERCESSAO', 'LIDER',
     ),
     canSeeMemberTools: hasRole('MEMBRO'),
     canSeePrayerRequests: hasRole(
-      'INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA',
+      'INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER',
     ),
     canSeeUsers: hasRole('PASTOR', 'ADMIN_TECNICO'),
     canApproveCongregations: isAdmin || !!user?.can_approve_congregations,

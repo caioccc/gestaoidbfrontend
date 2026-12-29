@@ -24,6 +24,7 @@ import {
   IconPackage,
   IconUserQuestion,
   IconArrowRight,
+  IconBooks,
 } from '@tabler/icons-react';
 import EmptyState from './EmptyState';
 import { useAuth } from '../contexts/AuthContext';
@@ -181,6 +182,13 @@ export default function NotificationBell() {
       a.type === 'loan_return_soon' ||
       a.type === 'loan_return_overdue'
   );
+
+  const libraryLoanAlerts = alerts.filter(
+    (a) => {
+      const t = (a as any).type as string;
+      return t === 'library_loan_return_today' || t === 'library_loan_return_soon' || t === 'library_loan_return_overdue';
+    }
+  );
   const visitorAlerts = alerts.filter(
     (a) => a.type === 'visitor_sla_critical' || a.type === 'visitor_unassigned'
   );
@@ -193,6 +201,10 @@ export default function NotificationBell() {
   const goLoans = () => {
     setOpened(false);
     router.push('/inventory');
+  };
+  const goLibraryLoans = () => {
+    setOpened(false);
+    router.push('/library/loans');
   };
 
   const renderRow = (a: AppAlert) => {
@@ -222,17 +234,23 @@ export default function NotificationBell() {
     if (
       a.type === 'loan_return_today' ||
       a.type === 'loan_return_soon' ||
-      a.type === 'loan_return_overdue'
+      a.type === 'loan_return_overdue' ||
+      (a as any).type === 'library_loan_return_today' ||
+      (a as any).type === 'library_loan_return_soon' ||
+      (a as any).type === 'library_loan_return_overdue'
     ) {
-      const overdue = a.type === 'loan_return_overdue';
-      const today = a.type === 'loan_return_today';
+      const ttype = (a as any).type as string;
+      const isLibrary = ttype.startsWith('library_');
+      const overdue = ttype === 'loan_return_overdue' || ttype === 'library_loan_return_overdue';
+      const today = ttype === 'loan_return_today' || ttype === 'library_loan_return_today';
       const color = overdue ? 'red' : today ? 'orange' : 'blue';
+      const ab: any = t.alertsBell as any;
       const message =
         (overdue
-          ? t.alertsBell.loanOverdue
+          ? (isLibrary ? (ab.libraryLoanOverdue || t.alertsBell.loanOverdue) : t.alertsBell.loanOverdue)
           : today
-            ? t.alertsBell.loanToday
-            : t.alertsBell.loanSoon
+            ? (isLibrary ? (ab.libraryLoanToday || t.alertsBell.loanToday) : t.alertsBell.loanToday)
+            : (isLibrary ? (ab.libraryLoanSoon || t.alertsBell.loanSoon) : t.alertsBell.loanSoon)
         )
           .replace('{item}', a.item_name || '')
           .replace('{person}', a.borrower_name || '')
@@ -490,9 +508,18 @@ export default function NotificationBell() {
                     {loanAlerts.map(renderRow)}
                   </>
                 )}
+                {libraryLoanAlerts.length > 0 && (
+                  <>
+                    {(visitorAlerts.length + loanAlerts.length) > 0 && <Divider />}
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {((t.alertsBell as any).libraryLoanTitle || t.alertsBell.loanTitle)} ({libraryLoanAlerts.length})
+                    </Text>
+                    {libraryLoanAlerts.map(renderRow)}
+                  </>
+                )}
                 {todayBirthdays.length > 0 && (
                   <>
-                    {loanAlerts.length + visitorAlerts.length > 0 && <Divider />}
+                    {loanAlerts.length + libraryLoanAlerts.length + visitorAlerts.length > 0 && <Divider />}
                     <Text size="xs" fw={700} c="dimmed" tt="uppercase">
                       {t.alertsBell.todayTitle} ({todayBirthdays.length})
                     </Text>
@@ -501,7 +528,7 @@ export default function NotificationBell() {
                 )}
                 {upcomingBirthdays.length > 0 && (
                   <>
-                    {loanAlerts.length + visitorAlerts.length + todayBirthdays.length > 0 && (
+                    {loanAlerts.length + libraryLoanAlerts.length + visitorAlerts.length + todayBirthdays.length > 0 && (
                       <Divider />
                     )}
                     <Text size="xs" fw={700} c="dimmed" tt="uppercase">
@@ -605,6 +632,16 @@ export default function NotificationBell() {
                   aria-label={t.alertsBell.openLoans}
                 >
                   <IconPackage size={18} />
+                </ActionIcon>
+              )}
+              {libraryLoanAlerts.length > 0 && (
+                <ActionIcon
+                  variant="subtle"
+                  color="indigo"
+                  onClick={goLibraryLoans}
+                  aria-label={((t.alertsBell as any).openLibraryLoans || t.alertsBell.openLoans)}
+                >
+                  <IconBooks size={18} />
                 </ActionIcon>
               )}
               {alerts.length > 0 && (

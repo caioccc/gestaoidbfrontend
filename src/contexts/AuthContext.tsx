@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import apiClient from '../api/client';
 import { accountsApi } from '../api/accounts';
 import { resolvePostLoginRoute } from '../utils/authRedirect';
-import type { Role } from '../types';
+import type { CFOCapabilities, CFORole, Role } from '../types';
 
 export interface UserSessionChurch {
   id: number;
@@ -38,6 +38,10 @@ export interface UserSession {
   can_manage_church_users?: boolean;
   assignable_roles?: Role[];
   can_access_sede_congregations?: boolean;
+  cfo_roles?: CFORole[];
+  cfo_role_displays?: Partial<Record<CFORole, string>>;
+  cfo_capabilities?: CFOCapabilities;
+  effective_permissions?: Record<string, boolean>;
   member_id?: number | null;
   member_photo?: string | null;
   member_photo_position_x?: number;
@@ -45,8 +49,9 @@ export interface UserSession {
 }
 
 const FINANCE_ROLES = ['TESOUREIRO', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
-const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN_TECNICO', 'ADMIN'] as const;
-const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA'] as const;
+const SECRETARY_ROLES = ['SECRETARIA', 'PASTOR', 'ADMIN_TECNICO', 'LIDER', 'ADMIN'] as const;
+const LIBRARY_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER', 'ADMIN'] as const;
+const INTERCESSION_ROLES = ['INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER'] as const;
 const MUSIC_MANAGER_ROLES = ['LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
 const MUSIC_VIEW_ROLES = ['MUSICO', 'LOUVOR', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'ADMIN'] as const;
 
@@ -155,6 +160,7 @@ export function useRoleHelpers(user: UserSession | null) {
     isAdmin || (role !== null && (roles as string[]).includes(role));
   const canFinance = hasRole(...FINANCE_ROLES);
   const canSecretary = hasRole(...SECRETARY_ROLES);
+  const canManageLibrary = hasRole(...LIBRARY_ROLES);
   const canIntercession = hasRole(...INTERCESSION_ROLES);
   const canManageMusic = hasRole(...MUSIC_MANAGER_ROLES);
   const canViewMusic = hasRole(...MUSIC_VIEW_ROLES);
@@ -173,12 +179,33 @@ export function useRoleHelpers(user: UserSession | null) {
     isAdmin ||
     !!user?.can_manage_church_users ||
     hasRole('PASTOR');
+  const cfoRoles: CFORole[] = user?.cfo_roles ?? [];
+  const cfoCapabilities = user?.cfo_capabilities;
+  const canAccessCfo = isAdmin || !!cfoCapabilities?.access || cfoRoles.length > 0;
+  const isCfoStaff = isAdmin || !!cfoCapabilities?.staff;
+  const canManageCfo = isAdmin || !!cfoCapabilities?.manage;
+  const isCfoStudent = !!cfoCapabilities?.student;
+  // MEMBRO (ou conta sem papel) que só existe no sistema por causa do CFO vê
+  // exclusivamente a seção do curso — mesmo isolamento aplicado ao Louvor.
+  const cfoOnly =
+    !!user &&
+    !isAdmin &&
+    cfoRoles.length > 0 &&
+    (user.role === 'MEMBRO' || !user.role);
+  const can = (code: string) => {
+    if (isAdmin) return true;
+    const map = user?.effective_permissions;
+    if (map && Object.prototype.hasOwnProperty.call(map, code)) return !!map[code];
+    return false;
+  };
   return {
     isAdmin,
     role,
     hasRole,
+    can,
     canFinance,
     canSecretary,
+    canManageLibrary,
     canIntercession,
     canManageMusic,
     canViewMusic,
@@ -187,5 +214,12 @@ export function useRoleHelpers(user: UserSession | null) {
     canSwitchChurch,
     canApproveCongregations,
     canManageChurchUsers,
+    cfoRoles,
+    cfoCapabilities,
+    canAccessCfo,
+    isCfoStaff,
+    canManageCfo,
+    isCfoStudent,
+    cfoOnly,
   };
 }

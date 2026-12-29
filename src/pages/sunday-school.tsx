@@ -130,7 +130,7 @@ export default function SundaySchoolPage() {
   const [enrollClassId, setEnrollClassId] = useState<number | null>(null);
 
   return (
-    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'PROFESSOR_EBD', 'LIDER']}>
       <Layout>
         <PageHeader title={t.sundaySchool.title} description={t.sundaySchool.subtitle} />
         <Tabs value={tab} onChange={(v) => {
