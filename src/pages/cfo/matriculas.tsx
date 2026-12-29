@@ -2,11 +2,11 @@
 import {
   ActionIcon,
   Badge,
+  Box,
   Button,
   Checkbox,
   Divider,
   Drawer,
-  FileInput,
   Group,
   Menu,
   Modal,
@@ -26,8 +26,8 @@ import {
   IconClipboardList,
   IconCopy,
   IconDotsVertical,
-  IconDownload,
   IconExternalLink,
+  IconFileTypePdf,
   IconLock,
   IconPencil,
   IconPlus,
@@ -44,6 +44,8 @@ import MaskedTextInput from '../../components/MaskedTextInput';
 import MobileItemCard from '../../components/MobileItemCard';
 import MobileListToolbar from '../../components/MobileListToolbar';
 import { YearPicker } from '../../components/MonthYearPicker';
+import EnrollmentPhotoUpload from '../../components/cfo/EnrollmentPhotoUpload';
+import CFOStudentBatchReportModal from '../../components/cfo/CFOStudentBatchReportModal';
 import { enrollmentStatusColor } from '../../components/cfo/status';
 import { useCFOList } from '../../components/cfo/useCFOList';
 import { cfoApi } from '../../api/cfo';
@@ -57,12 +59,10 @@ import { isValidCpf, isValidEmail, toISO } from '../../utils/format';
 import { EDUCATION_LEVEL_OPTIONS, MARITAL_STATUS_OPTIONS } from '../../utils/memberOptions';
 import { lookupCep } from '../../utils/cep';
 import { absoluteUrl, copyToClipboard } from '../../utils/share';
-import { CFO_DOC_KEYS, cfoDocLabel } from '../../utils/cfoDocuments';
+import { STUDENT_CHURCH_OPTIONS, studentChurchLabel } from '../../utils/cfoOptions';
 import type {
   CFOCurso,
   CFOEnrollment,
-  CFOEnrollmentAttachment,
-  CFOEnrollmentDocumentType,
   CFOEnrollmentLinkInfo,
   CFOEnrollmentStatus,
   CFOPolo,
@@ -71,12 +71,12 @@ import type {
 } from '../../types';
 
 const STATUSES: CFOEnrollmentStatus[] = ['PENDENTE', 'DEFERIDO', 'INDEFERIDO', 'TRANCADO', 'CONCLUIDO', 'CANCELADO'];
-const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
 
 const emptyForm = {
   turma: '' as string | null,
   member: '' as string | null,
   full_name: '',
+  photo: null as string | null,
   cpf: '',
   rg: '',
   birth_date: '',
@@ -85,6 +85,7 @@ const emptyForm = {
   profession: '',
   phone: '',
   email: '',
+  student_church: '',
   father_name: '',
   mother_name: '',
   born_in_city: '',
@@ -104,7 +105,6 @@ const emptyForm = {
   ministry: '',
   testimony: '',
   notes: '',
-  documents: {} as Record<string, boolean>,
 };
 
 export default function CFOEnrollmentsPage() {
@@ -152,18 +152,87 @@ export default function CFOEnrollmentsPage() {
   const [editing, setEditing] = useState<CFOEnrollment | null>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState({ ...emptyForm });
-  const [attachments, setAttachments] = useState<
-    Partial<Record<CFOEnrollmentDocumentType, File>>
-  >({});
+  const [errors, setErrors] = useState<{
+    cpf?: string;
+    email?: string;
+    student_church?: string;
+  }>({});
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CFOEnrollment | null>(null);
   const [rejectTarget, setRejectTarget] = useState<CFOEnrollment | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchReportOpen, setBatchReportOpen] = useState(false);
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const pageIds = useMemo(() => list.items.map((item) => item.id), [list.items]);
+  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length;
+  const allPageSelected = pageIds.length > 0 && selectedOnPage === pageIds.length;
+  const somePageSelected = selectedOnPage > 0 && !allPageSelected;
+
+  const toggleAllPage = (checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      pageIds.forEach((id) => {
+        if (checked) next.add(id);
+        else next.delete(id);
+      });
+      return next;
+    });
+  };
+
+  const selectedIdsArray = useMemo(
+    () => Array.from(selectedIds).sort((a, b) => a - b),
+    [selectedIds],
+  );
+
+  const reportFilterParams = useMemo(() => {
+    const params: Record<string, unknown> = { ...list.filters };
+    const trimmed = list.search.trim();
+    if (trimmed) params.search = trimmed;
+    else delete params.search;
+    return params;
+  }, [list.filters, list.search]);
+
+  const reportFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (list.filters.year) parts.push(`${cfo.year}: ${String(list.filters.year)}`);
+    const turmaId = list.filters.turma ? String(list.filters.turma) : '';
+    const poloId = list.filters.polo ? String(list.filters.polo) : '';
+    const cursoId = list.filters.curso ? String(list.filters.curso) : '';
+    const statusValue = list.filters.status ? String(list.filters.status) : '';
+    if (turmaId) {
+      const turma = turmas.find((t) => String(t.id) === turmaId);
+      parts.push(`${cfo.filterTurma}: ${turma?.name ?? turmaId}`);
+    }
+    if (poloId) {
+      const polo = polos.find((p) => String(p.id) === poloId);
+      parts.push(`${cfo.filterPolo}: ${polo?.name ?? poloId}`);
+    }
+    if (cursoId) {
+      const curso = cursos.find((c) => String(c.id) === cursoId);
+      parts.push(`${cfo.filterCurso}: ${curso?.name ?? cursoId}`);
+    }
+    if (statusValue) {
+      parts.push(`${cfo.filterStatus}: ${statusValue.replaceAll('_', ' ')}`);
+    }
+    const trimmed = list.search.trim();
+    if (trimmed) parts.push(`${cfo.search}: "${trimmed}"`);
+    return parts.length > 0 ? parts.join(' · ') : cfo.reportBatchNoExtraFilters;
+  }, [list.filters, list.search, turmas, polos, cursos, cfo]);
 
   const openModal = (item?: CFOEnrollment) => {
     setEditing(item ?? null);
     setStep(0);
-    setAttachments({});
+    setErrors({});
     setForm(
       item
         ? {
@@ -174,27 +243,19 @@ export default function CFOEnrollmentsPage() {
             birth_date: item.birth_date ?? '',
             conversion_date: item.conversion_date ?? '',
             baptism_date: item.baptism_date ?? '',
-            documents: item.documents ?? {},
+            photo: item.photo ?? null,
+            student_church: item.student_church ?? '',
           }
         : { ...emptyForm },
     );
     setModal(true);
   };
 
-  const setField = (key: keyof typeof emptyForm, value: unknown) =>
+  const setField = (key: keyof typeof emptyForm, value: unknown) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-
-  const setAttachment = (key: CFOEnrollmentDocumentType, file: File | null) => {
-    if (file && file.size > MAX_DOCUMENT_SIZE) {
-      fb.error(cfo.publicFormDocumentsHint);
-      return;
+    if (key === 'cpf' || key === 'email' || key === 'student_church') {
+      setErrors((prev) => ({ ...prev, [key]: undefined }));
     }
-    setAttachments((prev) => {
-      const next = { ...prev };
-      if (file) next[key] = file;
-      else delete next[key];
-      return next;
-    });
   };
 
   const selectMember = (value: string | null) => {
@@ -215,12 +276,33 @@ export default function CFOEnrollmentsPage() {
 
   const firstStepValid = !!form.turma && (!!form.full_name || !!form.member);
 
+  const validatePersonalStep = () => {
+    const nextErrors: typeof errors = {};
+    if (!form.cpf.trim()) nextErrors.cpf = cfo.required;
+    else if (!isValidCpf(form.cpf)) nextErrors.cpf = cfo.invalidCpf;
+    if (!form.email.trim()) nextErrors.email = cfo.required;
+    else if (!isValidEmail(form.email)) nextErrors.email = cfo.invalidEmail;
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const validateChurchStep = () => {
+    if (!form.student_church) {
+      setErrors((prev) => ({ ...prev, student_church: cfo.required }));
+      fb.error(cfo.required);
+      setStep(1);
+      return false;
+    }
+    return true;
+  };
+
   const goToStep = (nextStep: number) => {
-    if (nextStep > 0 && !firstStepValid) {
+    if (nextStep > 0 && (!firstStepValid || !validatePersonalStep())) {
       fb.error(cfo.required);
       setStep(0);
       return;
     }
+    if (nextStep > 1 && !validateChurchStep()) return;
     setStep(Math.min(3, Math.max(0, nextStep)));
   };
 
@@ -247,16 +329,15 @@ export default function CFOEnrollmentsPage() {
   const save = async () => {
     if (!form.turma || (!form.full_name && !form.member)) {
       fb.error(cfo.required);
+      setStep(0);
       return;
     }
-    if (form.cpf && !isValidCpf(form.cpf)) {
-      fb.error(cfo.invalidCpf);
+    if (!validatePersonalStep()) {
+      fb.error(cfo.required);
+      setStep(0);
       return;
     }
-    if (form.email && !isValidEmail(form.email)) {
-      fb.error(cfo.invalidEmail);
-      return;
-    }
+    if (!validateChurchStep()) return;
     setSaving(true);
     try {
       const payload = {
@@ -266,23 +347,10 @@ export default function CFOEnrollmentsPage() {
         birth_date: form.birth_date || null,
         conversion_date: form.conversion_date || null,
         baptism_date: form.baptism_date || null,
+        photo: form.photo ?? null,
       };
-      const hasAttachments = Object.values(attachments).some(Boolean);
-      let data: typeof payload | FormData = payload;
-      if (hasAttachments) {
-        const formData = new FormData();
-        Object.entries(payload).forEach(([key, value]) => {
-          if (value === null || value === undefined) return;
-          if (typeof value === 'object') formData.append(key, JSON.stringify(value));
-          else formData.append(key, String(value));
-        });
-        Object.entries(attachments).forEach(([key, file]) => {
-          if (file) formData.append(`document_${key}`, file);
-        });
-        data = formData;
-      }
-      if (editing) await cfoApi.matriculas.update(editing.id, data);
-      else await cfoApi.matriculas.create(data);
+      if (editing) await cfoApi.matriculas.update(editing.id, payload);
+      else await cfoApi.matriculas.create(payload);
       fb.success(cfo.success);
       setModal(false);
       list.reload();
@@ -352,26 +420,6 @@ export default function CFOEnrollmentsPage() {
     }
   };
 
-  const downloadAttachment = async (
-    enrollmentId: number,
-    attachment: CFOEnrollmentAttachment,
-  ) => {
-    try {
-      const blob = await cfoApi.matriculas.downloadAttachment(
-        enrollmentId,
-        attachment.id,
-      );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = attachment.original_name || 'documento';
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      fb.fromError(err);
-    }
-  };
-
   const actionsMenu = (item: CFOEnrollment) => (
     <Menu.Dropdown>
       {item.status === 'PENDENTE' && (
@@ -392,7 +440,20 @@ export default function CFOEnrollmentsPage() {
   );
 
   const renderCard = (item: CFOEnrollment) => (
-    <MobileItemCard media={<IconClipboardList size={22} />} actions={actionsMenu(item)}>
+    <MobileItemCard
+      media={
+        <Group gap={6} wrap="nowrap" align="center">
+          <Checkbox
+            aria-label={`${cfo.reportBatchSelectStudent}: ${item.full_name}`}
+            checked={selectedIds.has(item.id)}
+            onChange={() => toggleSelect(item.id)}
+            data-testid={`enrollment-select-${item.id}`}
+          />
+          <IconClipboardList size={22} />
+        </Group>
+      }
+      actions={actionsMenu(item)}
+    >
       <Group justify="space-between" wrap="nowrap">
         <Text fw={600} size="sm" lineClamp={1}>{item.full_name}</Text>
         <Badge size="xs" color={enrollmentStatusColor(item.status)} variant="light">{item.status_display ?? item.status}</Badge>
@@ -491,9 +552,21 @@ export default function CFOEnrollmentsPage() {
             onOpenFilters={() => setFiltersOpen(true)}
             filterCount={list.activeFilterCount}
             primary={
-              <Button size="sm" px="xs" onClick={() => openModal()} aria-label={cfo.new}>
-                <IconPlus size={16} />
-              </Button>
+              <Group gap={6} wrap="nowrap">
+                <ActionIcon
+                  variant="light"
+                  size="lg"
+                  onClick={() => setBatchReportOpen(true)}
+                  disabled={list.pagination.total === 0 && selectedIds.size === 0}
+                  aria-label={cfo.reportBatchButton}
+                  data-testid="enrollments-batch-report-top-mobile"
+                >
+                  <IconFileTypePdf size={18} />
+                </ActionIcon>
+                <Button size="sm" px="xs" onClick={() => openModal()} aria-label={cfo.new}>
+                  <IconPlus size={16} />
+                </Button>
+              </Group>
             }
           />
           <Drawer opened={filtersOpen} onClose={() => setFiltersOpen(false)} position="bottom" title={cfo.filters} size="auto">
@@ -515,8 +588,48 @@ export default function CFOEnrollmentsPage() {
               w={260}
             />
           </Group>
-          <Button leftSection={<IconPlus size={16} />} onClick={() => openModal()}>{cfo.new}</Button>
+          <Group gap="xs" wrap="wrap">
+            <Button
+              variant="light"
+              leftSection={<IconFileTypePdf size={16} />}
+              onClick={() => setBatchReportOpen(true)}
+              disabled={list.pagination.total === 0 && selectedIds.size === 0}
+              data-testid="enrollments-batch-report-top"
+            >
+              {cfo.reportBatchButton}
+            </Button>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => openModal()}>{cfo.new}</Button>
+          </Group>
         </Group>
+      )}
+
+      {selectedIds.size > 0 && (
+        <Paper withBorder radius="md" p="xs" mb="sm" data-testid="enrollments-selection-bar">
+          <Group justify="space-between" wrap="wrap" gap="xs">
+            <Badge color="blue" variant="light">
+              {cfo.reportBatchSelectedCount.replace('{count}', String(selectedIds.size))}
+            </Badge>
+            <Group gap="xs" wrap="wrap">
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconX size={14} />}
+                onClick={() => setSelectedIds(new Set())}
+                data-testid="enrollments-clear-selection"
+              >
+                {cfo.reportBatchClearSelection}
+              </Button>
+              <Button
+                size="xs"
+                leftSection={<IconFileTypePdf size={14} />}
+                onClick={() => setBatchReportOpen(true)}
+                data-testid="enrollments-batch-report-selected"
+              >
+                {cfo.reportBatchGeneratePdf}
+              </Button>
+            </Group>
+          </Group>
+        </Paper>
       )}
 
       <ListCard
@@ -546,6 +659,15 @@ export default function CFOEnrollmentsPage() {
           <ListTable>
             <ListTable.Thead>
               <ListTable.Tr>
+                <ListTable.Th w={44}>
+                  <Checkbox
+                    aria-label={cfo.reportBatchSelectPage}
+                    checked={allPageSelected}
+                    indeterminate={somePageSelected}
+                    onChange={(e) => toggleAllPage(e.currentTarget.checked)}
+                    data-testid="enrollment-select-page"
+                  />
+                </ListTable.Th>
                 <ListTable.Th>{cfo.student}</ListTable.Th>
                 <ListTable.Th>{cfo.filterTurma}</ListTable.Th>
                 <ListTable.Th>{cfo.filterPolo}</ListTable.Th>
@@ -556,7 +678,15 @@ export default function CFOEnrollmentsPage() {
             </ListTable.Thead>
             <ListTable.Tbody>
               {list.items.map((item) => (
-                <ListTable.Tr key={item.id}>
+                <ListTable.Tr key={item.id} bg={selectedIds.has(item.id) ? 'var(--mantine-color-teal-0)' : undefined}>
+                  <ListTable.Td>
+                    <Checkbox
+                      aria-label={`${cfo.reportBatchSelectStudent}: ${item.full_name}`}
+                      checked={selectedIds.has(item.id)}
+                      onChange={() => toggleSelect(item.id)}
+                      data-testid={`enrollment-select-${item.id}`}
+                    />
+                  </ListTable.Td>
                   <ListTable.Td><Text fw={500} size="sm">{item.full_name}</Text></ListTable.Td>
                   <ListTable.Td>{item.turma_name}</ListTable.Td>
                   <ListTable.Td>{item.polo_name}</ListTable.Td>
@@ -577,6 +707,15 @@ export default function CFOEnrollmentsPage() {
         )}
       </ListCard>
 
+      <CFOStudentBatchReportModal
+        opened={batchReportOpen}
+        onClose={() => setBatchReportOpen(false)}
+        selectedIds={selectedIdsArray}
+        totalFiltered={list.pagination.total}
+        filterSummary={reportFilterSummary}
+        filterParams={reportFilterParams}
+      />
+
 
       <Modal opened={modal} onClose={() => setModal(false)} title={editing ? cfo.enrollmentEdit : cfo.enrollmentNew} fullScreen={isCompact} size="xl">
         <Stepper active={step} onStepClick={goToStep} allowNextStepsSelect size="sm">
@@ -585,11 +724,20 @@ export default function CFOEnrollmentsPage() {
               <Select label={cfo.filterTurma} required searchable data={turmaOptions} value={form.turma} onChange={(v) => setField('turma', v)} />
               <Select label={cfo.linkedMember} searchable clearable data={memberOptions} value={form.member} onChange={selectMember} />
               <TextInput label={cfo.fullName} required value={form.full_name} onChange={(e) => setField('full_name', e.currentTarget.value)} />
+              <Box maw={320}>
+                <EnrollmentPhotoUpload
+                  label={cfo.studentPhoto}
+                  value={form.photo}
+                  onChange={(value) => setField('photo', value)}
+                />
+              </Box>
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <MaskedTextInput
                   label={cfo.cpf}
                   mask="000.000.000-00"
+                  required
                   value={form.cpf}
+                  error={errors.cpf}
                   onAccept={(value) => setField('cpf', value)}
                 />
                 <TextInput label={cfo.rg} value={form.rg} onChange={(e) => setField('rg', e.currentTarget.value)} />
@@ -609,12 +757,21 @@ export default function CFOEnrollmentsPage() {
                   value={form.phone}
                   onAccept={(value) => setField('phone', value)}
                 />
-                <TextInput label={cfo.email} type="email" value={form.email} onChange={(e) => setField('email', e.currentTarget.value)} />
+                <TextInput label={cfo.email} type="email" required value={form.email} error={errors.email} onChange={(e) => setField('email', e.currentTarget.value)} />
               </SimpleGrid>
             </Stack>
           </Stepper.Step>
           <Stepper.Step label={cfo.stepChurch}>
             <Stack gap="sm" mt="md">
+              <Select
+                label={cfo.studentChurch}
+                placeholder={cfo.studentChurchPlaceholder}
+                required
+                data={STUDENT_CHURCH_OPTIONS}
+                value={form.student_church || null}
+                error={errors.student_church}
+                onChange={(value) => setField('student_church', value ?? '')}
+              />
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <TextInput label={cfo.fatherName} value={form.father_name} onChange={(e) => setField('father_name', e.currentTarget.value)} />
                 <TextInput label={cfo.motherName} value={form.mother_name} onChange={(e) => setField('mother_name', e.currentTarget.value)} />
@@ -652,7 +809,7 @@ export default function CFOEnrollmentsPage() {
               </SimpleGrid>
             </Stack>
           </Stepper.Step>
-          <Stepper.Step label={cfo.stepDocuments}>
+          <Stepper.Step label={cfo.stepMinistry}>
             <Stack gap="sm" mt="md">
               <Checkbox label={cfo.holySpirit} checked={form.holy_spirit_baptism} onChange={(e) => setField('holy_spirit_baptism', e.currentTarget.checked)} />
               <Checkbox label={cfo.previousCfo} checked={form.previous_cfo} onChange={(e) => setField('previous_cfo', e.currentTarget.checked)} />
@@ -662,73 +819,17 @@ export default function CFOEnrollmentsPage() {
               <TextInput label={cfo.churchRoles} value={form.church_roles} onChange={(e) => setField('church_roles', e.currentTarget.value)} />
               <TextInput label={cfo.ministry} value={form.ministry} onChange={(e) => setField('ministry', e.currentTarget.value)} />
               <Textarea label={cfo.testimony} minRows={3} value={form.testimony} onChange={(e) => setField('testimony', e.currentTarget.value)} />
-              <Divider label={cfo.documentsChecklist} />
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                {CFO_DOC_KEYS.map((key) => (
-                  <Checkbox
-                    key={key}
-                    label={cfoDocLabel(key, cfo)}
-                    checked={!!form.documents?.[key]}
-                    onChange={(e) => setField('documents', { ...form.documents, [key]: e.currentTarget.checked })}
-                  />
-                ))}
-              </SimpleGrid>
-              <Divider label={cfo.attachments} />
-              <Text size="xs" c="dimmed">{cfo.publicFormDocumentsHint}</Text>
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                {CFO_DOC_KEYS.map((key) => (
-                  <FileInput
-                    key={key}
-                    label={cfoDocLabel(key, cfo)}
-                    placeholder={cfo.attachments}
-                    accept=".pdf,.png,.jpg,.jpeg,.webp"
-                    clearable
-                    value={attachments[key] ?? null}
-                    onChange={(file) => setAttachment(key, file)}
-                  />
-                ))}
-              </SimpleGrid>
             </Stack>
           </Stepper.Step>
           <Stepper.Step label={cfo.stepReview}>
             <Stack gap="xs" mt="md">
               <Text size="sm"><b>{cfo.student}:</b> {form.full_name}</Text>
               <Text size="sm"><b>{cfo.filterTurma}:</b> {turmas.find((t) => String(t.id) === form.turma)?.name ?? '-'}</Text>
+              <Text size="sm"><b>{cfo.cpf}:</b> {form.cpf || '-'}</Text>
               <Text size="sm"><b>{cfo.phone}:</b> {form.phone || '-'}</Text>
               <Text size="sm"><b>{cfo.email}:</b> {form.email || '-'}</Text>
+              <Text size="sm"><b>{cfo.studentChurch}:</b> {studentChurchLabel(form.student_church) || '-'}</Text>
               <Textarea label={cfo.notes} value={form.notes} onChange={(e) => setField('notes', e.currentTarget.value)} />
-              {editing && (
-                <>
-                  <Divider label={cfo.attachments} />
-                  {editing.attachments?.length ? (
-                    <Stack gap="xs">
-                      {editing.attachments.map((attachment) => (
-                        <Group key={attachment.id} justify="space-between" wrap="nowrap">
-                          <div>
-                            <Text size="sm" fw={500}>
-                              {attachment.original_name || cfoDocLabel(attachment.doc_type, cfo)}
-                            </Text>
-                            <Text size="xs" c="dimmed">
-                              {cfoDocLabel(attachment.doc_type, cfo)} ·{' '}
-                              {(attachment.size / 1024 / 1024).toFixed(2)} MB
-                            </Text>
-                          </div>
-                          <Button
-                            size="xs"
-                            variant="light"
-                            leftSection={<IconDownload size={14} />}
-                            onClick={() => editing && downloadAttachment(editing.id, attachment)}
-                          >
-                            {cfo.download}
-                          </Button>
-                        </Group>
-                      ))}
-                    </Stack>
-                  ) : (
-                    <Text size="sm" c="dimmed">{cfo.noAttachments}</Text>
-                  )}
-                </>
-              )}
             </Stack>
           </Stepper.Step>
           <Stepper.Completed>

@@ -65,6 +65,11 @@ import {
   } from "@tabler/icons-react";
 import { useAuth, useRoleHelpers } from "../contexts/AuthContext";
 import { layoutRoleVisibility } from "../utils/rolePermissions";
+import {
+  isCfoLeaderRestricted,
+  isCfoProfessorRestricted,
+  isCfoSidebarHrefAllowed,
+} from "../utils/cfoRoleScope";
 import { useLanguage, SupportedLocale } from "../i18n";
 import { accountsApi } from "../api/accounts";
 import { Church, ChurchType } from "../types";
@@ -189,7 +194,16 @@ function SidebarContent({
   const canSeeLibrary = hasRole('PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER');
   const isMusicRole = user?.role === "MUSICO" || user?.role === "LOUVOR";
   const isEbdRole = user?.role === "PROFESSOR_EBD";
-  const hideDashboard = isMusicRole || user?.role === "INTERCESSAO" || isEbdRole;
+  const cfoProfessorOnly = isCfoProfessorRestricted(user);
+  const cfoLeaderScoped = isCfoLeaderRestricted(user);
+  const hideDashboard =
+    isMusicRole ||
+    user?.role === "INTERCESSAO" ||
+    isEbdRole ||
+    user?.role === "PROFESSOR_CFO" ||
+    cfoProfessorOnly ||
+    cfoLeaderScoped ||
+    cfoOnly;
 
   const isGcDashboardRole = !user?.is_staff && (user?.role === 'LIDER_GC' || user?.role === 'LIDER_GERAL_GC');
 
@@ -472,12 +486,6 @@ function SidebarContent({
                 href: "/cfo/avisos",
                 keepAbsolute: true,
               } as NavItem,
-              {
-                label: t.nav.cfoCertificates,
-                icon: <IconCertificate size={18} />,
-                href: "/cfo/certificados",
-                keepAbsolute: true,
-              } as NavItem,
               ...(isCfoStaff
                 ? [
                     {
@@ -657,21 +665,23 @@ function SidebarContent({
     '/cfo/avaliacoes',
     '/cfo/materiais',
     '/cfo/avisos',
-    '/cfo/certificados',
     '/cfo/relatorios',
     '/cfo/equipe',
     '/cfo/aluno',
   ]);
   const allowedForCfoOnly = cfoOnly;
-  const effectiveSections = allowedForCfoOnly
-    ? sections
-        .map((s) => ({ ...s, items: s.items.filter((i) => allowedForCfo.has(i.href)) }))
-        .filter((s) => s.items.length > 0)
-    : (gcLeaderOnly || gcGeneralOnly)
-      ? sections
-          .map((s) => ({ ...s, items: s.items.filter((i) => allowedForGcLeader.has(i.href)) }))
-          .filter((s) => s.items.length > 0)
-      : sections;
+  const isScopedCfoMenu = cfoProfessorOnly || cfoLeaderScoped;
+  const filterSections = (isAllowed: (href: string) => boolean) =>
+    sections
+      .map((s) => ({ ...s, items: s.items.filter((i) => isAllowed(i.href)) }))
+      .filter((s) => s.items.length > 0);
+  const effectiveSections = isScopedCfoMenu
+    ? filterSections((href) => isCfoSidebarHrefAllowed(user, href))
+    : allowedForCfoOnly
+      ? filterSections((href) => allowedForCfo.has(href))
+      : (gcLeaderOnly || gcGeneralOnly)
+        ? filterSections((href) => allowedForGcLeader.has(href))
+        : sections;
 
   return (
     <ScrollArea>

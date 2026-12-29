@@ -9,7 +9,7 @@ import type {
   CFODashboard,
   CFODisciplina,
   CFOEnrollment,
-  CFOEnrollmentDocumentType,
+  CFOEquipeOptions,
   CFOEnrollmentLinkInfo,
   CFOGradeRecord,
   CFOLesson,
@@ -138,6 +138,8 @@ export const cfoApi = {
   },
 
   equipe: {
+    options: () =>
+      apiClient.get<CFOEquipeOptions>('/api/cfo/equipe/options/').then(unwrap),
     list: (params?: Params) =>
       list<Paginated<CFOMembership>>('/api/cfo/equipe/', params),
     all: (params?: Params) =>
@@ -175,15 +177,15 @@ export const cfoApi = {
     mine: () => apiClient.get<CFOEnrollment[]>('/api/cfo/matriculas/me/').then(unwrap),
     publicLink: (): Promise<CFOEnrollmentLinkInfo> =>
       apiClient.get('/api/cfo/matriculas/public-link/').then(unwrap),
-    downloadAttachment: (enrollmentId: number, attachmentId: number) =>
-      apiClient
-        .get<Blob>(
-          `/api/cfo/matriculas/${enrollmentId}/attachments/${attachmentId}/download/`,
-          { responseType: 'blob' },
-        )
-        .then(unwrap),
     boletim: (enrollmentId: number): Promise<CFOStudentBulletin> =>
       apiClient.get(`/api/cfo/matriculas/${enrollmentId}/boletim/`).then(unwrap),
+    batchReportPdf: (params: Params): Promise<Blob> =>
+      apiClient
+        .get<Blob>('/api/cfo/matriculas/relatorio-lote-pdf/', {
+          params,
+          responseType: 'blob',
+        })
+        .then(unwrap),
   },
 
   publicEnrollment: {
@@ -193,25 +195,15 @@ export const cfoApi = {
         .then(unwrap),
     submit: (
       token: string,
-      data: Record<string, string | number | boolean | null | undefined>,
-      documents?: Partial<Record<CFOEnrollmentDocumentType, File>>,
-    ): Promise<CFOPublicEnrollmentResult> => {
-      const form = new FormData();
-      Object.entries(data).forEach(([key, value]) => {
-        if (value === null || value === undefined) return;
-        form.append(key, String(value));
-      });
-      Object.entries(documents ?? {}).forEach(([key, file]) => {
-        if (file) form.append(`document_${key}`, file);
-      });
-      return apiClient
+      data: Record<string, unknown>,
+    ): Promise<CFOPublicEnrollmentResult> =>
+      apiClient
         .post<CFOPublicEnrollmentResult>(
           `/api/cfo/public/requerimento/${token}/`,
-          form,
+          data,
           { silentAuth: true },
         )
-        .then(unwrap);
-    },
+        .then(unwrap),
   },
 
   aulas: {

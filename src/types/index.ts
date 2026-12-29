@@ -3459,6 +3459,25 @@ export interface CFOMembership {
   updated_at: string;
 }
 
+export interface CFOEquipeUserOption {
+  id: number;
+  name: string;
+  email: string;
+  member_id: number | null;
+  member_name: string;
+}
+
+export interface CFOEquipeMemberOption {
+  id: number;
+  name: string;
+  user_id: number | null;
+}
+
+export interface CFOEquipeOptions {
+  users: CFOEquipeUserOption[];
+  members: CFOEquipeMemberOption[];
+}
+
 export type CFOCalculationMethod = 'MEDIA_SIMPLES' | 'MEDIA_PONDERADA';
 
 export interface CFODisciplina {
@@ -3585,24 +3604,6 @@ export interface CFOStudentBulletin {
   disciplines: CFOStudentBulletinDiscipline[];
 }
 
-export type CFOEnrollmentDocumentType =
-  | 'rg'
-  | 'cpf'
-  | 'photo'
-  | 'address'
-  | 'baptism'
-  | 'recommendation';
-
-export interface CFOEnrollmentAttachment {
-  id: number;
-  doc_type: CFOEnrollmentDocumentType;
-  doc_type_display?: string;
-  original_name: string;
-  mime_type: string;
-  size: number;
-  created_at: string;
-}
-
 export interface CFOPublicTurma {
   id: number;
   name: string;
@@ -3619,7 +3620,6 @@ export interface CFOPublicEnrollmentMeta {
   church_state: string;
   church_phone: string;
   turmas: CFOPublicTurma[];
-  documents: CFOEnrollmentDocumentType[];
 }
 
 export interface CFOPublicEnrollmentResult {
@@ -3644,6 +3644,7 @@ export interface CFOEnrollment {
   status: CFOEnrollmentStatus;
   status_display?: string;
   full_name: string;
+  photo?: string | null;
   cpf: string;
   rg: string;
   birth_date: string | null;
@@ -3652,6 +3653,8 @@ export interface CFOEnrollment {
   profession: string;
   phone: string;
   email: string;
+  student_church: string;
+  student_church_display?: string;
   father_name: string;
   mother_name: string;
   born_in_city: string;
@@ -3680,7 +3683,6 @@ export interface CFOEnrollment {
   present_count: number;
   attendance_percent: number;
   is_eligible_for_certificate: boolean;
-  attachments?: CFOEnrollmentAttachment[];
   created_at: string;
   updated_at: string;
 }

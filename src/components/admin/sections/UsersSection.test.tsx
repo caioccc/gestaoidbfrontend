@@ -43,6 +43,16 @@ vi.mock('../../../hooks/useFeedback', () => ({
   useFeedback: () => feedback,
 }));
 
+vi.mock('next/router', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    pathname: '/users',
+    query: {},
+    isReady: true,
+  }),
+}));
+
 import UsersSection from './UsersSection';
 import type { ChurchMembership } from '../../../types';
 
@@ -294,6 +304,110 @@ describe('UsersSection', () => {
           member: 501,
         }),
       );
+    });
+  });
+
+  it('cria Professor CFO sem exigir associação a membro', async () => {
+    authState.user = {
+      id: 90,
+      email: 'pastor@exemplo.invalid',
+      name: 'Pastor Local',
+      is_staff: false,
+      is_active: true,
+      role: 'PASTOR',
+      can_manage_church_users: true,
+      assignable_roles: ['MEMBRO', 'PROFESSOR_CFO'],
+      church: {
+        id: 1,
+        name: 'Igreja Teste',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    };
+
+    renderSection();
+    fireEvent.click(await screen.findByTestId('users-new'));
+
+    const roleSelect = await screen.findByTestId('user-role-new');
+    fireEvent.click(roleSelect);
+    fireEvent.keyDown(roleSelect, { key: 'ArrowDown' });
+    const roleListboxId = roleSelect.getAttribute('aria-controls');
+    const cfoOption = roleListboxId
+      ? document
+          .getElementById(roleListboxId)
+          ?.querySelector('[value="PROFESSOR_CFO"]')
+      : null;
+    expect(cfoOption).not.toBeNull();
+    fireEvent.click(cfoOption!);
+
+    fireEvent.change(screen.getByTestId('user-email'), {
+      target: { value: 'professor-cfo@exemplo.invalid' },
+    });
+    fireEvent.change(screen.getByTestId('user-password'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.change(screen.getByTestId('user-password2'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.click(screen.getByTestId('user-submit'));
+
+    await waitFor(() => {
+      expect(addChurchUser).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          role: 'PROFESSOR_CFO',
+          member: undefined,
+        }),
+      );
+    });
+  });
+
+  it('continua exigindo membro ao criar Professor EBD', async () => {
+    authState.user = {
+      id: 90,
+      email: 'pastor@exemplo.invalid',
+      name: 'Pastor Local',
+      is_staff: false,
+      is_active: true,
+      role: 'PASTOR',
+      can_manage_church_users: true,
+      assignable_roles: ['MEMBRO', 'PROFESSOR_EBD'],
+      church: {
+        id: 1,
+        name: 'Igreja Teste',
+        status: 'ACTIVE',
+        church_type: 'CONGREGATION',
+      },
+    };
+
+    renderSection();
+    fireEvent.click(await screen.findByTestId('users-new'));
+
+    const roleSelect = await screen.findByTestId('user-role-new');
+    fireEvent.click(roleSelect);
+    fireEvent.keyDown(roleSelect, { key: 'ArrowDown' });
+    const roleListboxId = roleSelect.getAttribute('aria-controls');
+    const ebdOption = roleListboxId
+      ? document
+          .getElementById(roleListboxId)
+          ?.querySelector('[value="PROFESSOR_EBD"]')
+      : null;
+    expect(ebdOption).not.toBeNull();
+    fireEvent.click(ebdOption!);
+
+    fireEvent.change(screen.getByTestId('user-email'), {
+      target: { value: 'professor-ebd-sem-membro@exemplo.invalid' },
+    });
+    fireEvent.change(screen.getByTestId('user-password'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.change(screen.getByTestId('user-password2'), {
+      target: { value: 'Senha@123' },
+    });
+    fireEvent.click(screen.getByTestId('user-submit'));
+
+    await waitFor(() => {
+      expect(addChurchUser).not.toHaveBeenCalled();
     });
   });
 

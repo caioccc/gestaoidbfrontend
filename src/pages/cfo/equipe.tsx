@@ -32,17 +32,22 @@ import MobileItemCard from '../../components/MobileItemCard';
 import MobileListToolbar from '../../components/MobileListToolbar';
 import { useCFOList } from '../../components/cfo/useCFOList';
 import { cfoApi } from '../../api/cfo';
-import { accountsApi } from '../../api/accounts';
 import { useFeedback } from '../../hooks/useFeedback';
 import { useIsCompactList } from '../../hooks/useListBreakpoint';
 import { useCFOTranslation } from '../../i18n/cfo';
 import { useLanguage } from '../../i18n';
-import type { CFOMembership, CFOPolo, CFORole, CFOTurma, Member } from '../../types';
+import type {
+  CFOEquipeOptions,
+  CFOMembership,
+  CFOPolo,
+  CFORole,
+  CFOTurma,
+} from '../../types';
 
 const ROLES: CFORole[] = ['DIRETOR_CFO', 'LIDER_CFO', 'PROFESSOR_CFO', 'ALUNO_CFO'];
 
 const emptyForm = {
-  member: '' as string | null,
+  person: null as string | null,
   role: 'PROFESSOR_CFO' as CFORole,
   scope_polos: [] as string[],
   scope_turmas: [] as string[],
@@ -59,12 +64,12 @@ export default function CFOTeamPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [polos, setPolos] = useState<CFOPolo[]>([]);
   const [turmas, setTurmas] = useState<CFOTurma[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
+  const [options, setOptions] = useState<CFOEquipeOptions>({ users: [], members: [] });
 
   useEffect(() => {
     cfoApi.polos.all().then(setPolos).catch(() => undefined);
     cfoApi.turmas.all().then(setTurmas).catch(() => undefined);
-    accountsApi.members().then((data) => setMembers(Array.isArray(data) ? data : [])).catch(() => undefined);
+    cfoApi.equipe.options().then(setOptions).catch(() => undefined);
   }, []);
 
   const roleLabels: Record<CFORole, string> = {
@@ -82,29 +87,74 @@ export default function CFOTeamPage() {
   const [form, setForm] = useState({ ...emptyForm });
   const [saving, setSaving] = useState(false);
 
-  const memberOptions = useMemo(
+  const memberItems = useMemo(
     () =>
-      members.map((m) => ({
-        value: String(m.id),
-        label: m.user ? m.name : `${m.name} ⚠`,
+      options.members.map((m) => ({
+        value: `member:${m.id}`,
+        label: m.user_id != null ? m.name : `${m.name} ⚠`,
       })),
-    [members],
+    [options.members],
   );
-  const selectedMember = useMemo(
-    () => members.find((item) => String(item.id) === form.member) ?? null,
-    [members, form.member],
+  const nonMemberUserItems = useMemo(
+    () =>
+      options.users
+        .filter((u) => u.member_id == null)
+        .map((u) => ({
+          value: `user:${u.id}`,
+          label: u.email && u.email !== u.name ? `${u.name} (${u.email})` : u.name,
+        })),
+    [options.users],
   );
+  const personSelectData = useMemo(() => {
+    const memberGroup = [...memberItems];
+    const userGroup = [...nonMemberUserItems];
+    if (form.person) {
+      const known =
+        memberGroup.some((item) => item.value === form.person) ||
+        userGroup.some((item) => item.value === form.person);
+      if (!known && editing) {
+        if (form.person.startsWith('member:')) {
+          memberGroup.push({
+            value: form.person,
+            label: editing.member_name || editing.user_name || form.person,
+          });
+        } else {
+          userGroup.push({
+            value: form.person,
+            label: editing.user_name || form.person,
+          });
+        }
+      }
+    }
+    const groups: { group: string; items: { value: string; label: string }[] }[] = [];
+    if (memberGroup.length) groups.push({ group: cfo.membersGroup, items: memberGroup });
+    if (userGroup.length) groups.push({ group: cfo.nonMemberUsersGroup, items: userGroup });
+    return groups;
+  }, [memberItems, nonMemberUserItems, form.person, editing, cfo.membersGroup, cfo.nonMemberUsersGroup]);
+
+  const selectedMember = useMemo(() => {
+    if (!form.person || !form.person.startsWith('member:')) return null;
+    const id = Number(form.person.slice('member:'.length));
+    return options.members.find((item) => item.id === id) ?? null;
+  }, [options.members, form.person]);
+  const isUserSelection = !!form.person && form.person.startsWith('user:');
   const needsUser =
     selectedMember != null &&
-    selectedMember.user == null &&
+    selectedMember.user_id == null &&
     (form.role === 'PROFESSOR_CFO' || form.role === 'LIDER_CFO' || form.role === 'DIRETOR_CFO');
 
   const openModal = (item?: CFOMembership) => {
     setEditing(item ?? null);
+    cfoApi.equipe.options().then(setOptions).catch(() => undefined);
     setForm(
       item
         ? {
-            member: item.member == null ? '' : String(item.member),
+            person:
+              item.member != null
+                ? `member:${item.member}`
+                : item.user != null
+                  ? `user:${item.user}`
+                  : null,
             role: item.role,
             scope_polos: item.scope_polos.map(String),
             scope_turmas: item.scope_turmas.map(String),
@@ -116,18 +166,25 @@ export default function CFOTeamPage() {
   };
 
   const save = async () => {
-    if (!form.member) {
-      fb.error(cfo.selectMember);
+    if (!form.person) {
+      fb.error(cfo.selectPerson);
       return;
     }
     if (needsUser) {
       fb.error(cfo.memberNeedsUser);
       return;
     }
+    const userSelected = form.person.startsWith('user:');
+    const selectedId = Number(form.person.slice(form.person.indexOf(':') + 1));
+    if (!selectedId) {
+      fb.error(cfo.selectPerson);
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
-        member: Number(form.member),
+        member: userSelected ? null : selectedId,
+        user: userSelected ? selectedId : null,
         role: form.role,
         scope_polos: form.scope_polos.map(Number),
         scope_turmas: form.scope_turmas.map(Number),
@@ -251,7 +308,7 @@ export default function CFOTeamPage() {
           <ListTable>
             <ListTable.Thead>
               <ListTable.Tr>
-                <ListTable.Th>{cfo.member}</ListTable.Th>
+                <ListTable.Th>{cfo.personLabel}</ListTable.Th>
                 <ListTable.Th>{cfo.role}</ListTable.Th>
                 <ListTable.Th>{cfo.scopePolos}</ListTable.Th>
                 <ListTable.Th>{cfo.scopeTurmas}</ListTable.Th>
@@ -287,8 +344,16 @@ export default function CFOTeamPage() {
 
       <Modal opened={modal} onClose={() => setModal(false)} title={editing ? cfo.edit : cfo.newMember} fullScreen={isCompact}>
         <Stack gap="sm">
-          <Select label={cfo.member} required searchable data={memberOptions} value={form.member} onChange={(v) => setForm({ ...form, member: v })} />
-          {selectedMember && !needsUser && selectedMember.user != null && (
+          <Select
+            label={cfo.personLabel}
+            placeholder={cfo.selectPerson}
+            required
+            searchable
+            data={personSelectData}
+            value={form.person}
+            onChange={(v) => setForm({ ...form, person: v })}
+          />
+          {((selectedMember && !needsUser && selectedMember.user_id != null) || isUserSelection) && (
             <Text size="xs" c="green">{cfo.memberHasUser}</Text>
           )}
           {needsUser && (

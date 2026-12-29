@@ -1,4 +1,5 @@
 import type { UserSession } from '../contexts/AuthContext';
+import { isCfoLeaderRestricted, isCfoProfessorRestricted } from './cfoRoleScope';
 
 type SessionLike =
   | (Pick<UserSession, 'is_staff' | 'role'> &
@@ -14,7 +15,9 @@ export function resolvePostLoginRoute(user: SessionLike): string {
   const hasCfoAccess =
     !!user.cfo_capabilities?.access || (user.cfo_roles?.length ?? 0) > 0;
   const cfoOnly = hasCfoAccess && (user.role === 'MEMBRO' || !user.role);
-  if (cfoOnly) return '/cfo';
+  if (cfoOnly || isCfoProfessorRestricted(user) || isCfoLeaderRestricted(user)) {
+    return '/cfo';
+  }
   if (user.role && CALENDAR_ROLES.includes(user.role)) return '/calendar';
   return '/dashboard';
 }

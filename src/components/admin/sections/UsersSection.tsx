@@ -121,7 +121,7 @@ export default function UsersSection({
       password2: (v, values) =>
         v === values.password ? null : t.usersPage.passwordMismatch,
       member: (v, values) =>
-        (values.role === 'PROFESSOR_EBD' || values.role === 'PROFESSOR_CFO') && !v
+        values.role === 'PROFESSOR_EBD' && !v
           ? t.usersPage.memberRequired
           : null,
     },
@@ -276,7 +276,7 @@ export default function UsersSection({
         <Select
           size="xs"
           searchable
-          clearable={u.role !== 'PROFESSOR_EBD' && u.role !== 'PROFESSOR_CFO'}
+          clearable={u.role !== 'PROFESSOR_EBD'}
           maxDropdownHeight={320}
           value={u.member_id ? String(u.member_id) : null}
           data={memberOptionsFor(u.user_id)}
@@ -419,7 +419,8 @@ export default function UsersSection({
               <Select
                 label={t.usersPage.memberAssociation}
                 placeholder={t.usersPage.memberPlaceholder}
-                required
+                required={form.values.role === 'PROFESSOR_EBD'}
+                clearable
                 searchable
                 data={memberOptionsFor(userIdForEmail(form.values.email))}
                 nothingFoundMessage={t.usersPage.noMembersAvailable}

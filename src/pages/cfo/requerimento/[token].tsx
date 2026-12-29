@@ -9,7 +9,6 @@ import {
   Checkbox,
   Container,
   Divider,
-  FileInput,
   Group,
   Loader,
   Paper,
@@ -30,28 +29,25 @@ import {
   IconFileDescription,
   IconSend,
 } from '@tabler/icons-react';
+import EnrollmentPhotoUpload from '../../../components/cfo/EnrollmentPhotoUpload';
 import MaskedTextInput from '../../../components/MaskedTextInput';
 import { cfoApi } from '../../../api/cfo';
 import { useFeedback } from '../../../hooks/useFeedback';
 import { useCFOTranslation } from '../../../i18n/cfo';
 import { useLanguage } from '../../../i18n';
-import { cfoDocLabel } from '../../../utils/cfoDocuments';
+import { STUDENT_CHURCH_OPTIONS, studentChurchLabel } from '../../../utils/cfoOptions';
 import { lookupCep } from '../../../utils/cep';
 import { isValidCpf, isValidEmail, onlyDigits, toISO } from '../../../utils/format';
 import {
   EDUCATION_LEVEL_OPTIONS,
   MARITAL_STATUS_OPTIONS,
 } from '../../../utils/memberOptions';
-import type {
-  CFOEnrollmentDocumentType,
-  CFOPublicEnrollmentMeta,
-} from '../../../types';
-
-const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
+import type { CFOPublicEnrollmentMeta } from '../../../types';
 
 type PublicForm = {
   turma: string | null;
   full_name: string;
+  photo: string | null;
   cpf: string;
   rg: string;
   birth_date: string;
@@ -60,6 +56,7 @@ type PublicForm = {
   profession: string;
   phone: string;
   email: string;
+  student_church: string;
   father_name: string;
   mother_name: string;
   born_in_city: string;
@@ -82,12 +79,13 @@ type PublicForm = {
 };
 
 type FieldErrors = Partial<
-  Record<'turma' | 'full_name' | 'phone' | 'cpf' | 'email', string>
+  Record<'turma' | 'full_name' | 'phone' | 'cpf' | 'email' | 'student_church', string>
 >;
 
 const emptyForm: PublicForm = {
   turma: null,
   full_name: '',
+  photo: null,
   cpf: '',
   rg: '',
   birth_date: '',
@@ -96,6 +94,7 @@ const emptyForm: PublicForm = {
   profession: '',
   phone: '',
   email: '',
+  student_church: '',
   father_name: '',
   mother_name: '',
   born_in_city: '',
@@ -133,9 +132,6 @@ export default function CFOPublicEnrollmentPage() {
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<PublicForm>({ ...emptyForm });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [documents, setDocuments] = useState<
-    Partial<Record<CFOEnrollmentDocumentType, File>>
-  >({});
 
   useEffect(() => {
     if (!token) return;
@@ -188,8 +184,10 @@ export default function CFOPublicEnrollmentPage() {
     if (!form.full_name.trim()) next.full_name = cfo.required;
     if (!form.phone.trim()) next.phone = cfo.required;
     else if (onlyDigits(form.phone).length < 10) next.phone = cfo.invalidPhone;
-    if (form.cpf.trim() && !isValidCpf(form.cpf)) next.cpf = cfo.invalidCpf;
-    if (form.email.trim() && !isValidEmail(form.email)) next.email = cfo.invalidEmail;
+    if (!form.cpf.trim()) next.cpf = cfo.required;
+    else if (!isValidCpf(form.cpf)) next.cpf = cfo.invalidCpf;
+    if (!form.email.trim()) next.email = cfo.required;
+    else if (!isValidEmail(form.email)) next.email = cfo.invalidEmail;
     setFieldErrors(next);
     const firstError = Object.values(next)[0];
     if (firstError) {
@@ -199,17 +197,13 @@ export default function CFOPublicEnrollmentPage() {
     return true;
   };
 
-  const setDocument = (key: CFOEnrollmentDocumentType, file: File | null) => {
-    if (file && file.size > MAX_DOCUMENT_SIZE) {
-      fb.error(cfo.publicFormDocumentsHint);
-      return;
+  const validateChurchStep = () => {
+    if (!form.student_church) {
+      setFieldError('student_church', cfo.required);
+      fb.error(cfo.required);
+      return false;
     }
-    setDocuments((prev) => {
-      const next = { ...prev };
-      if (file) next[key] = file;
-      else delete next[key];
-      return next;
-    });
+    return true;
   };
 
   const handleCepBlur = async () => {
@@ -243,11 +237,13 @@ export default function CFOPublicEnrollmentPage() {
 
   const goNext = () => {
     if (step === 0 && !validatePersonal()) return;
+    if (step === 1 && !validateChurchStep()) return;
     setStep((current) => Math.min(3, current + 1));
   };
 
   const goToStep = (nextStep: number) => {
     if (nextStep > step && !validatePersonal()) return;
+    if (nextStep > 1 && !validateChurchStep()) return;
     setStep(nextStep);
   };
 
@@ -257,45 +253,47 @@ export default function CFOPublicEnrollmentPage() {
       setStep(0);
       return;
     }
+    if (!validateChurchStep()) {
+      setStep(1);
+      return;
+    }
     setSubmitting(true);
     try {
-      await cfoApi.publicEnrollment.submit(
-        token,
-        {
-          turma: Number(form.turma),
-          full_name: form.full_name.trim(),
-          phone: form.phone.trim(),
-          cpf: form.cpf.trim() || undefined,
-          rg: form.rg.trim() || undefined,
-          birth_date: form.birth_date || undefined,
-          marital_status: form.marital_status || undefined,
-          education_level: form.education_level || undefined,
-          profession: form.profession.trim() || undefined,
-          email: form.email.trim() || undefined,
-          father_name: form.father_name.trim() || undefined,
-          mother_name: form.mother_name.trim() || undefined,
-          born_in_city: form.born_in_city.trim() || undefined,
-          born_in_state: form.born_in_state.trim().toUpperCase() || undefined,
-          cep: form.cep.trim() || undefined,
-          street: form.street.trim() || undefined,
-          number: form.number.trim() || undefined,
-          neighborhood: form.neighborhood.trim() || undefined,
-          city: form.city.trim() || undefined,
-          state: form.state.trim().toUpperCase() || undefined,
-          conversion_date: form.conversion_date || undefined,
-          baptism_date: form.baptism_date || undefined,
-          holy_spirit_baptism: form.holy_spirit_baptism,
-          previous_cfo: form.previous_cfo,
-          previous_cfo_course: form.previous_cfo
-            ? form.previous_cfo_course.trim() || undefined
-            : undefined,
-          church_roles: form.church_roles.trim() || undefined,
-          ministry: form.ministry.trim() || undefined,
-          testimony: form.testimony.trim() || undefined,
-          notes: form.notes.trim() || undefined,
-        },
-        documents,
-      );
+      await cfoApi.publicEnrollment.submit(token, {
+        turma: Number(form.turma),
+        full_name: form.full_name.trim(),
+        photo: form.photo ?? undefined,
+        phone: form.phone.trim(),
+        cpf: form.cpf.trim(),
+        rg: form.rg.trim() || undefined,
+        birth_date: form.birth_date || undefined,
+        marital_status: form.marital_status || undefined,
+        education_level: form.education_level || undefined,
+        profession: form.profession.trim() || undefined,
+        email: form.email.trim(),
+        student_church: form.student_church,
+        father_name: form.father_name.trim() || undefined,
+        mother_name: form.mother_name.trim() || undefined,
+        born_in_city: form.born_in_city.trim() || undefined,
+        born_in_state: form.born_in_state.trim().toUpperCase() || undefined,
+        cep: form.cep.trim() || undefined,
+        street: form.street.trim() || undefined,
+        number: form.number.trim() || undefined,
+        neighborhood: form.neighborhood.trim() || undefined,
+        city: form.city.trim() || undefined,
+        state: form.state.trim().toUpperCase() || undefined,
+        conversion_date: form.conversion_date || undefined,
+        baptism_date: form.baptism_date || undefined,
+        holy_spirit_baptism: form.holy_spirit_baptism,
+        previous_cfo: form.previous_cfo,
+        previous_cfo_course: form.previous_cfo
+          ? form.previous_cfo_course.trim() || undefined
+          : undefined,
+        church_roles: form.church_roles.trim() || undefined,
+        ministry: form.ministry.trim() || undefined,
+        testimony: form.testimony.trim() || undefined,
+        notes: form.notes.trim() || undefined,
+      });
       setSubmitted(true);
     } catch (err) {
       fb.fromError(err);
@@ -307,7 +305,6 @@ export default function CFOPublicEnrollmentPage() {
   const reset = () => {
     setForm({ ...emptyForm });
     setFieldErrors({});
-    setDocuments({});
     setStep(0);
     setSubmitted(false);
   };
@@ -420,15 +417,18 @@ export default function CFOPublicEnrollmentPage() {
                 <MaskedTextInput
                   label={cfo.cpf}
                   mask="000.000.000-00"
+                  required
                   value={form.cpf}
                   error={fieldErrors.cpf}
                   onAccept={(value) => setField('cpf', value)}
                   onBlur={() =>
                     setFieldError(
                       'cpf',
-                      form.cpf.trim() && !isValidCpf(form.cpf)
-                        ? cfo.invalidCpf
-                        : undefined,
+                      !form.cpf.trim()
+                        ? cfo.required
+                        : !isValidCpf(form.cpf)
+                          ? cfo.invalidCpf
+                          : undefined,
                     )
                   }
                 />
@@ -484,24 +484,41 @@ export default function CFOPublicEnrollmentPage() {
                 <TextInput
                   label={cfo.email}
                   type="email"
+                  required
                   value={form.email}
                   error={fieldErrors.email}
                   onChange={(event) => setField('email', event.currentTarget.value)}
                   onBlur={() =>
                     setFieldError(
                       'email',
-                      form.email.trim() && !isValidEmail(form.email)
-                        ? cfo.invalidEmail
-                        : undefined,
+                      !form.email.trim()
+                        ? cfo.required
+                        : !isValidEmail(form.email)
+                          ? cfo.invalidEmail
+                          : undefined,
                     )
                   }
                 />
               </SimpleGrid>
+              <EnrollmentPhotoUpload
+                label={cfo.studentPhoto}
+                value={form.photo}
+                onChange={(value) => setField('photo', value)}
+              />
             </Stack>
           </Stepper.Step>
 
           <Stepper.Step label={cfo.stepChurch}>
             <Stack gap="sm" mt="md">
+              <Select
+                label={cfo.studentChurch}
+                placeholder={cfo.studentChurchPlaceholder}
+                required
+                data={STUDENT_CHURCH_OPTIONS}
+                value={form.student_church || null}
+                error={fieldErrors.student_church}
+                onChange={(value) => setField('student_church', value ?? '')}
+              />
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <TextInput
                   label={cfo.fatherName}
@@ -588,7 +605,7 @@ export default function CFOPublicEnrollmentPage() {
             </Stack>
           </Stepper.Step>
 
-          <Stepper.Step label={cfo.stepDocuments}>
+          <Stepper.Step label={cfo.stepMinistry}>
             <Stack gap="sm" mt="md">
               <Checkbox
                 label={cfo.holySpirit}
@@ -627,23 +644,6 @@ export default function CFOPublicEnrollmentPage() {
                 value={form.testimony}
                 onChange={(event) => setField('testimony', event.currentTarget.value)}
               />
-              <Divider label={cfo.publicFormOptionalDocuments} />
-              <Text size="xs" c="dimmed">
-                {cfo.publicFormDocumentsHint}
-              </Text>
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                {meta.documents.map((key) => (
-                  <FileInput
-                    key={key}
-                    label={cfoDocLabel(key, cfo)}
-                    placeholder={cfo.publicFormOptionalDocuments}
-                    accept=".pdf,.png,.jpg,.jpeg,.webp"
-                    clearable
-                    value={documents[key] ?? null}
-                    onChange={(file) => setDocument(key, file)}
-                  />
-                ))}
-              </SimpleGrid>
             </Stack>
           </Stepper.Step>
 
@@ -651,6 +651,12 @@ export default function CFOPublicEnrollmentPage() {
             <Stack gap="sm" mt="md">
               <Text size="sm">
                 <b>{cfo.fullName}:</b> {form.full_name}
+              </Text>
+              <Text size="sm">
+                <b>{cfo.cpf}:</b> {form.cpf || '-'}
+              </Text>
+              <Text size="sm">
+                <b>{cfo.studentChurch}:</b> {studentChurchLabel(form.student_church) || '-'}
               </Text>
               <Text size="sm">
                 <b>{cfo.filterTurma}:</b>{' '}
