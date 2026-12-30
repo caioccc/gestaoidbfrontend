@@ -18,7 +18,7 @@ interface ActivityCompactRowProps {
 }
 
 /**
- * Linha compacta para atividades "Tudo pronto" ou "Não precisa de escala".
+ * Linha compacta para atividades "Escala completa" ou "Não precisa de escala".
  * A linha inteira é um link com nome acessível.
  */
 export default function ActivityCompactRow({

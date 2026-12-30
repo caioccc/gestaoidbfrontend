@@ -25,6 +25,7 @@ import {
 import AuthGuard from '../../../components/AuthGuard';
 import Layout from '../../../components/Layout';
 import PageHeader from '../../../components/PageHeader';
+import ActivityCompactRow from '../../../components/scheduling/ActivityCompactRow';
 import AttentionBand from '../../../components/scheduling/AttentionBand';
 import CollaboratorFormModal from '../../../components/scheduling/CollaboratorFormModal';
 import CreateActivityModal from '../../../components/scheduling/CreateActivityModal';
@@ -40,6 +41,7 @@ import SchedulingEmptyState from '../../../components/scheduling/SchedulingEmpty
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
 import { schedulingApi, toSchedulingApiError } from '../../../api/scheduling';
 import { useLanguage } from '../../../i18n';
+import { formatActivityDate } from '../../../utils/schedulingFormat';
 import type {
   SchedulingActivity,
   SchedulingCollaborator,
@@ -189,8 +191,12 @@ export default function EscalaDepartamentoPage() {
       ?? activity.status
   );
   const scopedAttention = (activity: SchedulingActivity) => (
-    scopedStatus(activity) === 'OPEN_SLOTS'
-    || scopedStatus(activity) === 'PENDING_CONFIRMATION'
+    !activity.has_occurred
+    && !activity.pending_acknowledgment?.active
+    && (
+      scopedStatus(activity) === 'OPEN_SLOTS'
+      || scopedStatus(activity) === 'PENDING_CONFIRMATION'
+    )
   );
   const scopedActivities = overview?.activities ?? [];
   const scopedAttentionCount = scopedActivities.filter(scopedAttention).length;
@@ -225,6 +231,12 @@ export default function EscalaDepartamentoPage() {
   const collaborators = department?.collaborators ?? [];
   const visibleActivities = scopedActivities.filter(
     (activity) => activityFilter === 'all' || scopedAttention(activity),
+  );
+  const activeVisibleActivities = visibleActivities.filter(
+    (activity) => !activity.has_occurred,
+  );
+  const occurredVisibleActivities = visibleActivities.filter(
+    (activity) => Boolean(activity.has_occurred),
   );
   const defaultActivityDate = (() => {
     const today = new Date();
@@ -486,7 +498,7 @@ export default function EscalaDepartamentoPage() {
                             />
                           ) : (
                             <Stack gap="sm">
-                              {visibleActivities.map((activity) => (
+                              {activeVisibleActivities.map((activity) => (
                                 <DepartmentActivityCard
                                   key={activity.id}
                                   activity={activity}
@@ -517,6 +529,36 @@ export default function EscalaDepartamentoPage() {
                                   }
                                 />
                               ))}
+                              {occurredVisibleActivities.length > 0 ? (
+                                <div className="sched-compact-list">
+                                  {occurredVisibleActivities.map(
+                                    (activity) => (
+                                      <ActivityCompactRow
+                                        key={activity.id}
+                                        href={
+                                          `/escalas/atividade/${activity.id}`
+                                          + `?from=department:${departmentId}`
+                                        }
+                                        dateLabel={formatActivityDate(
+                                          activity.date,
+                                          activity.start_time,
+                                          t.scheduling.weekdayShort,
+                                        )}
+                                        title={activity.title}
+                                        status={scopedStatus(activity)}
+                                        subline={
+                                          t.scheduling.activityOccurredNote
+                                        }
+                                        actionLabel={
+                                          activity.requires_scale
+                                            ? `${t.scheduling.serviceCardOpen}: ${activity.title}`
+                                            : undefined
+                                        }
+                                      />
+                                    ),
+                                  )}
+                                </div>
+                              ) : null}
                             </Stack>
                           )}
                         </>

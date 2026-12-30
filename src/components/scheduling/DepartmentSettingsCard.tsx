@@ -58,9 +58,6 @@ export default function DepartmentSettingsCard({
   const [confirmationRequired, setConfirmationRequired] = useState(
     department.confirmation_required,
   );
-  const [substitutionApproval, setSubstitutionApproval] = useState(
-    department.substitution_approval_required,
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -70,7 +67,6 @@ export default function DepartmentSettingsCard({
     setColor(department.color);
     setPlanningPeriod(department.planning_period);
     setConfirmationRequired(department.confirmation_required);
-    setSubstitutionApproval(department.substitution_approval_required);
     setSaved(false);
   }, [department]);
 
@@ -84,7 +80,6 @@ export default function DepartmentSettingsCard({
         color: color.trim(),
         planning_period: planningPeriod,
         confirmation_required: confirmationRequired,
-        substitution_approval_required: substitutionApproval,
       })
       .then(() => {
         setSaved(true);
@@ -271,12 +266,6 @@ export default function DepartmentSettingsCard({
             t.scheduling.confirmationRequiredDescription,
             confirmationRequired,
             setConfirmationRequired,
-          )}
-          {settingRow(
-            t.scheduling.substitutionApproval,
-            t.scheduling.substitutionApprovalDescription,
-            substitutionApproval,
-            setSubstitutionApproval,
           )}
         </Stack>
 

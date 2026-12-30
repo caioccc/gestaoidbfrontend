@@ -30,6 +30,9 @@ import AbsenceNoticeSheet, {
   type AbsenceNoticeTarget,
 } from '../../../components/scheduling/AbsenceNoticeSheet';
 import OrderBadge from '../../../components/scheduling/OrderBadge';
+import {
+  PendingAcknowledgmentDialog,
+} from '../../../components/scheduling/PendingAcknowledgmentPanel';
 import ScaleEditor from '../../../components/scheduling/ScaleEditor';
 import SchedulingActionToast from '../../../components/scheduling/SchedulingActionToast';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
@@ -60,9 +63,11 @@ import type {
   SchedulingAbsencePayload,
   SchedulingAbsenceResponse,
   SchedulingActivityDepartmentDetail,
+  SchedulingPendingAcknowledgmentResponse,
 } from '../../../types/scheduling';
 import {
   formatActivityDate,
+  formatSchedulingTimestamp,
   formatUpdatedAt,
   parseLocalDate,
 } from '../../../utils/schedulingFormat';
@@ -103,7 +108,7 @@ function unitStatusKey(status: string, state: string): StatusKey {
 }
 
 export default function EscalaAtividadePage() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const router = useRouter();
   const [activity, setActivity] = useState<SchedulingActivityDetail | null>(
     null,
@@ -125,6 +130,8 @@ export default function EscalaAtividadePage() {
   const [undoing, setUndoing] = useState(false);
   const [actionError, setActionError] = useState('');
   const [absenceTarget, setAbsenceTarget] = useState<UndoTarget | null>(null);
+  const [ackModalOpen, setAckModalOpen] = useState(false);
+  const [ackUndoing, setAckUndoing] = useState(false);
   const [serviceRolesOpen, setServiceRolesOpen] = useState(false);
   const [serviceRoleDrafts, setServiceRoleDrafts] = useState<
     ServiceRoleDraft[]
@@ -298,6 +305,42 @@ export default function EscalaAtividadePage() {
     });
   };
 
+  const openAckModal = () => {
+    setActionError('');
+    setActionNotice('');
+    setUndoTarget(null);
+    setAckModalOpen(true);
+  };
+
+  const handleAckUpdated = (response: SchedulingPendingAcknowledgmentResponse) => {
+    setActivity(response.activity);
+    setAckModalOpen(false);
+    setActionError('');
+    setUndoTarget(null);
+    setActionNotice(t.scheduling.pendingAckSaved);
+  };
+
+  const undoAcknowledgment = () => {
+    if (!activity || ackUndoing) return;
+    setAckUndoing(true);
+    setActionError('');
+    setActionNotice('');
+    setUndoTarget(null);
+    schedulingApi
+      .undoPendingAcknowledgment(activity.id)
+      .then((response) => {
+        setActivity(response.activity);
+        setActionNotice(t.scheduling.pendingAckUndone);
+      })
+      .catch((undoError) => {
+        setActionError(
+          toSchedulingApiError(undoError).detail
+          || t.scheduling.pendingAckUndoError,
+        );
+      })
+      .finally(() => setAckUndoing(false));
+  };
+
   const openServiceRoles = () => {
     if (!activity) return;
     const drafts = serviceRoleDraftsFromView(activity.service_roles);
@@ -444,10 +487,27 @@ export default function EscalaAtividadePage() {
   );
 
   const attentionText = activity?.attention?.[0] ?? '';
+  const hasOccurred = Boolean(activity?.has_occurred);
+  const activeAck = Boolean(activity?.pending_acknowledgment?.active);
+  const canAcknowledgePending = Boolean(activity?.can_acknowledge_pending)
+    && !hasOccurred;
+  const ackResponsible = activity?.pending_acknowledgment
+    ?.acknowledged_by_name?.trim()
+    || t.scheduling.absenceReceiptUnknownUser;
+  const ackTimestamp = formatSchedulingTimestamp(
+    activity?.pending_acknowledgment?.acknowledged_at,
+    locale,
+  );
+  const ackCategory = activity?.pending_acknowledgment?.reason_category
+    === 'NO_SUBSTITUTE'
+    ? t.scheduling.pendingAckReasonNoSubstitute
+    : activity?.pending_acknowledgment?.reason_category === 'TEAM_REORGANIZED'
+      ? t.scheduling.pendingAckReasonTeamReorganized
+      : '';
   const attentionVariant = activity
     ? (activity.status === 'OPEN_SLOTS'
       || activity.status === 'PENDING_CONFIRMATION'
-      ? 'warn'
+      ? (hasOccurred ? 'neutral' : 'warn')
       : activity.status === 'READY'
         ? 'good'
         : 'neutral')
@@ -475,6 +535,20 @@ export default function EscalaAtividadePage() {
                   ? t.scheduling.statusServiceRoleOpen
                   : attentionText)
     : '';
+  const attentionItems = activity
+    ? activity.attention.map((item) => ({
+      label: item,
+      targetId: activity.departments.find((department) => (
+        item.startsWith(`${department.name}:`)
+      ))?.id != null
+        ? `department-${activity.departments.find(
+          (department) => item.startsWith(`${department.name}:`),
+        )?.id}`
+        : item.startsWith('Função de culto')
+          ? 'activity-worship-order'
+          : undefined,
+    }))
+    : [];
 
   const renderPersonActions = (
     personParticipation: number,
@@ -482,7 +556,7 @@ export default function EscalaAtividadePage() {
     personStatus: string,
     positionId: number,
   ) => {
-    if (!activity || !personStatus) return null;
+    if (!activity || !personStatus || activity.has_occurred) return null;
     const published = activity.scale?.status === 'PUBLISHED';
     const canReplace = activity.can_manage_scale
       && participationNeedsReplacement(personStatus);
@@ -588,6 +662,7 @@ export default function EscalaAtividadePage() {
     if (
       !activity
       || !canUpdate
+      || activity.has_occurred
       || activity.scale?.status !== 'PUBLISHED'
       || !['PENDING', 'CONFIRMED'].includes(status)
     ) return null;
@@ -739,7 +814,7 @@ export default function EscalaAtividadePage() {
             <span className="sched-ph-text">
               {t.scheduling.positionOpenSlot}
             </span>
-            {activity.can_manage_scale ? (
+            {activity.can_manage_scale && !activity.has_occurred ? (
               <Link
                 href={`${editHref}&slot=${position.id}`}
                 className="sched-btn sched-btn--secondary sched-btn--sm sched-ph-action"
@@ -1034,7 +1109,7 @@ export default function EscalaAtividadePage() {
                   missingCount={missingTotal || undefined}
                   pendingCount={pendingTotal || undefined}
                 />
-                {activity.can_manage ? (
+                {activity.can_manage && !activity.has_occurred ? (
                   <button
                     type="button"
                     className="sched-btn sched-btn--secondary"
@@ -1045,7 +1120,9 @@ export default function EscalaAtividadePage() {
                     {t.scheduling.editActivityAction}
                   </button>
                 ) : null}
-                {activity.requires_scale && activity.can_manage_scale ? (
+                {activity.requires_scale
+                  && activity.can_manage_scale
+                  && !activity.has_occurred ? (
                   <Link
                     href={editHref}
                     className="sched-btn sched-btn--primary"
@@ -1100,61 +1177,122 @@ export default function EscalaAtividadePage() {
 
             {!error && activity ? (
               editing ? (
-                <ScaleEditor
-                  activity={activity}
-                  focusPositionId={focusSlotId}
-                  replaceParticipationId={replaceParticipationId}
-                  backHref={fromQuery
-                    ? `/escalas/atividade/${activity.id}?from=${
-                      encodeURIComponent(fromQuery)
-                    }`
-                    : undefined}
-                  onSaved={() => setReloadKey((value) => value + 1)}
-                />
+                activity.has_occurred ? (
+                  <Alert
+                    color="yellow"
+                    title={t.scheduling.activityOccurredNote}
+                  >
+                    <Anchor
+                      component={Link}
+                      href={`/escalas/atividade/${activity.id}${
+                        fromQuery
+                          ? `?from=${encodeURIComponent(fromQuery)}`
+                          : ''
+                      }`}
+                      size="sm"
+                      style={{
+                        minHeight: 48,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {t.scheduling.backToActivity}
+                    </Anchor>
+                  </Alert>
+                ) : (
+                  <ScaleEditor
+                    activity={activity}
+                    focusPositionId={focusSlotId}
+                    replaceParticipationId={replaceParticipationId}
+                    backHref={fromQuery
+                      ? `/escalas/atividade/${activity.id}?from=${
+                        encodeURIComponent(fromQuery)
+                      }`
+                      : undefined}
+                    onSaved={() => setReloadKey((value) => value + 1)}
+                  />
+                )
               ) : (
                 <>
                   {activity.requires_scale ? (
-                    <SummaryStrip
-                      variant={attentionVariant}
-                      compact={
-                        activity.status === 'READY'
-                        || activity.status === 'NO_SCALE'
-                      }
-                      message={(
-                        <>
-                          <strong>{attentionLabel}</strong>
-                          {effectiveStatus === 'SCALE_NOT_MOUNTED'
-                            && !activity.can_manage_scale
-                            ? ` ${t.scheduling.scaleNotMountedLeadershipNote}`
-                            : null}
-                          {openGroupName && activity.status === 'OPEN_SLOTS'
-                            ? ` ${t.scheduling.openSlotLeadershipNote.replace(
-                              '{group}', openGroupName,
-                            )}`
-                            : activity.attention.length === 0
-                              && activity.status === 'READY'
-                              ? ` ${t.scheduling.attentionNothingDetail}`
-                              : ''}
-                        </>
-                      )}
-                      items={activity.attention.slice(
-                        activity.status === 'OPEN_SLOTS' ? 0 : 0,
-                      ).map((item) => ({
-                        label: item,
-                        targetId: activity.departments.find((department) => (
-                          item.startsWith(`${department.name}:`)
-                        ))?.id != null
-                          ? `department-${activity.departments.find(
-                            (department) => item.startsWith(
-                              `${department.name}:`,
-                            ),
-                          )?.id}`
-                          : item.startsWith('Função de culto')
-                            ? 'activity-worship-order'
-                            : undefined,
-                      }))}
-                      itemsLabel={t.scheduling.attentionListLabel}
-                    />
+                    activeAck && !hasOccurred ? (
+                      <div data-testid="pending-acknowledgment">
+                        <SummaryStrip
+                          variant="info"
+                          ariaLabel={t.scheduling.pendingAckStateLabel}
+                          message={(
+                            <>
+                              <strong>
+                                {t.scheduling.pendingAckStateLabel}
+                              </strong>
+                              {` · ${attentionLabel}. `}
+                              {`${t.scheduling.recordedByLabel}: `
+                                + `${ackResponsible} · ${ackTimestamp}`}
+                              {ackCategory ? ` · ${ackCategory}` : ''}
+                              {'.'}
+                              {hasOccurred
+                                ? ` ${t.scheduling.activityOccurredNote}`
+                                : ''}
+                            </>
+                          )}
+                          items={attentionItems}
+                          itemsLabel={t.scheduling.attentionListLabel}
+                          action={canAcknowledgePending ? (
+                            <button
+                              type="button"
+                              className="sched-btn sched-btn--ghost sched-btn--sm"
+                              onClick={undoAcknowledgment}
+                              disabled={ackUndoing}
+                              style={{ minHeight: 48 }}
+                            >
+                              {t.scheduling.pendingAckUndoAction}
+                            </button>
+                          ) : null}
+                        />
+                      </div>
+                    ) : (
+                      <SummaryStrip
+                        variant={attentionVariant}
+                        compact={
+                          activity.status === 'READY'
+                          || activity.status === 'NO_SCALE'
+                        }
+                        message={(
+                          <>
+                            <strong>{attentionLabel}</strong>
+                            {effectiveStatus === 'SCALE_NOT_MOUNTED'
+                              && !activity.can_manage_scale
+                              ? ` ${t.scheduling
+                                .scaleNotMountedLeadershipNote}`
+                              : null}
+                            {hasOccurred
+                              ? ` ${t.scheduling.activityOccurredNote}`
+                              : openGroupName
+                                && activity.status === 'OPEN_SLOTS'
+                                ? ` ${t.scheduling
+                                  .openSlotLeadershipNote.replace(
+                                    '{group}', openGroupName,
+                                  )}`
+                                : activity.attention.length === 0
+                                  && activity.status === 'READY'
+                                  ? ` ${t.scheduling.attentionNothingDetail}`
+                                  : ''}
+                          </>
+                        )}
+                        items={hasOccurred ? [] : attentionItems}
+                        itemsLabel={t.scheduling.attentionListLabel}
+                        action={canAcknowledgePending ? (
+                          <button
+                            type="button"
+                            className="sched-btn sched-btn--secondary sched-btn--sm"
+                            onClick={openAckModal}
+                            style={{ minHeight: 48 }}
+                          >
+                            {t.scheduling.pendingAckAction}
+                          </button>
+                        ) : null}
+                      />
+                    )
                   ) : null}
 
                   {leadershipRoles.length > 0 ? (
@@ -1183,7 +1321,8 @@ export default function EscalaAtividadePage() {
                           <h3 className="sched-card-title">
                             {t.scheduling.worshipOrder}
                           </h3>
-                          {activity.can_manage_service_roles ? (
+                          {activity.can_manage_service_roles
+                            && !activity.has_occurred ? (
                             <button
                               type="button"
                               className="sched-btn sched-btn--ghost sched-btn--sm"
@@ -1313,7 +1452,8 @@ export default function EscalaAtividadePage() {
                               </p>
                               <div className="sched-empty-actions">
                                 {!activity.requires_scale
-                                  && activity.can_manage ? (
+                                  && activity.can_manage
+                                  && !activity.has_occurred ? (
                                   <button
                                     type="button"
                                     className="sched-btn sched-btn--secondary"
@@ -1329,7 +1469,8 @@ export default function EscalaAtividadePage() {
                                 ) : null}
                                 {activity.requires_scale
                                   && !activity.scale
-                                  && activity.can_manage_scale ? (
+                                  && activity.can_manage_scale
+                                  && !activity.has_occurred ? (
                                   <Link
                                     href={editHref}
                                     className="sched-btn sched-btn--primary"
@@ -1451,7 +1592,8 @@ export default function EscalaAtividadePage() {
                               </p>
                               <div className="sched-empty-actions">
                                 {!activity.requires_scale
-                                  && activity.can_manage ? (
+                                  && activity.can_manage
+                                  && !activity.has_occurred ? (
                                   <button
                                     type="button"
                                     className="sched-btn sched-btn--secondary"
@@ -1467,7 +1609,8 @@ export default function EscalaAtividadePage() {
                                 ) : null}
                                 {activity.requires_scale
                                   && !activity.scale
-                                  && activity.can_manage_scale ? (
+                                  && activity.can_manage_scale
+                                  && !activity.has_occurred ? (
                                   <Link
                                     href={editHref}
                                     className="sched-btn sched-btn--primary"
@@ -1671,6 +1814,13 @@ export default function EscalaAtividadePage() {
               </div>
             </div>
           </Modal>
+
+          <PendingAcknowledgmentDialog
+            opened={ackModalOpen}
+            activityId={activity?.id ?? 0}
+            onClose={() => setAckModalOpen(false)}
+            onUpdated={handleAckUpdated}
+          />
 
           <AbsenceNoticeSheet
             opened={absenceTarget !== null}

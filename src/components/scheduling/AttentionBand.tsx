@@ -22,7 +22,7 @@ interface AttentionBandProps {
 
 /**
  * Compatibilidade com a faixa de atenção anterior: adapta `summary` e
- * `attentionItems` para o `SummaryStrip`. Nunca usa "tudo pronto"/variante
+ * `attentionItems` para o `SummaryStrip`. Nunca usa "escala completa"/variante
  * `good` quando há pendência.
  */
 export default function AttentionBand({

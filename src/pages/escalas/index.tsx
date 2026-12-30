@@ -40,6 +40,7 @@ import type {
 import {
   formatActivityDate,
   formatMonthLabel,
+  formatSchedulingTimestamp,
 } from '../../utils/schedulingFormat';
 
 type CalendarView = 'list' | 'calendar';
@@ -54,7 +55,7 @@ function currentMonth(): string {
 }
 
 export default function EscalasPage() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const router = useRouter();
   const queryMonth =
     typeof router.query.month === 'string'
@@ -130,11 +131,31 @@ export default function EscalasPage() {
   const isAttentionStatus = (
     activity: SchedulingOverview['activities'][number],
   ) => (
-    activity.status === 'OPEN_SLOTS'
-    || activity.status === 'PENDING_CONFIRMATION'
+    !activity.has_occurred
+    && !activity.pending_acknowledgment?.active
+    && (
+      activity.status === 'OPEN_SLOTS'
+      || activity.status === 'PENDING_CONFIRMATION'
+    )
+  );
+  const isAcknowledgedPending = (
+    activity: SchedulingOverview['activities'][number],
+  ) => (
+    !activity.has_occurred
+    && Boolean(activity.pending_acknowledgment?.active)
+    && activity.requires_scale
   );
   const attentionActivities = useMemo(
     () => (overview?.activities ?? []).filter(isAttentionStatus),
+    [overview],
+  );
+  const acknowledgedActivities = useMemo(
+    () => (overview?.activities ?? []).filter(
+      (activity) => (
+        !activity.has_occurred
+        && Boolean(activity.pending_acknowledgment?.active)
+      ),
+    ),
     [overview],
   );
   const attentionItems = useMemo(
@@ -157,7 +178,7 @@ export default function EscalasPage() {
   const visibleActivities = activityFilter === 'attention'
     ? orderedActivities.filter(isAttentionStatus)
     : orderedActivities;
-  const attentionCount = overview?.summary.attention ?? 0;
+  const attentionCount = attentionActivities.length;
   const attentionTitle = attentionCount > 0
     ? `${attentionCount} ${
       attentionCount === 1
@@ -165,7 +186,16 @@ export default function EscalasPage() {
         : t.scheduling.attentionMany
     }`
     : t.scheduling.attentionNothing;
+  const acknowledgedCount = acknowledgedActivities.length;
+  const acknowledgedTitle = acknowledgedCount > 0
+    ? `${acknowledgedCount} ${
+      acknowledgedCount === 1
+        ? t.scheduling.attentionAcknowledgedOne
+        : t.scheduling.attentionAcknowledgedMany
+    }`
+    : '';
   const firstAttention = attentionActivities[0];
+  const firstAcknowledged = acknowledgedActivities[0];
   const firstAttentionLabel = attentionItems[0]?.label ?? '';
   const summaryItems = attentionCount > 0
     ? attentionItems.slice(0, 5)
@@ -268,23 +298,36 @@ export default function EscalasPage() {
             {!redirecting && !loading && !error && overview ? (
               <>
                 <SummaryStrip
-                  variant={attentionCount > 0 ? 'warn' : 'good'}
+                  variant={
+                    attentionCount > 0
+                      ? 'warn'
+                      : acknowledgedCount > 0
+                        ? 'info'
+                        : 'good'
+                  }
                   compact={attentionCount === 0}
-                  ariaLabel={attentionTitle}
+                  ariaLabel={
+                    attentionCount > 0 ? attentionTitle : acknowledgedTitle
+                  }
                   message={attentionCount > 0 ? (
                     <>
                       <strong>{attentionTitle}</strong>
                       {firstAttentionLabel ? `. ${firstAttentionLabel}` : ''}
                     </>
+                  ) : acknowledgedCount > 0 ? (
+                    <strong>{acknowledgedTitle}</strong>
                   ) : (
                     <>
                       <span>{t.scheduling.attentionNothing}</span>{' '}
                       <span>{t.scheduling.attentionNothingDetail}</span>
                     </>
                   )}
-                  link={firstAttention ? {
+                  link={attentionCount > 0 && firstAttention ? {
                     label: t.scheduling.serviceCardOpen,
                     href: `/escalas/atividade/${firstAttention.id}`,
+                  } : attentionCount === 0 && firstAcknowledged ? {
+                    label: t.scheduling.serviceCardOpen,
+                    href: `/escalas/atividade/${firstAcknowledged.id}`,
                   } : null}
                   items={summaryItems}
                   itemsLabel={t.scheduling.attentionListLabel}
@@ -410,14 +453,47 @@ export default function EscalasPage() {
                           confirmBusyDepartmentAssignment={
                             confirmation.busyDepartmentAssignment
                           }
+                          onPendingAcknowledgmentUpdated={reload}
                         />
                       ))}
                     {visibleActivities
-                      .filter((activity) => !isAttentionStatus(activity))
+                      .filter(isAcknowledgedPending)
+                      .map((activity) => (
+                        <ServiceCard
+                          key={activity.id}
+                          activity={activity}
+                          defaultExpanded={false}
+                          onConfirmPerson={confirmation.confirmParticipation}
+                          confirmBusyParticipation={
+                            confirmation.busyParticipation
+                          }
+                          onConfirmGroupAssignment={
+                            confirmation.confirmGroupAssignment
+                          }
+                          confirmBusyGroupAssignment={
+                            confirmation.busyGroupAssignment
+                          }
+                          onConfirmDepartmentAssignment={
+                            confirmation.confirmDepartmentAssignment
+                          }
+                          confirmBusyDepartmentAssignment={
+                            confirmation.busyDepartmentAssignment
+                          }
+                          onPendingAcknowledgmentUpdated={reload}
+                        />
+                      ))}
+                    {visibleActivities
+                      .filter((activity) => (
+                        !isAttentionStatus(activity)
+                        && !isAcknowledgedPending(activity)
+                      ))
                       .length > 0 ? (
                       <div className="sched-compact-list">
                         {visibleActivities
-                          .filter((activity) => !isAttentionStatus(activity))
+                          .filter((activity) => (
+                            !isAttentionStatus(activity)
+                            && !isAcknowledgedPending(activity)
+                          ))
                           .map((activity) => (
                             <ActivityCompactRow
                               key={activity.id}
@@ -429,6 +505,36 @@ export default function EscalasPage() {
                               )}
                               title={activity.title}
                               status={activity.status}
+                              subline={
+                                !activity.has_occurred
+                                && activity.pending_acknowledgment?.active ? (
+                                  <>
+                                    <span>
+                                      {t.scheduling.pendingAckStateLabel}
+                                    </span>
+                                    <span
+                                      className="sched-meta-sep"
+                                      aria-hidden="true"
+                                    >
+                                      ·
+                                    </span>
+                                    <span>
+                                      {`${
+                                        activity.pending_acknowledgment
+                                          .acknowledged_by_name?.trim()
+                                        || t.scheduling
+                                          .absenceReceiptUnknownUser
+                                      } · ${formatSchedulingTimestamp(
+                                        activity.pending_acknowledgment
+                                          .acknowledged_at,
+                                        locale,
+                                      )}`}
+                                    </span>
+                                  </>
+                                ) : activity.has_occurred
+                                  ? t.scheduling.activityOccurredNote
+                                  : undefined
+                              }
                               actionLabel={
                                 activity.requires_scale
                                   ? `${t.scheduling.serviceCardOpen}: ${activity.title}`

@@ -90,6 +90,11 @@ export default function ServiceRoleList({
               data-testid={`service-role-assigned-${role.id}`}
             />
             <span>{personLabel}</span>
+            {role.is_visitor ? (
+              <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
+                {t.scheduling.visitorTag}
+              </span>
+            ) : null}
           </span>
         ) : null;
 

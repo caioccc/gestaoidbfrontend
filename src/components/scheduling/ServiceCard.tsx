@@ -14,6 +14,7 @@ import {
 } from '../../utils/schedulingFormat';
 import ActivityStatusBadge from './ActivityStatusBadge';
 import OrderBadge from './OrderBadge';
+import PendingAcknowledgmentPanel from './PendingAcknowledgmentPanel';
 import ServiceRoleList from './ServiceRoleList';
 import StatusBadge from './StatusBadge';
 import UnitRow from './UnitRow';
@@ -29,7 +30,7 @@ interface ServiceCardProps {
   activity: SchedulingActivity;
   /**
    * Estado inicial dos detalhes. Padrão: aberto para pendências e recolhido
-   * para "Tudo pronto".
+   * para "Escala completa".
    */
   defaultExpanded?: boolean;
   /** Confirmação em um toque na própria lista de pessoas/unidades. */
@@ -39,6 +40,7 @@ interface ServiceCardProps {
   confirmBusyGroupAssignment?: number | null;
   onConfirmDepartmentAssignment?: (assignmentId: number, name: string) => void;
   confirmBusyDepartmentAssignment?: number | null;
+  onPendingAcknowledgmentUpdated?: () => void;
 }
 
 function initials(name: string): string {
@@ -75,13 +77,17 @@ export default function ServiceCard({
   confirmBusyGroupAssignment,
   onConfirmDepartmentAssignment,
   confirmBusyDepartmentAssignment,
+  onPendingAcknowledgmentUpdated,
 }: ServiceCardProps) {
   const { t } = useLanguage();
   const isReady = activity.requires_scale && activity.status === 'READY';
   const [expanded, setExpanded] = useState(defaultExpanded ?? !isReady);
   const compact = isReady && !expanded;
-  const attention = activity.status === 'OPEN_SLOTS'
-    || activity.status === 'PENDING_CONFIRMATION';
+  const activeAck = Boolean(activity.pending_acknowledgment?.active);
+  const attention = !activeAck && (
+    activity.status === 'OPEN_SLOTS'
+    || activity.status === 'PENDING_CONFIRMATION'
+  );
   const effectiveStatus = resolveActivityStatus(activity);
   const kicker = formatActivityDate(
     activity.date,
@@ -417,12 +423,16 @@ export default function ServiceCard({
     );
   };
 
-  const canToggle = isReady || attention;
+  const canToggle = isReady || attention || activeAck;
   const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
     if (!canToggle) return;
-    const target = event.target as HTMLElement | null;
+    const target = event.target as Node | null;
+    // Modais ficam em portal: o evento React sobe pela árvore de componentes
+    // mesmo quando o alvo está fora do cartão; só reage a cliques internos.
+    if (!target || !event.currentTarget.contains(target)) return;
+    const element = target as HTMLElement;
     if (
-      target?.closest(
+      element.closest?.(
         'a, button, input, select, textarea, [role="button"], [role="list"]',
       )
     ) {
@@ -434,9 +444,11 @@ export default function ServiceCard({
   return (
     <article
       id={`service-card-${activity.id}`}
-      className={`sched-card${attention || !compact ? ' sched-card--attention' : ''}${
-        attention ? '' : ' sched-card--plain'
-      }`}
+      className={`sched-card${
+        !activeAck && (attention || !compact)
+          ? ' sched-card--attention'
+          : ''
+      }${attention || activeAck ? '' : ' sched-card--plain'}`}
       aria-label={activity.title}
       onClick={handleCardClick}
       style={{ cursor: canToggle ? 'pointer' : undefined }}
@@ -491,6 +503,19 @@ export default function ServiceCard({
         className="sched-card-body"
         id={`service-card-body-${activity.id}`}
       >
+        {activity.pending_acknowledgment
+          || (activity.can_acknowledge_pending
+            && !activity.has_occurred) ? (
+            <PendingAcknowledgmentPanel
+              activityId={activity.id}
+              pending={activity.pending_acknowledgment}
+              canAcknowledge={
+                Boolean(activity.can_acknowledge_pending)
+                && !activity.has_occurred
+              }
+              onUpdated={() => onPendingAcknowledgmentUpdated?.()}
+            />
+          ) : null}
         {compact && activity.departments.length > 0 ? (
           <p className="sched-meta" style={{ marginTop: 0 }}>
             {activity.departments
@@ -717,7 +742,7 @@ export default function ServiceCard({
             : null}
         </span>
         <div className="sched-head-actions">
-          {isReady || attention ? (
+          {isReady || attention || activeAck ? (
             <button
               type="button"
               className="sched-btn sched-btn--ghost"

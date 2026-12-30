@@ -56,6 +56,7 @@ export default function DepartmentActivityCard({
   confirmBusyDepartmentAssignment,
 }: DepartmentActivityCardProps) {
   const { t } = useLanguage();
+  const canEdit = canManage && !activity.has_occurred;
   const kicker = formatActivityDate(
     activity.date,
     activity.start_time,
@@ -195,7 +196,7 @@ export default function DepartmentActivityCard({
                     positions={department.positions}
                     groupAssignments={department.group_assignments}
                     departmentAssignments={department.department_assignments}
-                    openSlotAction={canManage && activity.requires_scale ? (
+                    openSlotAction={canEdit && activity.requires_scale ? (
                       <Button
                         component={Link}
                         href={editHref}
@@ -257,7 +258,7 @@ export default function DepartmentActivityCard({
               {t.scheduling.serviceCardOpenActivity}
             </Button>
           )}
-          {canManage && activity.requires_scale ? (
+          {canEdit && activity.requires_scale ? (
             <Button
               component={Link}
               href={editHref}

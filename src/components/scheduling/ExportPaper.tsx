@@ -8,6 +8,7 @@ import type {
 } from '../../types/scheduling';
 import {
   formatMonthLabel,
+  formatSchedulingTimestamp,
   formatUpdatedAt,
 } from '../../utils/schedulingFormat';
 import ActivityStatusBadge from './ActivityStatusBadge';
@@ -81,7 +82,7 @@ function ActivityBlock({
   activity: SchedulingExportActivity;
   compact: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
 
   return (
     <Box
@@ -115,6 +116,22 @@ function ActivityBlock({
       </Box>
 
       <Stack gap={compact ? 6 : 8} p={compact ? 10 : 12}>
+        {activity.pending_acknowledgment?.active && !activity.has_occurred ? (
+          <Box>
+            <Text size="xs" fw={700} style={{ color: '#1f4468' }}>
+              {t.scheduling.pendingAckStateLabel}
+            </Text>
+            <Text size="xs" style={{ color: '#6b7280' }}>
+              {`${t.scheduling.recordedByLabel}: ${
+                activity.pending_acknowledgment.acknowledged_by_name
+                || t.scheduling.absenceReceiptUnknownUser
+              } · ${formatSchedulingTimestamp(
+                activity.pending_acknowledgment.acknowledged_at,
+                locale,
+              )}`}
+            </Text>
+          </Box>
+        ) : null}
         {activity.order_items && activity.order_items.length > 0 ? (
           <Text size="xs" fw={700} style={{ color: '#1f4468' }}>
             {t.scheduling.worshipOrder}:{' '}

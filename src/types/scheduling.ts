@@ -41,19 +41,14 @@ export interface SchedulingGroupOrder {
   order: number;
 }
 export type SchedulingAbsenceStatus = 'OPEN' | 'ACKNOWLEDGED' | 'CLOSED';
-export type SchedulingCoverageStatus =
-  | 'OPEN'
-  | 'INVITED'
-  | 'ACCEPTED'
-  | 'APPROVED'
-  | 'SUBSTITUTED'
-  | 'NO_REPLACEMENT'
-  | 'CANCELLED';
-export type SchedulingInviteStatus =
-  | 'PENDING'
-  | 'ACCEPTED'
-  | 'DECLINED'
-  | 'EXPIRED';
+export type SchedulingAbsenceNextStep =
+  | 'CHOOSE_SUBSTITUTE'
+  | 'REGISTER_ACKNOWLEDGMENT'
+  | null;
+export type SchedulingPendingAcknowledgmentReasonCategory =
+  | 'NO_SUBSTITUTE'
+  | 'TEAM_REORGANIZED'
+  | '';
 export type SchedulingExportScope = 'CHURCH' | 'DEPARTMENT';
 export type SchedulingPositionDisplayState =
   | 'OPEN'
@@ -79,6 +74,7 @@ export interface SchedulingServiceRoleView {
   name: string;
   person: string;
   has_responsible?: boolean;
+  is_visitor?: boolean;
   in_worship_order?: boolean;
   member_photo_url?: string | null;
   assigned_member_photo_url?: string | null;
@@ -184,6 +180,7 @@ export interface SchedulingActivity {
   requires_scale: boolean;
   status: SchedulingActivityStatus;
   status_label: string;
+  has_occurred?: boolean;
   coverage: SchedulingCoverageSummary;
   departments: SchedulingDepartmentCoverage[];
   service_roles?: SchedulingServiceRoleView[];
@@ -195,6 +192,8 @@ export interface SchedulingActivity {
   source?: SchedulingActivitySource;
   lifecycle?: SchedulingActivityLifecycle;
   duplicate_warning?: SchedulingDuplicateWarning | null;
+  pending_acknowledgment?: SchedulingPendingAcknowledgment | null;
+  can_acknowledge_pending?: boolean;
 }
 
 export interface SchedulingDuplicateWarning {
@@ -223,7 +222,6 @@ export interface SchedulingDepartment {
   active: boolean;
   planning_period: SchedulingPlanningPeriod;
   confirmation_required: boolean;
-  substitution_approval_required: boolean;
   teams_count?: number;
   collaborators_count?: number;
   sector?: number | null;
@@ -451,57 +449,46 @@ export interface SchedulingScalePayload {
 
 export interface SchedulingAbsenceNotice {
   id: number;
-  participation: number;
-  requested_by: number | null;
-  reason_visibility: 'DEPARTMENT_PASTOR' | 'DEPARTMENT_PASTOR_ADMIN';
   status: SchedulingAbsenceStatus;
-  owner: number | null;
-  deadline: string | null;
+  status_label: string;
+  created_at: string;
+  closed_at: string | null;
+  has_reason: boolean;
+  next_step: SchedulingAbsenceNextStep;
+  target_type:
+    | 'PARTICIPATION'
+    | 'GROUP_ASSIGNMENT'
+    | 'DEPARTMENT_ASSIGNMENT';
+  target_id: number;
+  target_name: string;
+  function_name?: string;
+  team_name?: string;
+  position_id?: number | null;
+  activity: number;
+  activity_title: string;
+  activity_date: string;
+  activity_start_time?: string | null;
+  department: number;
+  department_name: string;
+  requested_by_name?: string;
+  owner_name?: string;
+}
+
+export interface SchedulingPendingAcknowledgment {
+  id: number;
+  active: boolean;
+  acknowledged_by_name: string;
   acknowledged_at: string | null;
-  closed_at: string | null;
-  /** Presente apenas para quem pode ver o motivo. */
-  reason_text?: string;
+  reason_category: SchedulingPendingAcknowledgmentReasonCategory | string;
+  invalidated_at: string | null;
+  invalidated_reason: string;
+  undone_at?: string | null;
+  scope_department?: number | null;
 }
 
-export interface SchedulingCoverageInvite {
-  id: number;
-  coverage: number;
-  collaborator: number;
-  collaborator_name?: string;
-  status: SchedulingInviteStatus;
-  invited_at: string;
-  responded_at: string | null;
-}
-
-export interface SchedulingCoverage {
-  id: number;
-  absence_notice: number;
-  status: SchedulingCoverageStatus;
-  original_participation: number;
-  substitute_participation: number | null;
-  substitute_collaborator: number | null;
-  approved_by: number | null;
-  approved_at: string | null;
-  closed_at: string | null;
-  close_reason: string;
-  notes: string;
-  invites?: SchedulingCoverageInvite[];
-}
-
-export interface SchedulingAlert {
-  type: string;
-  title: string;
-  detail?: string;
-  activity_id?: number;
-  participation_id?: number;
-  absence_notice_id?: number;
-  coverage_id?: number;
-  seen?: boolean;
-}
-
-export interface SchedulingAlertsResponse {
-  generated_at: string;
-  alerts: SchedulingAlert[];
+export interface SchedulingPendingAcknowledgmentPayload {
+  reason_category?: 'NO_SUBSTITUTE' | 'TEAM_REORGANIZED';
+  undo?: boolean;
 }
 
 export interface SchedulingPdfColumn {
@@ -559,11 +546,13 @@ export interface SchedulingExportActivity {
   title: string;
   category: string;
   requires_scale: boolean;
+  has_occurred?: boolean;
   status: SchedulingActivityStatus;
   status_label: string;
   departments: SchedulingExportDepartment[];
   service_roles: SchedulingExportServiceRole[];
   order_items?: SchedulingOrderItem[];
+  pending_acknowledgment?: SchedulingPendingAcknowledgment | null;
 }
 
 export interface SchedulingExportPreview {
@@ -676,6 +665,7 @@ export interface SchedulingActivityDetail {
   lifecycle: SchedulingActivityLifecycle;
   status: SchedulingActivityStatus;
   status_label: string;
+  has_occurred?: boolean;
   coverage: SchedulingCoverageSummary;
   departments: SchedulingActivityDepartmentDetail[];
   service_roles: SchedulingServiceRoleView[];
@@ -688,6 +678,8 @@ export interface SchedulingActivityDetail {
   can_manage_all_scale?: boolean;
   can_manage_service_roles?: boolean;
   can_reorder_groups?: boolean;
+  pending_acknowledgment?: SchedulingPendingAcknowledgment | null;
+  can_acknowledge_pending?: boolean;
 }
 
 export interface SchedulingCreatedActivity extends SchedulingActivityDetail {
@@ -784,8 +776,6 @@ export interface SchedulingSettings {
   footer_message: string;
   contact_text: string;
   confirmation_required_default: boolean;
-  substitution_approval_required_default: boolean;
-  allow_admin_technician_reason_access: boolean;
   updated_at?: string;
 }
 
@@ -828,7 +818,6 @@ export interface SchedulingDepartmentPayload {
   sector?: number | null;
   planning_period?: SchedulingPlanningPeriod;
   confirmation_required?: boolean;
-  substitution_approval_required?: boolean;
   ministry_areas?: number[];
 }
 
@@ -907,9 +896,9 @@ export interface SchedulingAbsencePayload {
   reason?: string;
 }
 
-export interface SchedulingCoverageClosePayload {
-  outcome: 'SUBSTITUTED' | 'NO_REPLACEMENT';
-  substitute_participation?: number;
-  reason?: string;
+export interface SchedulingPendingAcknowledgmentResponse {
+  activity: SchedulingActivityDetail;
+  pending_acknowledgment: SchedulingPendingAcknowledgment | null;
+  version: number;
 }
 

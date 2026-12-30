@@ -9,12 +9,9 @@ import type {
   SchedulingAbsenceResponse,
   SchedulingActivityDetail,
   SchedulingActivityPayload,
-  SchedulingAlertsResponse,
   SchedulingCollaborator,
   SchedulingCollaboratorPayload,
   SchedulingCandidates,
-  SchedulingCoverage,
-  SchedulingCoverageClosePayload,
   SchedulingCreatedActivity,
   SchedulingDepartment,
   SchedulingDepartmentFunction,
@@ -36,6 +33,8 @@ import type {
   SchedulingList,
   SchedulingOverview,
   SchedulingParticipation,
+  SchedulingPendingAcknowledgmentPayload,
+  SchedulingPendingAcknowledgmentResponse,
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScopeParam,
@@ -314,32 +313,20 @@ export const schedulingApi = {
       `${BASE}/absence-notices/`,
       params,
     ),
-  acknowledgeAbsence: (id: number) =>
-    post<SchedulingAbsenceNotice>(
-      `${BASE}/absence-notices/${id}/acknowledge/`,
-    ),
-  inviteCoverage: (
-    absenceNoticeId: number,
-    payload: { collaborators: number[]; deadline?: string },
+
+  acknowledgePending: (
+    activityId: number,
+    payload: SchedulingPendingAcknowledgmentPayload = {},
   ) =>
-    post<SchedulingCoverage>(
-      `${BASE}/absence-notices/${absenceNoticeId}/coverage/invite/`,
+    post<SchedulingPendingAcknowledgmentResponse>(
+      `${BASE}/activities/${activityId}/pending-acknowledgment/`,
       payload,
     ),
-  remapCoverage: (coverageId: number, payload?: Record<string, unknown>) =>
-    post<SchedulingCoverage>(
-      `${BASE}/coverage/${coverageId}/remap/`,
-      payload,
+  undoPendingAcknowledgment: (activityId: number) =>
+    post<SchedulingPendingAcknowledgmentResponse>(
+      `${BASE}/activities/${activityId}/pending-acknowledgment/`,
+      { undo: true },
     ),
-  closeCoverage: (
-    coverageId: number,
-    payload: SchedulingCoverageClosePayload,
-  ) =>
-    post<SchedulingCoverage>(
-      `${BASE}/coverage/${coverageId}/close/`,
-      payload,
-    ),
-  alerts: () => get<SchedulingAlertsResponse>(`${BASE}/alerts/`),
 
   exportPreview: (params: {
     month: string;

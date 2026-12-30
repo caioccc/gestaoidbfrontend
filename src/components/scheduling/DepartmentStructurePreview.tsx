@@ -72,15 +72,22 @@ export default function DepartmentStructurePreview({
   const hasLeadership = leaders.length > 0;
   const hasStructure = teamRows.length > 0 || looseFunctions.length > 0;
 
+  const personListStyle: React.CSSProperties = {
+    margin: 0,
+    paddingLeft: 0,
+    listStyle: 'none',
+    display: 'grid',
+    gap: 6,
+  };
+
   const renderPerson = (person: SchedulingCollaborator) => (
     <Group
       key={person.id}
       component="li"
-      className="sched-pick-chip"
-      gap={6}
+      gap={8}
       wrap="nowrap"
       align="center"
-      style={{ cursor: 'default', listStyle: 'none' }}
+      style={{ listStyle: 'none' }}
     >
       <Avatar
         size={24}
@@ -105,18 +112,7 @@ export default function DepartmentStructurePreview({
           {item.name}
         </Text>
         {people.length > 0 ? (
-          <Box
-            component="ul"
-            style={{
-              margin: 0,
-              paddingLeft: 0,
-              listStyle: 'none',
-              display: 'grid',
-              gridTemplateColumns:
-                'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
-              gap: '6px 12px',
-            }}
-          >
+          <Box component="ul" style={personListStyle}>
             {people.map(renderPerson)}
           </Box>
         ) : (
@@ -258,34 +254,12 @@ export default function DepartmentStructurePreview({
                           <Text size="sm" fw={600}>
                             {t.scheduling.groupWithoutFunction}
                           </Text>
-                          <Box
-                            component="ul"
-                            style={{
-                              margin: 0,
-                              paddingLeft: 0,
-                              listStyle: 'none',
-                              display: 'grid',
-                              gridTemplateColumns:
-                                'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
-                              gap: '6px 12px',
-                            }}
-                          >
+                          <Box component="ul" style={personListStyle}>
                             {generalPeople.map(renderPerson)}
                           </Box>
                         </Stack>
                       ) : (
-                        <Box
-                          component="ul"
-                          style={{
-                            margin: 0,
-                            paddingLeft: 0,
-                            listStyle: 'none',
-                            display: 'grid',
-                            gridTemplateColumns:
-                              'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
-                            gap: '6px 12px',
-                          }}
-                        >
+                        <Box component="ul" style={personListStyle}>
                           {generalPeople.map(renderPerson)}
                         </Box>
                       )

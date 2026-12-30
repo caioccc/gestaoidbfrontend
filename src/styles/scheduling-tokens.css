@@ -426,6 +426,13 @@ main:has(.scheduling-surface) {
   text-decoration: underline;
 }
 
+.sched-summary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
 .sched-summary-items {
   flex: 1 1 100%;
   margin: 4px 0 0;
@@ -2690,5 +2697,86 @@ main:has(.scheduling-surface) {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Avisos e ciência de pendências conhecidas ---------- */
+.sched-notices-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.sched-notice-target {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.sched-notice-status {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.sched-notice-status--closed {
+  background: var(--surface-inset);
+  color: var(--muted);
+}
+
+.sched-pending-ack {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sched-pending-ack-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.sched-pending-ack-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--info, #23577f);
+}
+
+.sched-pending-ack-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.sched-pending-ack-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--bad);
+}
+
+.sched-pending-ack-row > .sched-row-actions {
+  margin-left: auto;
+}
+
+@media (max-width: 47.99em) {
+  .sched-pending-ack-row > .sched-row-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .sched-pending-ack-row > .sched-row-actions > * {
+    flex: 1 1 auto;
   }
 }

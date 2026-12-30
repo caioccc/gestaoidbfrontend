@@ -21,6 +21,8 @@ interface SummaryStripProps {
   message: React.ReactNode;
   /** Link principal à direita (ex.: "Ver escala"). */
   link?: SummaryStripLink | null;
+  /** Ação à direita (ex.: desfazer registro), com contrato de botão. */
+  action?: React.ReactNode;
   /** Pendências nomeadas e clicáveis. */
   items?: SummaryStripLink[];
   itemsLabel?: string;
@@ -59,6 +61,7 @@ export default function SummaryStrip({
   variant = 'neutral',
   message,
   link,
+  action,
   items = [],
   itemsLabel,
   moreLabel,
@@ -133,6 +136,7 @@ export default function SummaryStrip({
         <Icon size={18} />
       </span>
       <p className="sched-summary-message">{message}</p>
+      {action ? <div className="sched-summary-action">{action}</div> : null}
       {link ? renderAction(link, 'sched-summary-link', true) : null}
       {items.length > 0 ? (
         <ul
