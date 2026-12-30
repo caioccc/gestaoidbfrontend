@@ -233,6 +233,11 @@ describe('lista de departamentos', () => {
     const avatar = screen.getByTestId('department-person-avatar-7');
     expect(avatar.querySelector('img')?.getAttribute('src'))
       .toBe('https://exemplo.invalid/foto.jpg');
+    // Pessoas em lista vertical (um nome embaixo do outro), sem chips.
+    const personRow = screen.getByText('Pessoa Fictícia').closest('li');
+    expect(personRow?.className).not.toContain('sched-pick-chip');
+    const personList = personRow?.closest('ul') as HTMLElement | null;
+    expect(personList?.style.gridTemplateColumns).toBe('');
     expect(screen.getByText('Estrutura · 1 grupo')).toBeTruthy();
     expect(screen.getByText('Liderança')).toBeTruthy();
     expect(screen.getByText('Liderança Fictícia')).toBeTruthy();

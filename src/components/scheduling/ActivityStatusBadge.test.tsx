@@ -6,7 +6,7 @@ import ActivityStatusBadge from './ActivityStatusBadge';
 import type { SchedulingActivityStatus } from '../../types/scheduling';
 
 const CASES: Array<[SchedulingActivityStatus, string]> = [
-  ['READY', 'Tudo pronto'],
+  ['READY', 'Escala completa'],
   ['OPEN_SLOTS', 'Falta 1 pessoa'],
   ['PENDING_CONFIRMATION', 'Falta 1 confirmação'],
   ['NO_SCALE', 'Não precisa de escala'],

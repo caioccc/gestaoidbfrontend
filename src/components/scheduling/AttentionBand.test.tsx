@@ -34,7 +34,7 @@ describe('AttentionBand', () => {
     expect(
       screen.queryByText('Missões Fictícias: Logística — vaga aberta.'),
     ).toBeNull();
-    expect(screen.queryByText(/tudo pronto/i)).toBeNull();
+    expect(screen.queryByText(/escala completa/i)).toBeNull();
     expect(
       screen.getByRole('status', { name: /atenção/i }),
     ).toBeTruthy();
@@ -108,7 +108,7 @@ describe('AttentionBand', () => {
 
     expect(container.querySelector('.sched-summary--warn')).toBeTruthy();
     expect(container.querySelector('.sched-summary--good')).toBeNull();
-    expect(screen.queryByText(/tudo pronto/i)).toBeNull();
+    expect(screen.queryByText(/escala completa/i)).toBeNull();
     expect(
       screen.getByText('Culto da Manhã — Falta 1 pessoa.'),
     ).toBeTruthy();

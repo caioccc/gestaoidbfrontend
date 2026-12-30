@@ -60,7 +60,7 @@ describe('SummaryStrip', () => {
     const { container } = renderWithProviders(
       <SummaryStrip
         variant="good"
-        message="Tudo pronto"
+        message="Escala completa"
         items={[{ label: 'Culto da Manhã — Falta 1 pessoa' }]}
       />,
     );
@@ -110,6 +110,20 @@ describe('SummaryStrip', () => {
       }),
     );
     expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('aceita uma ação à direita da frase', () => {
+    renderWithProviders(
+      <SummaryStrip
+        variant="info"
+        message="Segue com as pendências."
+        action={<button type="button">Desfazer registro</button>}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Desfazer registro' }),
+    ).toBeTruthy();
   });
 
   it('mantém caixa de frase e não usa termos proibidos', () => {

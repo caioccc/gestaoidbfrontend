@@ -279,7 +279,7 @@ describe('editor da escala na página da atividade', () => {
     expect(payload.service_roles).toBeUndefined();
   });
 
-  it('publica com aviso de pendência, sem dizer que está tudo pronto', async () => {
+  it('publica com aviso de pendência, sem dizer que está escala completa', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByRole('heading', { name: /editar escala/i });
@@ -297,7 +297,7 @@ describe('editor da escala na página da atividade', () => {
     expect(
       screen.getAllByText(/aguardando confirmação/i).length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Tudo pronto')).toBeNull();
+    expect(screen.queryByText('Escala completa')).toBeNull();
   });
 
   it('salva sem exceção de capacitação e não oferece continuar mesmo assim', async () => {
@@ -1046,6 +1046,12 @@ describe('editor da escala na página da atividade', () => {
 
     const block = screen.getByTestId('group-block-2');
     expect(within(block).getByText('Ausência avisada')).toBeTruthy();
+    expect(
+      within(block).queryByText(/convite|aceite|aprovação|cobertura/i),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /convidar|aprovar|aceitar|recusar/i }),
+    ).toBeNull();
     // A vaga não fica duplicada como placeholder: a substituição fica na
     // própria linha da pessoa ausente.
     expect(

@@ -104,6 +104,42 @@ describe('ExportSheet', () => {
     ).toBe('http://localhost:3000/escalas');
   });
 
+  it('mostra a ciência ativa na prévia interna sem alterar o status real', async () => {
+    const baseActivity = schedulingExportPreviewFixture.activities[0];
+    mocks.exportPreview.mockResolvedValue({
+      ...schedulingExportPreviewFixture,
+      activities: [{
+        ...baseActivity,
+        pending_acknowledgment: {
+          id: 7,
+          active: true,
+          acknowledged_by_name: 'Liderança Fictícia',
+          acknowledged_at: '2026-12-21T15:30:00Z',
+          reason_category: 'NO_SUBSTITUTE',
+          invalidated_at: null,
+          invalidated_reason: '',
+        },
+      }],
+    });
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    expect(
+      await screen.findByText('Ciência registrada: segue com pendências'),
+    ).toBeTruthy();
+    expect(screen.getByText(/Liderança Fictícia/)).toBeTruthy();
+    expect(screen.getByText(/21\/12\/2026.*12:30/)).toBeTruthy();
+    expect(screen.getAllByText('Aguardando confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Escala completa')).toBeNull();
+  });
+
   it('avisa quando a prévia está desatualizada', async () => {
     renderWithProviders(
       <ExportSheet

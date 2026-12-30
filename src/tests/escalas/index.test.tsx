@@ -26,6 +26,8 @@ const apiMocks = vi.hoisted(() => ({
   getDepartment: vi.fn(),
   confirmOnBehalf: vi.fn(),
   undoConfirmOnBehalf: vi.fn(),
+  acknowledgePending: vi.fn(),
+  undoPendingAcknowledgment: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -67,6 +69,8 @@ vi.mock('../../api/scheduling', () => ({
     getDepartment: apiMocks.getDepartment,
     confirmOnBehalf: apiMocks.confirmOnBehalf,
     undoConfirmOnBehalf: apiMocks.undoConfirmOnBehalf,
+    acknowledgePending: apiMocks.acknowledgePending,
+    undoPendingAcknowledgment: apiMocks.undoPendingAcknowledgment,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -129,7 +133,7 @@ describe('página Escalas (igreja)', () => {
       await screen.findByText('1 atividade precisa de atenção'),
     ).toBeTruthy();
     expect(await screen.findByText('Culto da Noite Fictício')).toBeTruthy();
-    expect(screen.getByText('Tudo pronto')).toBeTruthy();
+    expect(screen.getByText('Escala completa')).toBeTruthy();
     expect(screen.getAllByText('Falta 1 confirmação').length)
       .toBeGreaterThanOrEqual(1);
     expect(
@@ -280,7 +284,7 @@ describe('página Escalas (igreja)', () => {
     expect(await screen.findByTestId('month-calendar-grid')).toBeTruthy();
     fireEvent.click(screen.getByText('Lista'));
 
-    expect(await screen.findByText('Tudo pronto')).toBeTruthy();
+    expect(await screen.findByText('Escala completa')).toBeTruthy();
   });
 
   it('avisa sobre possível duplicidade ao criar atividade avulsa', async () => {
@@ -462,5 +466,321 @@ describe('página Escalas (igreja)', () => {
       expect(apiMocks.undoConfirmOnBehalf).toHaveBeenCalledWith(501);
     });
     expect(await screen.findByText('Confirmação desfeita.')).toBeTruthy();
+  });
+});
+
+describe('ciência de pendências conhecidas (US8) na agenda', () => {
+  const activePending = {
+    id: 11,
+    active: true,
+    acknowledged_by_name: 'Liderança Fictícia',
+    acknowledged_at: '2026-12-21T15:30:00Z',
+    reason_category: 'NO_SUBSTITUTE',
+    invalidated_at: null,
+    invalidated_reason: '',
+    undone_at: null,
+    scope_department: null,
+  };
+  const invalidatedPending = {
+    ...activePending,
+    active: false,
+    invalidated_at: '2026-12-22T10:00:00Z',
+    invalidated_reason: 'state_changed',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.exportPreview.mockResolvedValue(schedulingExportPreviewFixture);
+    apiMocks.listDepartments.mockResolvedValue([]);
+    apiMocks.acknowledgePending.mockResolvedValue({
+      activity: {
+        ...schedulingActivityDetailFixture,
+        pending_acknowledgment: activePending,
+        can_acknowledge_pending: true,
+      },
+      pending_acknowledgment: activePending,
+      version: 2,
+    });
+    apiMocks.undoPendingAcknowledgment.mockResolvedValue({
+      activity: {
+        ...schedulingActivityDetailFixture,
+        pending_acknowledgment: null,
+        can_acknowledge_pending: true,
+      },
+      pending_acknowledgment: null,
+      version: 2,
+    });
+  });
+
+  it('mostra a ciência ativa no cartão com responsável/data e estado real, e permite desfazer', async () => {
+    const withActive = {
+      ...schedulingPendingActivityFixture,
+      pending_acknowledgment: activePending,
+      can_acknowledge_pending: true,
+    };
+    const withoutActive = {
+      ...schedulingPendingActivityFixture,
+      pending_acknowledgment: null,
+      can_acknowledge_pending: true,
+    };
+    apiMocks.overview
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [withActive],
+      })
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [withoutActive],
+      });
+    renderWithProviders(<EscalasPage />);
+
+    const pendingState = await screen.findByTestId('pending-acknowledgment');
+    expect(
+      within(pendingState).getByText('Ciência registrada: segue com pendências'),
+    ).toBeTruthy();
+    expect(within(pendingState).getByText(/Liderança Fictícia/)).toBeTruthy();
+    expect(within(pendingState).getByText(/21\/12\/2026.*12:30/)).toBeTruthy();
+    // O estado real continua visível, nunca "Escala completa".
+    expect(screen.getAllByText('Falta 1 confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Escala completa')).toBeNull();
+
+    const undo = within(pendingState).getByRole('button', {
+      name: /desfazer registro/i,
+    });
+    fireEvent.click(undo);
+
+    await waitFor(() => expect(apiMocks.undoPendingAcknowledgment)
+      .toHaveBeenCalledWith(102));
+    expect(await screen.findByRole('button', {
+      name: /seguir com as pendências/i,
+    })).toBeTruthy();
+  });
+
+  it('oferece registrar a ciência no cartão com modal calmo e recarrega a agenda', async () => {
+    const withoutActive = {
+      ...schedulingPendingActivityFixture,
+      pending_acknowledgment: null,
+      can_acknowledge_pending: true,
+    };
+    const withActive = {
+      ...schedulingPendingActivityFixture,
+      pending_acknowledgment: activePending,
+      can_acknowledge_pending: true,
+    };
+    apiMocks.overview
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [withoutActive],
+      })
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [withActive],
+      });
+    renderWithProviders(<EscalasPage />);
+
+    const offer = await screen.findByRole('button', {
+      name: /seguir com as pendências/i,
+    });
+    fireEvent.click(offer);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toMatch(/não preenche a vaga/i);
+    expect(dialog.textContent).toMatch(/continua visível/i);
+    // Cliques no modal (em portal) não podem alternar o cartão atrás dele.
+    const card = screen.getByRole('article', {
+      name: 'Culto da Manhã Fictício',
+    });
+    expect(within(card).getByText('Departamentos')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText(/Você está registrando/));
+    expect(within(card).getByText('Departamentos')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', {
+      name: /^confirmar e seguir$/i,
+    }));
+
+    await waitFor(() => expect(apiMocks.acknowledgePending)
+      .toHaveBeenCalledWith(102, {}));
+    await waitFor(() => expect(apiMocks.overview).toHaveBeenCalledTimes(2));
+    const pendingState = await screen.findByTestId('pending-acknowledgment');
+    expect(
+      await within(pendingState).findByText('Ciência registrada: segue com pendências'),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Falta 1 confirmação').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Escala completa')).toBeNull();
+  });
+
+  it('não oferece a ciência para quem não gerencia o escopo', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 1, ready: 0 },
+      activities: [{
+        ...schedulingPendingActivityFixture,
+        pending_acknowledgment: null,
+        can_acknowledge_pending: false,
+      }],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    await screen.findByText('Culto da Manhã Fictício');
+    expect(screen.queryByText(/seguir com as pendências/i))
+      .toBeNull();
+    expect(screen.queryByText(/desfazer registro/i)).toBeNull();
+  });
+
+  it('reflete a invalidação automática na recarga silenciosa da agenda', async () => {
+    const pendingActivity = {
+      ...schedulingPendingActivityFixture,
+      pending_acknowledgment: activePending,
+      can_acknowledge_pending: true,
+      departments: schedulingPendingActivityFixture.departments.map(
+        (department) => (
+          department.id === 1
+            ? {
+              ...department,
+              positions: department.positions.map((position) => ({
+                ...position,
+                people: position.people.map((person) => ({
+                  ...person,
+                  participation: 501,
+                  can_update_status: true,
+                })),
+              })),
+            }
+            : department
+        ),
+      ),
+    };
+    const invalidatedActivity = {
+      ...pendingActivity,
+      pending_acknowledgment: invalidatedPending,
+    };
+    apiMocks.overview
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [pendingActivity],
+      })
+      .mockResolvedValueOnce({
+        ...OVERVIEW,
+        summary: { activities: 1, attention: 1, ready: 0 },
+        activities: [invalidatedActivity],
+      });
+    apiMocks.confirmOnBehalf.mockResolvedValue({});
+    renderWithProviders(<EscalasPage />);
+
+    expect(
+      await screen.findByText('Ciência registrada: segue com pendências'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {
+      name: /ver detalhes: culto da manhã fictício/i,
+    }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: 'Confirmar presença de Pessoa Fictícia 3',
+    }));
+
+    await waitFor(() => expect(apiMocks.confirmOnBehalf)
+      .toHaveBeenCalledWith(501));
+    expect(await screen.findByRole('button', {
+      name: /seguir com as pendências/i,
+    })).toBeTruthy();
+    expect(screen.queryByText(/^Ciência registrada: segue com pendências$/)).toBeNull();
+  });
+});
+
+describe('atividades já realizadas na agenda (decisão 2026-12-30)', () => {
+  const activePending = {
+    id: 11,
+    active: true,
+    acknowledged_by_name: 'Liderança Fictícia',
+    acknowledged_at: '2026-12-21T15:30:00Z',
+    reason_category: 'NO_SUBSTITUTE',
+    invalidated_at: null,
+    invalidated_reason: '',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.exportPreview.mockResolvedValue(schedulingExportPreviewFixture);
+    apiMocks.listDepartments.mockResolvedValue([]);
+  });
+
+  it('deixa de contar como atenção ativa e mostra o estado real na linha compacta', async () => {
+    const occurred = {
+      ...schedulingPendingActivityFixture,
+      has_occurred: true,
+      pending_acknowledgment: activePending,
+      can_acknowledge_pending: false,
+      departments: schedulingPendingActivityFixture.departments.map(
+        (department) => ({
+          ...department,
+          positions: department.positions.map((position) => ({
+            ...position,
+            people: position.people.map((person) => ({
+              ...person,
+              can_update_status: false,
+            })),
+          })),
+          group_assignments: (department.group_assignments ?? []).map(
+            (group) => ({ ...group, can_update_status: false }),
+          ),
+        }),
+      ),
+    };
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 0, ready: 0 },
+      activities: [occurred],
+    });
+    const { container } = renderWithProviders(<EscalasPage />);
+
+    expect(await screen.findByText('Culto da Manhã Fictício')).toBeTruthy();
+    expect(screen.getAllByText('Nada pendente neste mês.').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(container.querySelector('.sched-summary--info')).toBeNull();
+    expect(container.querySelector('.sched-summary--warn')).toBeNull();
+    expect(container.querySelector('.sched-summary--good')).toBeTruthy();
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.queryByText(/pode completar esta vaga/i)).toBeNull();
+    expect(screen.queryByRole('button', {
+      name: /confirmar presença/i,
+    })).toBeNull();
+    expect(screen.queryByText(/seguir com as pendências/i))
+      .toBeNull();
+    expect(screen.queryByText(/Ciência registrada/i)).toBeNull();
+    const compact = screen.getByRole('link', {
+      name: /ver escala: culto da manhã fictício/i,
+    });
+    expect(compact.textContent).toContain('Falta 1 confirmação');
+    expect(compact.textContent).toContain(
+      'Esta atividade já aconteceu; o registro fica somente para consulta.',
+    );
+    expect(compact.textContent).not.toContain('Liderança Fictícia');
+  });
+
+  it('mostra a nota de consulta quando a atividade já aconteceu sem ciência', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 0, ready: 0 },
+      activities: [{
+        ...schedulingPendingActivityFixture,
+        has_occurred: true,
+        pending_acknowledgment: null,
+        can_acknowledge_pending: false,
+      }],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    const compact = await screen.findByRole('link', {
+      name: /ver escala: culto da manhã fictício/i,
+    });
+    expect(compact.textContent).toContain(
+      'Esta atividade já aconteceu; o registro fica somente para consulta.',
+    );
+    expect(compact.textContent).toContain('Falta 1 confirmação');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 });

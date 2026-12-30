@@ -86,7 +86,7 @@ export const schedulingActivityFixture: SchedulingActivity = {
   category: 'CULTO',
   requires_scale: true,
   status: 'READY',
-  status_label: 'Tudo pronto',
+  status_label: 'Escala completa',
   coverage: { required: 2, filled: 2, confirmed: 2, pending_confirmation: 0 },
   departments: [
     {
@@ -97,7 +97,7 @@ export const schedulingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
-      status_label: 'Tudo pronto',
+      status_label: 'Escala completa',
       attention_details: [],
       positions: [
         positionFixture(11, 'Fotografia', 'CONFIRMED', [
@@ -121,6 +121,7 @@ export const schedulingActivityFixture: SchedulingActivity = {
       name: 'Preletor',
       person: 'Pessoa Visitante Fictícia',
       target_type: 'MANUAL',
+      is_visitor: true,
       department_name: '',
       assigned_member_name: '',
       member_id: null,
@@ -171,7 +172,6 @@ export const schedulingDepartmentFixture: SchedulingDepartment = {
   active: true,
   planning_period: 'FORTNIGHT',
   confirmation_required: true,
-  substitution_approval_required: true,
 };
 
 export const schedulingDepartmentListFixture: SchedulingDepartment[] = [
@@ -188,7 +188,6 @@ export const schedulingDepartmentListFixture: SchedulingDepartment[] = [
     active: true,
     planning_period: 'MONTH',
     confirmation_required: true,
-    substitution_approval_required: false,
     teams_count: 1,
     collaborators_count: 3,
     can_manage: false,
@@ -323,7 +322,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 4,
       pending_confirmation: 0,
       status: 'READY',
-      status_label: 'Tudo pronto',
+      status_label: 'Escala completa',
       attention_details: [],
       positions: [
         positionFixture(22, 'Vocal', 'CONFIRMED', [
@@ -339,7 +338,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
-      status_label: 'Tudo pronto',
+      status_label: 'Escala completa',
       attention_details: [],
       positions: [
         positionFixture(23, 'Mesa', 'CONFIRMED', [
@@ -355,7 +354,7 @@ export const schedulingPendingActivityFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
-      status_label: 'Tudo pronto',
+      status_label: 'Escala completa',
       attention_details: [],
       positions: [
         positionFixture(24, 'Portaria', 'CONFIRMED', [
@@ -429,7 +428,7 @@ export const schedulingOrchestrationFixture: SchedulingActivity = {
       confirmed: 2,
       pending_confirmation: 0,
       status: 'READY',
-      status_label: 'Tudo pronto',
+      status_label: 'Escala completa',
       attention_details: [],
       positions: [
         positionFixture(34, 'Recepção', 'CONFIRMED', [
@@ -553,6 +552,7 @@ export const schedulingExportPreviewFixture: SchedulingExportPreview = {
           name: 'Preletor',
           person: 'Pessoa Visitante Fictícia',
           target_type: 'MANUAL',
+          is_visitor: true,
           department_name: '',
           assigned_member_name: '',
         },
@@ -639,6 +639,7 @@ export const schedulingActivityDetailFixture: SchedulingActivityDetail = {
       name: 'Preletor',
       person: 'Pessoa Visitante Fictícia',
       target_type: 'MANUAL',
+      is_visitor: true,
       department_name: '',
       assigned_member_name: '',
       member_id: null,

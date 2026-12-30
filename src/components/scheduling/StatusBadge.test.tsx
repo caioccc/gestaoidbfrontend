@@ -13,7 +13,7 @@ const PROHIBITED_PATTERNS = [
 
 describe('StatusBadge', () => {
   it.each([
-    ['READY', 'Tudo pronto', 'good'],
+    ['READY', 'Escala completa', 'good'],
     ['OPEN_SLOTS', 'Falta 1 pessoa', 'warn'],
     ['PENDING_CONFIRMATION', 'Falta 1 confirmação', 'warn'],
     ['NO_SCALE', 'Não precisa de escala', 'neutral'],

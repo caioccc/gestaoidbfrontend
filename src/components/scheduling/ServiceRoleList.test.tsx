@@ -27,6 +27,7 @@ const ROLES: SchedulingServiceRoleView[] = [
     name: 'Preletor',
     person: 'Pessoa Visitante Fictícia',
     target_type: 'MANUAL',
+    is_visitor: true,
     department_name: '',
     assigned_member_name: '',
   },
@@ -88,6 +89,8 @@ describe('ServiceRoleList', () => {
     expect(
       within(rows[2]).getByTestId('service-role-assigned-3'),
     ).toBeTruthy();
+    expect(within(rows[2]).getByText('Visitante')).toBeTruthy();
+    expect(within(rows[0]).queryByText('Visitante')).toBeNull();
 
     expect(within(rows[3]).getByText('Ofertório')).toBeTruthy();
     expect(within(rows[3]).queryByText('Grupo')).toBeNull();

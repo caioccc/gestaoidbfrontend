@@ -28,11 +28,11 @@ import ServiceCard from './ServiceCard';
 import type { SchedulingActivity } from '../../types/scheduling';
 
 describe('ServiceCard', () => {
-  it('mostra cartão compacto quando está tudo pronto e expande os detalhes', () => {
+  it('mostra cartão compacto quando está escala completa e expande os detalhes', () => {
     renderWithProviders(<ServiceCard activity={schedulingActivityFixture} />);
 
     expect(screen.getByText('Culto da Noite Fictício')).toBeTruthy();
-    expect(screen.getByText('Tudo pronto')).toBeTruthy();
+    expect(screen.getByText('Escala completa')).toBeTruthy();
     expect(screen.getByRole('link', { name: /ver escala/i })).toBeTruthy();
     expect(screen.getByText('Dom, 13/12 · 18:30')).toBeTruthy();
     expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
@@ -157,7 +157,7 @@ describe('ServiceCard', () => {
     expect(rows[4].textContent).toContain('Pessoa Fictícia 8');
     expect(rows[4].textContent).toContain('Confirmada');
 
-    expect(screen.queryByText('Tudo pronto')).toBeNull();
+    expect(screen.queryByText('Escala completa')).toBeNull();
     expect(screen.queryByText('O que falta')).toBeNull();
     expect(screen.queryByText(/^\d+ vagas?$/)).toBeNull();
   });
@@ -341,17 +341,17 @@ describe('ServiceCard', () => {
     );
   });
 
-  it('nunca diz “tudo pronto” quando há confirmação pendente', () => {
+  it('nunca diz “escala completa” quando há confirmação pendente', () => {
     renderWithProviders(
       <ServiceCard
         activity={{
           ...schedulingPendingActivityFixture,
-          status_label: 'Tudo pronto',
+          status_label: 'Escala completa',
         }}
       />,
     );
 
-    expect(screen.queryByText('Tudo pronto')).toBeNull();
+    expect(screen.queryByText('Escala completa')).toBeNull();
     expect(screen.getAllByText(/aguardando confirmação/i).length)
       .toBeGreaterThanOrEqual(1);
   });
@@ -372,7 +372,7 @@ describe('ServiceCard', () => {
               confirmed: 0,
               pending_confirmation: 0,
               status: 'READY',
-              status_label: 'Tudo pronto',
+              status_label: 'Escala completa',
               attention_details: [],
               positions: [],
             },

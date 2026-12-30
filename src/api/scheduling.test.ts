@@ -151,11 +151,11 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.noticeGroupAssignmentAbsence(1, {}),
       () => schedulingApi.listAbsenceNotices(),
       () => schedulingApi.listAbsenceNotices({ status: 'OPEN' }),
-      () => schedulingApi.acknowledgeAbsence(1),
-      () => schedulingApi.inviteCoverage(1, { collaborators: [2] }),
-      () => schedulingApi.remapCoverage(1),
-      () => schedulingApi.closeCoverage(1, { outcome: 'NO_REPLACEMENT' }),
-      () => schedulingApi.alerts(),
+      () => schedulingApi.acknowledgePending(1),
+      () => schedulingApi.acknowledgePending(1, {
+        reason_category: 'NO_SUBSTITUTE',
+      }),
+      () => schedulingApi.undoPendingAcknowledgment(1),
       () => schedulingApi.exportPreview({ month: '2026-12' }),
       () => schedulingApi.exportPdf({ month: '2026-12' }),
       () => schedulingApi.exportText({ month: '2026-12' }),
@@ -177,6 +177,52 @@ describe('cliente de API de escalas', () => {
     expect(client.patch).toHaveBeenCalled();
     expect(client.delete).toHaveBeenCalled();
     expect('confirmParticipation' in schedulingApi).toBe(false);
+    expect('acknowledgeAbsence' in schedulingApi).toBe(false);
+    expect('inviteCoverage' in schedulingApi).toBe(false);
+    expect('remapCoverage' in schedulingApi).toBe(false);
+    expect('closeCoverage' in schedulingApi).toBe(false);
+    expect('alerts' in schedulingApi).toBe(false);
+  });
+
+  it('lista os avisos de ausência com filtros no endpoint do contrato', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.get.mockResolvedValue({ data: { results: [] } });
+
+    await schedulingApi.listAbsenceNotices({
+      status: 'OPEN',
+      department: 3,
+      month: '2026-12',
+    });
+
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/absence-notices/',
+      { params: { status: 'OPEN', department: 3, month: '2026-12' } },
+    );
+  });
+
+  it('registra e desfaz a ciência de pendências conhecidas', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.post.mockResolvedValue({ data: {} });
+
+    await schedulingApi.acknowledgePending(101, {
+      reason_category: 'TEAM_REORGANIZED',
+    });
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/pending-acknowledgment/',
+      { reason_category: 'TEAM_REORGANIZED' },
+    );
+
+    await schedulingApi.acknowledgePending(101);
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/pending-acknowledgment/',
+      {},
+    );
+
+    await schedulingApi.undoPendingAcknowledgment(101);
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/pending-acknowledgment/',
+      { undo: true },
+    );
   });
 
   it('desfaz confirmação em nome no endpoint confirm-on-behalf', async () => {

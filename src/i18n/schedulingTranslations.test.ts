@@ -77,6 +77,62 @@ describe('textos do redesign de Escalas', () => {
     });
   });
 
+  it('traduz os textos de avisos e ciência em inglês e espanhol', () => {
+    const keys = [
+      'noticesDescription',
+      'noticesEmptyTitle',
+      'noticesEmptyDescription',
+      'noticesDeniedTitle',
+      'noticesDeniedDescription',
+      'noticesLoadError',
+      'noticeOpenActivityAction',
+      'noticeRegisterAcknowledgmentAction',
+      'noticeStatusOpen',
+      'noticeStatusClosed',
+      'pendingAckStateLabel',
+      'pendingAckAction',
+      'pendingAckUndoAction',
+      'pendingAckModalTitle',
+      'pendingAckModalDescription',
+      'pendingAckReasonNoSubstitute',
+      'pendingAckReasonTeamReorganized',
+      'pendingAckSubmit',
+      'pendingAckSaved',
+      'pendingAckUndone',
+      'pendingAckError',
+      'pendingAckUndoError',
+      'pendingAckInvalidatedNote',
+      'activityOccurredNote',
+      'attentionAcknowledgedOne',
+      'attentionAcknowledgedMany',
+    ] as const;
+
+    keys.forEach((key) => {
+      expect(en[key], `en.${key}`).not.toBe(pt[key]);
+      expect(es[key], `es.${key}`).not.toBe(pt[key]);
+    });
+    // Em espanhol, “Motivo (opcional)” coincide com o português.
+    expect(en.pendingAckReasonLabel).toBe('Reason (optional)');
+    expect(es.pendingAckReasonLabel).toBe('Motivo (opcional)');
+  });
+
+  it('usa a tag Visitante nos três idiomas', () => {
+    expect(pt.visitorTag).toBe('Visitante');
+    expect(es.visitorTag).toBe('Visitante');
+    expect(en.visitorTag).toBe('Visitor');
+  });
+
+  it('removeu os textos de aprovação de substituição e fala em repor ou ciência', () => {
+    expect('substitutionApproval' in pt).toBe(false);
+    expect('substitutionApprovalDescription' in pt).toBe(false);
+    [pt, en, es].forEach((locale) => {
+      expect(locale.absenceModalDescription).not.toMatch(/pastor/i);
+      expect(locale.absenceModalDescription).not.toMatch(/cobertura|coverage/i);
+      expect(locale.absenceReceiptNextStep)
+        .toMatch(/repor|ciência|fill|acknowledgment|cubra|constancia/i);
+    });
+  });
+
   it('não usa caixa alta nos rótulos novos', () => {
     const keys = [
       'churchAgenda',

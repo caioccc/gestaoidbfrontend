@@ -66,6 +66,9 @@ describe('AbsenceNoticeSheet', () => {
     expect(hasMinimumTouchTarget(input)).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(dialog.textContent).not.toMatch(/colegas|substitut|elegíve/i);
+    expect(dialog.textContent).toMatch(/em nome da pessoa escalada/i);
+    expect(dialog.textContent).toMatch(/quem gerencia o escopo/i);
+    expect(dialog.textContent).not.toMatch(/pastor/i);
     const submit = within(dialog).getByRole('button', {
       name: /registrar ausência/i,
     });
@@ -114,10 +117,13 @@ describe('AbsenceNoticeSheet', () => {
     expect(
       within(dialog).getByText(/21\/12\/2026.*12:30/),
     ).toBeTruthy();
-    expect(within(dialog).getByText(/coordenação organizar a cobertura com cuidado/i))
-      .toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        /a vaga fica em aberto para a liderança repor ou confirmar e seguir/i,
+      ),
+    ).toBeTruthy();
     expect(onRecorded).toHaveBeenCalled();
-    expect(dialog.textContent).not.toMatch(/colegas|substitut/i);
+    expect(dialog.textContent).not.toMatch(/colegas|substitut|pastor/i);
 
     const closeButtons = within(dialog).getAllByRole('button', {
       name: /^fechar$/i,

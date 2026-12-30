@@ -313,7 +313,7 @@ describe('página do departamento', () => {
             {
               ...schedulingOverviewFixture.activities[0].departments[0],
               status: 'READY',
-              status_label: 'Tudo pronto',
+              status_label: 'Escala completa',
             },
           ],
         },
@@ -326,7 +326,7 @@ describe('página do departamento', () => {
     const card = screen.getByRole('article', {
       name: 'Culto da Noite Fictício',
     });
-    expect(within(card).getByText('Tudo pronto')).toBeTruthy();
+    expect(within(card).getByText('Escala completa')).toBeTruthy();
     expect(
       within(card).getByTestId('department-activity-activity-status').textContent,
     ).toBe('Na igreja: Falta 1 pessoa');
@@ -343,7 +343,7 @@ describe('página do departamento', () => {
         {
           ...schedulingOverviewFixture.activities[0],
           status: 'READY',
-          status_label: 'Tudo pronto',
+          status_label: 'Escala completa',
           departments: [
             {
               ...schedulingOverviewFixture.activities[0].departments[0],
@@ -801,5 +801,65 @@ describe('página do departamento para liderança de grupo', () => {
       expect(apiMocks.undoConfirmOnBehalf).toHaveBeenCalledWith(501);
     });
     expect(await screen.findByText('Confirmação desfeita.')).toBeTruthy();
+  });
+});
+
+describe('atividades já realizadas no departamento', () => {
+  it('não mostra cobrança, expansão, edição ou ações para atividades que já aconteceram', async () => {
+    const occurred = {
+      ...schedulingOverviewFixture.activities[0],
+      has_occurred: true,
+      status: 'OPEN_SLOTS' as const,
+      status_label: 'Falta 1 pessoa',
+      pending_acknowledgment: {
+        id: 9,
+        active: true,
+        acknowledged_by_name: 'Liderança Fictícia',
+        acknowledged_at: '2026-12-21T15:30:00Z',
+        reason_category: 'NO_SUBSTITUTE',
+        invalidated_at: null,
+        invalidated_reason: '',
+      },
+      departments: [{
+        ...schedulingOverviewFixture.activities[0].departments[0],
+        status: 'OPEN_SLOTS' as const,
+        status_label: 'Falta 1 pessoa',
+        positions: schedulingOverviewFixture.activities[0]
+          .departments[0].positions.map((position) => ({
+            ...position,
+            state: 'OPEN' as const,
+            people: position.people.map((person) => ({
+              ...person,
+              can_update_status: false,
+            })),
+          })),
+      }],
+    };
+    apiMocks.overview.mockResolvedValue({
+      ...schedulingOverviewFixture,
+      summary: { activities: 1, attention: 0, ready: 0 },
+      activities: [occurred],
+    });
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    await screen.findByText('Culto da Noite Fictício');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.queryByText('Precisam de atenção')).toBeNull();
+    expect(screen.queryByText(/pode completar|Escalar pessoa|Editar escala/i))
+      .toBeNull();
+    expect(screen.getByText('Nada pendente neste mês.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Esta atividade já aconteceu; o registro fica somente para consulta.',
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole('link', {
+      name: /ver escala: culto da noite fictício/i,
+    });
+    expect(link.getAttribute('href')).toBe(
+      '/escalas/atividade/101?from=department:1',
+    );
+    expect(link.textContent).toContain('Falta 1 pessoa');
+    expect(link.textContent).not.toContain('Ciência registrada');
   });
 });

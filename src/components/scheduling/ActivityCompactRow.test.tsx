@@ -33,7 +33,7 @@ describe('ActivityCompactRow', () => {
 
     expect(screen.getByText('Seg, 14/12 · 19:30')).toBeTruthy();
     expect(screen.getByText('Culto da Noite')).toBeTruthy();
-    expect(screen.getByText('Tudo pronto')).toBeTruthy();
+    expect(screen.getByText('Escala completa')).toBeTruthy();
     const link = screen.getByRole('link', {
       name: 'Ver atividade: Culto da Noite',
     });
@@ -89,7 +89,7 @@ describe('ActivityCompactRow', () => {
     const title = row.querySelector('.sched-compact-title')?.textContent ?? '';
     const status = row.querySelector('.sched-status')?.textContent ?? '';
     expect(title).toBe('Culto da Noite');
-    expect(status).toBe('Tudo pronto');
+    expect(status).toBe('Escala completa');
     expect(status).not.toBe(status.toLocaleUpperCase('pt-BR'));
     expect(`${title} ${status}`).not.toMatch(/\d+\s*\/\s*\d+/);
     expect(`${title} ${status}`).not.toMatch(/\d+\s+confirmadas/i);

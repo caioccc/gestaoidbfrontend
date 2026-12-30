@@ -66,7 +66,7 @@ describe('SchedulingMonthCalendar', () => {
     ).toBe('true');
 
     const day13 = screen.getByRole('button', {
-      name: /13 de dezembro de 2026.*2 atividades.*Tudo pronto.*Falta 1 pessoa/i,
+      name: /13 de dezembro de 2026.*2 atividades.*Escala completa.*Falta 1 pessoa/i,
     });
     fireEvent.click(day13);
     expect(day13.getAttribute('aria-pressed')).toBe('true');
@@ -112,13 +112,13 @@ describe('SchedulingMonthCalendar', () => {
     );
 
     const legend = screen.getByTestId('calendar-legend');
-    expect(legend.textContent).toContain('Tudo pronto');
+    expect(legend.textContent).toContain('Escala completa');
     expect(legend.textContent).toContain('Falta 1 pessoa');
     expect(legend.textContent).toContain('Falta 1 confirmação');
     expect(legend.textContent).toContain('Não precisa de escala');
     expect(
       screen.getByRole('button', {
-        name: /13 de dezembro de 2026.*Tudo pronto.*Falta 1 pessoa/i,
+        name: /13 de dezembro de 2026.*Escala completa.*Falta 1 pessoa/i,
       }),
     ).toBeTruthy();
   });
