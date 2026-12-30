@@ -902,3 +902,119 @@ export interface SchedulingPendingAcknowledgmentResponse {
   version: number;
 }
 
+
+export interface SchedulingCopySource {
+  id: number;
+  title: string;
+  date: string;
+  start_time: string | null;
+}
+
+export interface SchedulingCopySkippedEntry {
+  type:
+    | 'person_inactive'
+    | 'person_conflict'
+    | 'function_missing'
+    | 'group_inactive'
+    | 'service_role_people_only'
+    | 'service_role_unavailable'
+    | 'already_present'
+    | 'department_inactive';
+  name: string;
+  detail: string;
+  reason_code?: string;
+  department?: number | null;
+}
+
+export interface SchedulingCopyPositionPreview {
+  function: number | null;
+  function_name: string;
+  required_count: number;
+  people: string[];
+}
+
+export interface SchedulingCopyItem {
+  kind: 'team' | 'unassigned' | 'department_assignment';
+  team: number | null;
+  name: string;
+  already_present: boolean;
+  positions_count: number;
+  people_count: number;
+  has_group_assignment: boolean;
+  positions: SchedulingCopyPositionPreview[];
+}
+
+export interface SchedulingCopyDepartmentPreview {
+  id: number;
+  name: string;
+  color: string;
+  positions_count: number;
+  people_count: number;
+  items: SchedulingCopyItem[];
+}
+
+export interface SchedulingCopyServiceRolePreview {
+  name: string;
+  already_present: boolean;
+  target_type: 'MEMBER' | 'TEAM' | 'DEPARTMENT' | 'MANUAL';
+  target_label: string;
+  notes: string;
+  people_only: boolean;
+  available?: boolean;
+}
+
+export interface SchedulingCopyPreview {
+  code?: string;
+  has_previous: boolean;
+  previous: SchedulingCopySource | null;
+  source: SchedulingCopySource | null;
+  can_manage_service_roles: boolean;
+  departments: SchedulingCopyDepartmentPreview[];
+  service_roles: SchedulingCopyServiceRolePreview[];
+  skipped: SchedulingCopySkippedEntry[];
+  has_copyable: boolean;
+}
+
+export interface SchedulingCopyCandidate {
+  id: number;
+  title: string;
+  date: string;
+  start_time: string | null;
+  positions: number;
+  people: number;
+  is_latest: boolean;
+}
+
+export interface SchedulingCopyCandidates {
+  month: string | null;
+  latest_id: number | null;
+  results: SchedulingCopyCandidate[];
+}
+
+export interface SchedulingCopySelection {
+  team_ids: number[];
+  unassigned_department_ids: number[];
+  department_assignment_ids: number[];
+  service_role_names: string[];
+}
+
+export interface SchedulingCopyPayload {
+  include_people?: boolean;
+  selection?: SchedulingCopySelection;
+}
+
+export interface SchedulingCopyApplied {
+  created: boolean;
+  positions: number;
+  people: number;
+  group_assignments: number;
+  department_assignments: number;
+  service_roles: number;
+  order_copied: boolean;
+}
+
+export interface SchedulingCopyResult extends SchedulingScale {
+  source?: SchedulingCopySource;
+  applied?: SchedulingCopyApplied;
+  skipped?: SchedulingCopySkippedEntry[];
+}

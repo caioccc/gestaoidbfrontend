@@ -221,8 +221,83 @@ export default function ServiceRolesEditor({
     onChange(roles.map((role) => (role.key === key ? updater(role) : role)));
   };
 
+  const suggestions: Array<{
+    key: string;
+    name: string;
+    targetType: ServiceRoleTargetType;
+    inWorshipOrder: boolean;
+  }> = [
+    {
+      key: 'dirigente',
+      name: t.scheduling.serviceRoleDirigenteName,
+      targetType: 'MEMBER',
+      inWorshipOrder: false,
+    },
+    {
+      key: 'preletor',
+      name: t.scheduling.serviceRolePreletorName,
+      targetType: 'MEMBER',
+      inWorshipOrder: true,
+    },
+    {
+      key: 'ofertorio',
+      name: t.scheduling.serviceRoleOfertorioName,
+      targetType: 'TEAM',
+      inWorshipOrder: true,
+    },
+  ];
+
+  const addSuggestion = (suggestion: (typeof suggestions)[number]) => {
+    onChange([
+      ...roles,
+      {
+        ...createEmptyServiceRole(suggestion.name),
+        targetType: suggestion.targetType,
+        inWorshipOrder: suggestion.inWorshipOrder,
+      },
+    ]);
+  };
+
   return (
     <div className="sched-role-editor">
+      <div data-testid="service-role-suggestions">
+        <p className="sched-meta" style={{ margin: '0 0 8px' }}>
+          {t.scheduling.serviceRoleSuggestionsLabel}
+        </p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          {suggestions.map((suggestion) => {
+            const added = roles.some((role) => (
+              role.name.trim().toLowerCase()
+              === suggestion.name.trim().toLowerCase()
+            ));
+            const label = added
+              ? `${suggestion.name} · ${t.scheduling.serviceRoleSuggestionAdded}`
+              : suggestion.name;
+            return (
+              <button
+                key={suggestion.key}
+                type="button"
+                className="sched-btn sched-btn--soft"
+                onClick={() => addSuggestion(suggestion)}
+                disabled={added}
+                aria-label={added ? label : undefined}
+                style={{ minHeight: 48 }}
+              >
+                <IconPlus size={16} aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {optionsLoading ? (
         <div className="sched-role-editor-loading" role="status">
           <Loader size="sm" />
@@ -238,6 +313,16 @@ export default function ServiceRolesEditor({
 
       {roles.map((role) => (
         <section key={role.key} className="sched-role-editor-card">
+          <div style={{ marginBottom: 8 }}>
+            <span
+              className="sched-tag sched-tag--soft"
+              data-testid="service-role-kind"
+            >
+              {role.id
+                ? t.scheduling.serviceRoleSavedLabel
+                : t.scheduling.serviceRoleNewLabel}
+            </span>
+          </div>
           <div className="sched-role-editor-top">
             <div className="sched-role-editor-grid">
               <TextInput

@@ -133,6 +133,50 @@ describe('textos do redesign de Escalas', () => {
     });
   });
 
+  it('traduz os textos de repetir a última escala em pt, en e es', () => {
+    const keys = [
+      'repeatLastScaleAction',
+      'chooseOtherActivityAction',
+      'copyFromAnotherActivityAction',
+      'copyPreviewHelp',
+      'copyAlreadyInScale',
+      'copyServiceRolesSection',
+      'copyStructureOnlyLabel',
+      'copyStructureOnlyHelp',
+      'copySkippedTitle',
+      'copySkippedNote',
+      'copyNothingSelected',
+      'copyEverythingPresent',
+      'copyNoPreviousScale',
+      'copySuccessDraft',
+      'copySuccessMerge',
+      'copyGenericError',
+      'copyCandidatesEmptyMonth',
+      'copyPreviousMonthAction',
+      'copyVacanciesOne',
+      'copyVacanciesOther',
+      'copyPeopleOne',
+      'copyPeopleOther',
+      'copyUnassignedLabel',
+      'copyDepartmentAssignmentLabel',
+      'copySkippedPersonOne',
+      'copySkippedFunctionOne',
+      'copySkippedGroupOne',
+      'copySkippedServiceRoleOne',
+    ] as const;
+    expect(pt.repeatLastScaleAction).toBe('Repetir a última escala');
+    expect(pt.copyStructureOnlyLabel)
+      .toBe('Copiar só a estrutura (sem pessoas)');
+    expect(pt.copySkippedNote)
+      .toBe('Respostas, ausências e motivos anteriores não são copiados.');
+    keys.forEach((key) => {
+      expect(en[key], `en.${key}`).not.toBe(pt[key]);
+      expect(es[key], `es.${key}`).not.toBe(pt[key]);
+    });
+    // Em espanhol, “Última” coincide com o português.
+    expect(es.copyLatestOriginBadge).toBe('Última');
+  });
+
   it('não usa caixa alta nos rótulos novos', () => {
     const keys = [
       'churchAgenda',

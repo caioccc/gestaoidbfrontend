@@ -12,6 +12,11 @@ import type {
   SchedulingCollaborator,
   SchedulingCollaboratorPayload,
   SchedulingCandidates,
+  SchedulingCopyCandidates,
+  SchedulingCopyPayload,
+  SchedulingCopyPreview,
+  SchedulingCopyResult,
+  SchedulingCopySelection,
   SchedulingCreatedActivity,
   SchedulingDepartment,
   SchedulingDepartmentFunction,
@@ -152,9 +157,30 @@ export const schedulingApi = {
     post<SchedulingScale>(
       `${BASE}/activities/${activityId}/scale/publish/`,
     ),
-  copyScale: (activityId: number, sourceActivityId: number) =>
-    post<SchedulingScale>(
+  copyPreview: (
+    activityId: number,
+    source: 'latest' | number = 'latest',
+    includePeople = true,
+  ) => get<SchedulingCopyPreview>(
+    `${BASE}/activities/${activityId}/scale/copy-preview/`,
+    { source: String(source), include_people: includePeople },
+  ),
+  copyCandidates: (activityId: number, month?: string) =>
+    get<SchedulingCopyCandidates>(
+      `${BASE}/activities/${activityId}/scale/copy-candidates/`,
+      month ? { month } : undefined,
+    ),
+  copyScale: (
+    activityId: number,
+    sourceActivityId: number,
+    payload?: {
+      include_people?: boolean;
+      selection?: SchedulingCopySelection;
+    },
+  ) =>
+    post<SchedulingCopyResult>(
       `${BASE}/activities/${activityId}/scale/copy-from/${sourceActivityId}/`,
+      (payload ?? {}) as SchedulingCopyPayload,
     ),
   reorderActivityGroups: (activityId: number, teams: number[]) =>
     post<SchedulingGroupOrderResponse>(

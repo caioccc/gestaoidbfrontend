@@ -19,6 +19,8 @@ const apiMocks = vi.hoisted(() => ({
   publishScale: vi.fn(),
   reorderActivityGroups: vi.fn(),
   copyScale: vi.fn(),
+  copyPreview: vi.fn(),
+  copyCandidates: vi.fn(),
   overview: vi.fn(),
   createCollaborator: vi.fn(),
   updateCollaborator: vi.fn(),
@@ -68,6 +70,8 @@ vi.mock('../../api/scheduling', () => ({
     publishScale: apiMocks.publishScale,
     reorderActivityGroups: apiMocks.reorderActivityGroups,
     copyScale: apiMocks.copyScale,
+    copyPreview: apiMocks.copyPreview,
+    copyCandidates: apiMocks.copyCandidates,
     overview: apiMocks.overview,
     createCollaborator: apiMocks.createCollaborator,
     updateCollaborator: apiMocks.updateCollaborator,
@@ -214,7 +218,7 @@ describe('editor da escala na página da atividade', () => {
       screen.getByRole('button', { name: /salvar alterações/i }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /copiar escala anterior/i }),
+      screen.getByRole('button', { name: /copiar de outra atividade/i }),
     ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: /voltar para a atividade/i }),
@@ -877,6 +881,97 @@ describe('editor da escala na página da atividade', () => {
     });
   });
 
+  it('mostra a ordem dos momentos e permite reordenar antes de a escala existir', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [],
+      service_roles: [
+        {
+          id: 9,
+          name: 'Preletor',
+          person: 'Pessoa Fictícia 6',
+          target_type: 'MEMBER',
+          member_id: 145,
+          in_worship_order: true,
+          presentation_order: 1,
+          has_responsible: true,
+        },
+        {
+          id: 10,
+          name: 'Ofertório',
+          person: 'Departamento · Missões',
+          target_type: 'DEPARTMENT',
+          department_name: 'Missões',
+          department_id: 5,
+          in_worship_order: true,
+          presentation_order: 2,
+          has_responsible: true,
+        },
+        {
+          id: 8,
+          name: 'Dirigente',
+          person: 'Departamento · Missões',
+          target_type: 'DEPARTMENT',
+          department_name: 'Missões',
+          department_id: 5,
+          in_worship_order: false,
+          presentation_order: null,
+          has_responsible: true,
+        },
+      ],
+      order_items: [
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 9,
+          name: 'Preletor',
+          order: 1,
+        },
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 10,
+          name: 'Ofertório',
+          order: 2,
+        },
+      ],
+    });
+    apiMocks.getScale.mockResolvedValue({
+      id: null,
+      activity: 101,
+      status: 'DRAFT',
+      status_label: 'Rascunho',
+      version: 0,
+      published_at: null,
+      updated_at: null,
+      exists: false,
+      notes: '',
+      sections: [],
+      service_roles: [],
+      can_manage: true,
+      can_reorder_groups: true,
+      order_items: [],
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /montar escala/i });
+    const strip = await screen.findByTestId('order-strip');
+    const pills = () => strip.querySelectorAll('.sched-order-pill');
+    expect(pills()).toHaveLength(2);
+    expect(pills()[0].textContent).toContain('Preletor');
+    expect(pills()[1].textContent).toContain('Ofertório');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mover Preletor para baixo' }),
+    );
+    await waitFor(() => {
+      expect(pills()[0].textContent).toContain('Ofertório');
+      expect(pills()[1].textContent).toContain('Preletor');
+    });
+  });
+
   it('não mostra setas de ordem quando só há leitura', async () => {
     renderWithProviders(<EscalaAtividadePage />);
     await screen.findByRole('heading', { name: /editar escala/i });
@@ -889,7 +984,7 @@ describe('editor da escala na página da atividade', () => {
     ).toBeTruthy();
   });
 
-  it('mostra o escopo do grupo, o aviso de contexto e a cópia anterior', async () => {
+  it('mostra o escopo do grupo, o aviso de contexto e o reuso da escala', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       can_manage: false,
@@ -913,13 +1008,121 @@ describe('editor da escala na página da atividade', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/sem conta/i)).toBeNull();
 
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [],
+      service_roles: [],
+      skipped: [],
+      has_copyable: false,
+    });
     fireEvent.click(
-      screen.getByRole('button', { name: /copiar escala anterior/i }),
+      screen.getByRole('button', { name: /copiar de outra atividade/i }),
     );
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).getByText(/voltam como aguardando confirmação/i),
+      await within(dialog).findByText('07/12 · Culto Anterior Fictício'),
     ).toBeTruthy();
+    expect(within(dialog).getByText(
+      'Tudo o que está na escala de 07/12 já está nesta atividade.',
+    )).toBeTruthy();
+  });
+
+  it('copia de outra atividade pela prévia e mostra a faixa de contexto', async () => {
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [{
+        id: 1,
+        name: 'Mídia Fictícia',
+        color: '#228be6',
+        positions_count: 1,
+        people_count: 1,
+        items: [{
+          kind: 'team',
+          team: 2,
+          name: 'Câmera',
+          already_present: false,
+          positions_count: 1,
+          people_count: 1,
+          has_group_assignment: false,
+          positions: [{
+            function: 10,
+            function_name: 'Fotografia',
+            required_count: 1,
+            people: ['Pessoa Fictícia'],
+          }],
+        }],
+      }],
+      service_roles: [],
+      skipped: [],
+      has_copyable: true,
+    });
+    apiMocks.copyScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      applied: {
+        created: true,
+        positions: 1,
+        people: 1,
+        group_assignments: 0,
+        department_assignments: 0,
+        service_roles: 0,
+        order_copied: false,
+      },
+      skipped: [],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByRole('heading', { name: /editar escala/i });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /copiar de outra atividade/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('07/12 · Culto Anterior Fictício');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Copiar$/ }));
+
+    await waitFor(() => expect(apiMocks.copyScale).toHaveBeenCalledWith(
+      101,
+      41,
+      expect.objectContaining({ include_people: true }),
+    ));
+    const band = await screen.findByTestId('copy-context-band');
+    expect(band.getAttribute('role')).toBe('status');
+    expect(band.textContent).toContain(
+      'Rascunho criado a partir de 07/12 · Culto Anterior Fictício. Revise as pessoas e publique.',
+    );
   });
 
   it('mostra o estado vazio quando o grupo não tem funções e adiciona pessoa manual', async () => {

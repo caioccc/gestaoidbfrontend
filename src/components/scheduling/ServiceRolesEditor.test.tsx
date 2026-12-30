@@ -52,6 +52,106 @@ describe('ServiceRolesEditor', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it('oferece sugestões prontas de Dirigente, Preletor e Ofertório', () => {
+    const onChange = vi.fn();
+    renderWithProviders(
+      <ServiceRolesEditor roles={[]} onChange={onChange} />,
+    );
+
+    expect(screen.getByText('Sugestões')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dirigente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preletor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ofertório' }));
+
+    const drafted = onChange.mock.calls.map(
+      (call) => (call[0] as ServiceRoleDraft[])[0],
+    );
+    expect(drafted[0]).toMatchObject({
+      name: 'Dirigente',
+      targetType: 'MEMBER',
+      inWorshipOrder: false,
+    });
+    expect(drafted[0].id).toBeUndefined();
+    expect(drafted[1]).toMatchObject({
+      name: 'Preletor',
+      targetType: 'MEMBER',
+      inWorshipOrder: true,
+    });
+    expect(drafted[2]).toMatchObject({
+      name: 'Ofertório',
+      targetType: 'TEAM',
+      inWorshipOrder: true,
+    });
+  });
+
+  it('desabilita sugestão que já está nas funções e preserva as existentes', () => {
+    const onChange = vi.fn();
+    const saved: ServiceRoleDraft = {
+      key: 'role-1',
+      id: 7,
+      name: 'Dirigente',
+      targetType: 'MEMBER',
+      memberId: '143',
+      teamId: null,
+      departmentId: null,
+      assignedMemberId: null,
+      manualName: '',
+      inWorshipOrder: false,
+    };
+    renderWithProviders(
+      <ServiceRolesEditor roles={[saved]} onChange={onChange} />,
+    );
+
+    const dirigente = screen.getByRole('button', {
+      name: /Dirigente.*Já adicionada/i,
+    }) as HTMLButtonElement;
+    expect(dirigente.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Preletor' }))
+      .toHaveProperty('disabled', false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preletor' }));
+    const next = onChange.mock.calls[0][0] as ServiceRoleDraft[];
+    expect(next).toHaveLength(2);
+    expect(next[0]).toBe(saved);
+    expect(next[1]).toMatchObject({
+      name: 'Preletor',
+      targetType: 'MEMBER',
+      inWorshipOrder: true,
+    });
+  });
+
+  it('distingue função salva de nova e adiciona sem perder as existentes', () => {
+    const onChange = vi.fn();
+    const saved: ServiceRoleDraft = {
+      key: 'role-1',
+      id: 7,
+      name: 'Teste2',
+      targetType: 'MEMBER',
+      memberId: '143',
+      teamId: null,
+      departmentId: null,
+      assignedMemberId: null,
+      manualName: '',
+      inWorshipOrder: false,
+    };
+
+    renderWithProviders(
+      <ServiceRolesEditor roles={[saved]} onChange={onChange} />,
+    );
+
+    expect(screen.getByText('Função salva')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: /adicionar função de culto/i }),
+    );
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0] as ServiceRoleDraft[];
+    expect(next).toHaveLength(2);
+    expect(next[0]).toBe(saved);
+    expect(next[1].name).toBe('');
+    expect(next[1].id).toBeUndefined();
+    expect(next[1].inWorshipOrder).toBe(true);
+  });
+
   it('permite configurar se a função participa da ordem do culto', () => {
     const onChange = vi.fn();
     const role: ServiceRoleDraft = {

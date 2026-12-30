@@ -150,6 +150,23 @@ export default function ServiceCard({
       activity.order_items,
     )
     : null;
+  const hasRoleListAfterLeadership = expanded
+    && !unifiedOrder
+    && !showDepartments
+    && inOrderServiceRoles.length + otherOutOfOrderRoles.length > 0;
+  const hasSectionAfterLeadership = expanded && (
+    (unifiedOrder && sequence && (
+      sequence.moments.length > 0
+      || sequence.fallbackDepartments.length > 0
+      || otherOutOfOrderRoles.length > 0
+    ))
+    || (!unifiedOrder && (
+      showDepartments
+      || inOrderServiceRoles.length + otherOutOfOrderRoles.length > 0
+    ))
+  );
+  const leadershipDividerHidden = !hasSectionAfterLeadership
+    || hasRoleListAfterLeadership;
 
   const date = parseLocalDate(activity.date);
   const weekdayShort = t.scheduling.weekdayShort[date.getDay()] ?? '';
@@ -544,6 +561,9 @@ export default function ServiceCard({
           <div
             className="sched-outside-order"
             data-testid="worship-leadership"
+            style={leadershipDividerHidden
+              ? { borderBottomWidth: 0, marginBottom: 0 }
+              : undefined}
           >
             <ServiceRoleList
               roles={leadershipRoles}

@@ -8,7 +8,6 @@ import {
   Group,
   Loader,
   Modal,
-  Select,
   Stack,
   Text,
 } from '@mantine/core';
@@ -34,6 +33,7 @@ import type {
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScaleSection,
+  SchedulingServiceRole,
 } from '../../types/scheduling';
 import CollaboratorFormModal from './CollaboratorFormModal';
 import EditorActionBar from './EditorActionBar';
@@ -43,7 +43,9 @@ import GroupBlockEditor from './GroupBlockEditor';
 import NoPeopleOption from './NoPeopleOption';
 import OrderStrip from './OrderStrip';
 import PersonPickerInline from './PersonPickerInline';
+import ScaleCopySheet from './ScaleCopySheet';
 import SchedulingActionToast from './SchedulingActionToast';
+import { copyResultMessage } from './scaleCopyMessage';
 import {
   personOccupiesSlot,
   type EditorGroupAssignment,
@@ -225,12 +227,7 @@ export default function ScaleEditor({
   const [publishWarnings, setPublishWarnings] = useState<string[]>([]);
   const [publishOpen, setPublishOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
-  const copyDate = activity.date.slice(0, 7);
-  const [copyCandidates, setCopyCandidates] = useState<
-    Array<{ value: string; label: string }>
-  >([]);
-  const [copySourceId, setCopySourceId] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
+  const [copyNotice, setCopyNotice] = useState('');
   const [collaboratorDepartment, setCollaboratorDepartment] =
     useState<SchedulingDepartment | null>(null);
   const departmentMap = useMemo(() => {
@@ -238,6 +235,21 @@ export default function ScaleEditor({
     departments.forEach((department) => map.set(department.id, department));
     return map;
   }, [departments]);
+  const activityServiceRoles = useMemo<SchedulingServiceRole[]>(() => (
+    (activity.service_roles ?? []).map((role) => ({
+      id: role.id,
+      name: role.name,
+      in_worship_order: role.in_worship_order,
+      presentation_order: role.presentation_order ?? null,
+      member: role.member_id ?? null,
+      team: role.team_id ?? null,
+      team_name: role.team_name,
+      department: role.department_id ?? null,
+      assigned_member: role.assigned_member_id ?? null,
+      manual_name: role.manual_name,
+      notes: role.notes,
+    }))
+  ), [activity.service_roles]);
 
   const resolvedOrderItems = useMemo<SchedulingOrderItem[]>(() => {
     const teamNames = new Map<number, string>();
@@ -261,7 +273,12 @@ export default function ScaleEditor({
         presentTeams.add(Number(assignment.teamId));
       });
     });
-    const roles = (scale?.service_roles ?? []).filter(
+    const availableServiceRoles = (
+      scale?.service_roles?.length
+        ? scale.service_roles
+        : activityServiceRoles
+    );
+    const roles = availableServiceRoles.filter(
       (role) => role.in_worship_order !== false,
     );
     const roleNames = new Map<number, string>();
@@ -321,7 +338,7 @@ export default function ScaleEditor({
       });
     });
     return items;
-  }, [orderItems, sections, departments, scale]);
+  }, [orderItems, sections, departments, scale, activityServiceRoles]);
 
   const manageableIds = useMemo(
     () => new Set(
@@ -481,15 +498,22 @@ export default function ScaleEditor({
               departmentAssignment: false,
               departmentAssignmentStatus: null,
             }));
-          setScale(scaleData);
+          const initialScale = {
+            ...scaleData,
+            service_roles: scaleData.service_roles?.length
+              ? scaleData.service_roles
+              : activityServiceRoles,
+            order_items: scaleData.order_items?.length
+              ? scaleData.order_items
+              : (activity.order_items ?? []),
+          };
+          setScale(initialScale);
           setSections(fromActivity);
           setSavedSections(cloneSections(fromActivity));
           setBaseline(sectionFingerprint(fromActivity));
           const initialOrder = fallbackOrderItems({
-            ...scaleData,
-            sections: scaleData.sections.filter(
-              (section) => manageable.has(section.department),
-            ),
+            ...initialScale,
+            sections: [],
           });
           setOrderItems(initialOrder);
           setSavedOrderItems(initialOrder.map((item) => ({ ...item })));
@@ -867,47 +891,16 @@ export default function ScaleEditor({
       .finally(() => setPublishing(false));
   };
 
-  const openCopy = () => {
-    const departmentId = sections[0]?.departmentId
-      ?? activity.departments[0]?.id;
-    if (!departmentId) return;
-    setCopyOpen(true);
-    setCopySourceId(null);
-    schedulingApi
-      .overview({
-        month: copyDate,
-        scope: `department:${departmentId}`,
-        department: departmentId,
-      })
-      .then((data) => {
-        setCopyCandidates(
-          data.activities
-            .filter((item) => item.id !== activity.id)
-            .map((item) => ({
-              value: String(item.id),
-              label: `${item.date} · ${item.title}`,
-            })),
-        );
-      })
-      .catch(() => setCopyCandidates([]));
-  };
-
-  const copyPrevious = () => {
-    if (!copySourceId) return;
-    setCopying(true);
-    setError('');
-    schedulingApi
-      .copyScale(activity.id, Number(copySourceId))
-      .then((data) => {
-        applyScale(data);
-        setSavedMessage(t.scheduling.copyScaleSuccess);
-        setCopyOpen(false);
-        onSaved?.();
-      })
-      .catch((copyError) => {
-        setError(toSchedulingApiError(copyError).detail);
-      })
-      .finally(() => setCopying(false));
+  const handleCopied = (result: Parameters<
+  typeof copyResultMessage
+>[0]) => {
+    setCopyNotice(copyResultMessage(result, {
+      draft: t.scheduling.copySuccessDraft,
+      merge: t.scheduling.copySuccessMerge,
+    }));
+    applyScale(result);
+    setSavedMessage('');
+    onSaved?.();
   };
 
   const discard = () => {
@@ -1323,11 +1316,11 @@ export default function ScaleEditor({
         <Group gap="xs" wrap="wrap">
           <Button
             variant="subtle"
-            onClick={openCopy}
+            onClick={() => setCopyOpen(true)}
             leftSection={<IconCopy size={16} aria-hidden="true" />}
             style={{ minHeight: 48 }}
           >
-            {t.scheduling.copyPreviousScaleLabel}
+            {t.scheduling.copyFromAnotherActivityAction}
           </Button>
           <Button
             component={Link}
@@ -1348,6 +1341,16 @@ export default function ScaleEditor({
       ) : null}
 
       <EditorContextBar text={contextText} />
+
+      {copyNotice ? (
+        <div
+          className="sched-context-bar"
+          role="status"
+          data-testid="copy-context-band"
+        >
+          <p>{copyNotice}</p>
+        </div>
+      ) : null}
 
       <OrderStrip
         items={resolvedOrderItems.map((item) => ({
@@ -1527,42 +1530,13 @@ export default function ScaleEditor({
         </Stack>
       </Modal>
 
-      <Modal
+      <ScaleCopySheet
         opened={copyOpen}
         onClose={() => setCopyOpen(false)}
-        title={t.scheduling.copyScaleTitle}
-        classNames={{ content: 'scheduling-surface' }}
-      >
-        <Stack gap="md">
-          <Text size="sm">{t.scheduling.copyScaleDescription}</Text>
-          <Select
-            label={t.scheduling.copyPreviousScale}
-            data={copyCandidates}
-            value={copySourceId}
-            onChange={setCopySourceId}
-            searchable
-            size="md"
-            styles={{ input: { minHeight: 48 } }}
-          />
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              onClick={() => setCopyOpen(false)}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              onClick={copyPrevious}
-              loading={copying}
-              disabled={!copySourceId}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.copyScaleAction}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+        activityId={activity.id}
+        activityDate={activity.date}
+        onCopied={handleCopied}
+      />
 
       {collaboratorDepartment ? (
         <CollaboratorFormModal

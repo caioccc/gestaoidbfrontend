@@ -20,6 +20,9 @@ const apiMocks = vi.hoisted(() => ({
   getDepartment: vi.fn(),
   acknowledgePending: vi.fn(),
   undoPendingAcknowledgment: vi.fn(),
+  copyPreview: vi.fn(),
+  copyCandidates: vi.fn(),
+  copyScale: vi.fn(),
 }));
 
 const routerState = vi.hoisted(() => ({
@@ -66,6 +69,9 @@ vi.mock('../../api/scheduling', () => ({
     getDepartment: apiMocks.getDepartment,
     acknowledgePending: apiMocks.acknowledgePending,
     undoPendingAcknowledgment: apiMocks.undoPendingAcknowledgment,
+    copyPreview: apiMocks.copyPreview,
+    copyCandidates: apiMocks.copyCandidates,
+    copyScale: apiMocks.copyScale,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -109,6 +115,83 @@ describe('página de detalhe da atividade', () => {
     apiMocks.getDepartment.mockResolvedValue(
       schedulingDepartmentDetailFixture,
     );
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [{
+        id: 1,
+        name: 'Mídia Fictícia',
+        color: '#228be6',
+        positions_count: 1,
+        people_count: 1,
+        items: [{
+          kind: 'team',
+          team: 2,
+          name: 'Câmera',
+          already_present: false,
+          positions_count: 1,
+          people_count: 1,
+          has_group_assignment: false,
+          positions: [{
+            function: 10,
+            function_name: 'Fotografia',
+            required_count: 1,
+            people: ['Pessoa Fictícia'],
+          }],
+        }],
+      }],
+      service_roles: [],
+      skipped: [],
+      has_copyable: true,
+    });
+    apiMocks.copyCandidates.mockResolvedValue({
+      month: '2026-12',
+      latest_id: 41,
+      results: [],
+    });
+    apiMocks.copyScale.mockResolvedValue({
+      id: 7,
+      activity: 101,
+      status: 'DRAFT',
+      status_label: 'Rascunho',
+      version: 0,
+      published_at: null,
+      updated_at: null,
+      exists: true,
+      notes: '',
+      sections: [],
+      service_roles: [],
+      can_manage: true,
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      applied: {
+        created: true,
+        positions: 1,
+        people: 1,
+        group_assignments: 0,
+        department_assignments: 0,
+        service_roles: 0,
+        order_copied: false,
+      },
+      skipped: [],
+    });
   });
 
   it('mostra a atividade, as pessoas e a versão em modo somente leitura', async () => {
@@ -384,7 +467,8 @@ describe('página de detalhe da atividade', () => {
     expect(screen.getByText('Não precisa de escala')).toBeTruthy();
     expect(screen.queryByText(/versão 2/i)).toBeNull();
     expect(screen.queryByText('Sem observações.')).toBeNull();
-    expect(screen.queryByText('Funções de culto')).toBeNull();
+    expect(screen.getByText('Funções de culto')).toBeTruthy();
+    expect(screen.getByTestId('service-roles-outside-empty')).toBeTruthy();
     expect(screen.getByTestId('worship-order-empty')).toBeTruthy();
     expect(screen.getByText('Atividade sem escala')).toBeTruthy();
     expect(screen.getByTestId('activity-departments-empty')).toBeTruthy();
@@ -767,7 +851,7 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
   });
 
-  it('abre o modal de funções de culto com Dirigente padrão quando não há funções', async () => {
+  it('abre o modal de funções de culto com sugestões quando não há funções', async () => {
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       can_manage_service_roles: true,
@@ -780,7 +864,16 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
       screen.getByRole('button', { name: /editar funções de culto/i }),
     );
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Sugestões')).toBeTruthy();
+    expect(within(dialog).getByText('Nenhuma função de culto cadastrada.'))
+      .toBeTruthy();
+    expect(within(dialog).queryByDisplayValue('Dirigente')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dirigente' }));
     expect(within(dialog).getByDisplayValue('Dirigente')).toBeTruthy();
+    expect(within(dialog).getByText('Nova função')).toBeTruthy();
+    expect(within(dialog).getByRole('button', {
+      name: /Dirigente.*Já adicionada/i,
+    })).toHaveProperty('disabled', true);
   });
 
   it('permite à gestão da igreja editar as funções de culto do evento', async () => {
@@ -1048,10 +1141,6 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    const leadership = await screen.findByTestId('worship-leadership');
-    expect(leadership.textContent).toContain('Dirigente');
-    expect(leadership.querySelector('.sched-order-badge')).toBeNull();
-    expect(screen.queryByText('Fora da ordem do culto')).toBeNull();
     const orderCard = await screen.findByTestId('worship-order');
     expect(orderCard.textContent).toContain('Momentos do culto');
     const moments = within(orderCard).getAllByTestId('worship-moment');
@@ -1066,7 +1155,12 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     expect(moments[2].textContent).toContain('3º');
     expect(moments[3].textContent).toContain('Siloé');
     expect(moments[3].textContent).toContain('4º');
-    expect(screen.queryByText('Funções de culto')).toBeNull();
+    const otherRoles = screen.getByTestId('worship-other-roles');
+    expect(within(otherRoles).getByText('Funções de culto')).toBeTruthy();
+    expect(within(otherRoles).getByText('Dirigente')).toBeTruthy();
+    expect(otherRoles.querySelector('.sched-order-badge')).toBeNull();
+    expect(within(otherRoles).queryByTestId('service-roles-outside-empty'))
+      .toBeNull();
     expect(
       screen.queryByText(/A liderança registra presença e ausência/i),
     ).toBeNull();
@@ -1464,5 +1558,259 @@ describe('atividade já realizada (decisão 2026-12-30)', () => {
       screen.getByRole('link', { name: /voltar para a atividade/i })
         .getAttribute('href'),
     ).toBe('/escalas/atividade/101');
+  });
+});
+
+describe('repetir a última escala no detalhe da atividade', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routerState.query = { id: '101' };
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+    });
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [{
+        id: 1,
+        name: 'Mídia Fictícia',
+        color: '#228be6',
+        positions_count: 1,
+        people_count: 1,
+        items: [{
+          kind: 'team',
+          team: 2,
+          name: 'Câmera',
+          already_present: false,
+          positions_count: 1,
+          people_count: 1,
+          has_group_assignment: false,
+          positions: [{
+            function: 10,
+            function_name: 'Fotografia',
+            required_count: 1,
+            people: ['Pessoa Fictícia'],
+          }],
+        }],
+      }],
+      service_roles: [],
+      skipped: [],
+      has_copyable: true,
+    });
+    apiMocks.copyCandidates.mockResolvedValue({
+      month: '2026-12',
+      latest_id: 41,
+      results: [],
+    });
+    apiMocks.copyScale.mockResolvedValue({
+      id: 7,
+      activity: 101,
+      status: 'DRAFT',
+      status_label: 'Rascunho',
+      version: 0,
+      published_at: null,
+      updated_at: null,
+      exists: true,
+      notes: '',
+      sections: [],
+      service_roles: [],
+      can_manage: true,
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      applied: {
+        created: true,
+        positions: 1,
+        people: 1,
+        group_assignments: 0,
+        department_assignments: 0,
+        service_roles: 0,
+        order_copied: false,
+      },
+      skipped: [],
+    });
+  });
+
+  it('abre a prévia para quem gerencia a escala e mostra a faixa após copiar', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const button = await screen.findByRole('button', {
+      name: /repetir a última escala/i,
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(apiMocks.copyPreview).toHaveBeenCalledWith(
+      101, 'latest', true,
+    ));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('07/12 · Culto Anterior Fictício');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Copiar$/ }));
+    await waitFor(() => expect(apiMocks.copyScale).toHaveBeenCalled());
+    const band = await screen.findByTestId('copy-context-band');
+    expect(band.getAttribute('role')).toBe('status');
+    expect(band.textContent).toContain('Rascunho criado a partir de');
+  });
+});
+
+describe('funções de culto na atividade', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routerState.query = { id: '101' };
+    const base = {
+      ...schedulingActivityDetailFixture,
+      can_manage_service_roles: true,
+      departments: [],
+      order_items: [],
+      service_roles: [{
+        id: 7,
+        name: 'Teste2',
+        person: 'Pessoa Fictícia 4',
+        has_responsible: true,
+        is_visitor: false,
+        in_worship_order: false,
+        member_id: 143,
+        member_name: 'Pessoa Fictícia 4',
+        team_id: null,
+        department_id: null,
+        assigned_member_id: null,
+        manual_name: '',
+        notes: '',
+        presentation_order: null,
+        target_type: 'MEMBER',
+        department_name: '',
+        assigned_member_name: '',
+      }],
+    };
+    apiMocks.getActivity.mockResolvedValue(base);
+    apiMocks.updateActivity.mockResolvedValue(base);
+    apiMocks.listDepartments.mockResolvedValue([
+      schedulingDepartmentDetailFixture,
+    ]);
+    apiMocks.getDepartment.mockResolvedValue(
+      schedulingDepartmentDetailFixture,
+    );
+  });
+
+  it('mostra função fora da ordem em Funções de culto com o Editar, não em Departamentos', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+    const otherRoles = await screen.findByTestId('worship-other-roles');
+    expect(within(otherRoles).getByText('Funções de culto')).toBeTruthy();
+    expect(within(otherRoles).getByText('Teste2')).toBeTruthy();
+    expect(within(otherRoles).getByText(/fora da ordem dos momentos/i))
+      .toBeTruthy();
+    expect(within(otherRoles).getByRole('button', {
+      name: /editar funções de culto/i,
+    })).toBeTruthy();
+    const orderCard = screen.getByTestId('worship-order');
+    expect(within(orderCard).queryByRole('button', {
+      name: /editar funções de culto/i,
+    })).toBeNull();
+    const departmentsCard = screen.getByTestId('worship-other-outside');
+    expect(within(departmentsCard).queryByText('Teste2')).toBeNull();
+  });
+
+  it('oferece Editar/Montar escala no cabeçalho de Momentos do culto', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      service_roles: [{
+        ...schedulingActivityDetailFixture.service_roles[1],
+        id: 9,
+        name: 'Preletor',
+        in_worship_order: true,
+        presentation_order: 1,
+      }],
+      order_items: [{
+        kind: 'SERVICE_ROLE',
+        team: null,
+        service_role: 9,
+        name: 'Preletor',
+        order: 1,
+      }],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+    const orderCard = await screen.findByTestId('worship-order');
+    const link = within(orderCard).getByRole('link', {
+      name: /editar escala|montar escala/i,
+    });
+    expect(link.getAttribute('href')).toBe('/escalas/atividade/101?edit=1');
+  });
+
+  it('mantém Funções de culto visível mesmo sem funções, com o Editar na seção', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_service_roles: true,
+      departments: [],
+      order_items: [],
+      service_roles: [],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+    const section = await screen.findByTestId('worship-other-roles');
+    expect(within(section).getByText('Funções de culto')).toBeTruthy();
+    expect(within(section).getByTestId('service-roles-outside-empty'))
+      .toBeTruthy();
+    expect(within(section).getByRole('button', {
+      name: /editar funções de culto/i,
+    })).toBeTruthy();
+    const orderCard = screen.getByTestId('worship-order');
+    expect(within(orderCard).queryByRole('button', {
+      name: /editar funções de culto/i,
+    })).toBeNull();
+  });
+
+  it('adiciona uma nova função sem sobrescrever a função salva', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+    const edit = await screen.findByRole('button', {
+      name: /editar funções de culto/i,
+    });
+    fireEvent.click(edit);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Função salva')).toBeTruthy();
+    expect(within(dialog).getAllByLabelText('Nome da função')).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', {
+      name: /adicionar função de culto/i,
+    }));
+    expect(within(dialog).getByText('Nova função')).toBeTruthy();
+    const inputs = within(dialog).getAllByLabelText('Nome da função');
+    expect(inputs).toHaveLength(2);
+    fireEvent.change(inputs[1], { target: { value: 'Teste23' } });
+    fireEvent.click(within(dialog).getByRole('button', {
+      name: /salvar funções de culto/i,
+    }));
+
+    await waitFor(() => expect(apiMocks.updateActivity).toHaveBeenCalled());
+    const payload = apiMocks.updateActivity.mock.calls[0][1];
+    expect(payload.service_roles).toHaveLength(2);
+    expect(payload.service_roles[0]).toMatchObject({
+      id: 7,
+      name: 'Teste2',
+      in_worship_order: false,
+    });
+    expect(payload.service_roles[1]).toMatchObject({
+      name: 'Teste23',
+      in_worship_order: true,
+    });
+    expect(payload.service_roles[1].id).toBeUndefined();
   });
 });

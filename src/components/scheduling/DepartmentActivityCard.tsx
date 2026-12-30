@@ -4,6 +4,7 @@ import { Button, Card, Group, Stack, Text } from '@mantine/core';
 import {
   IconAlertTriangle,
   IconArrowRight,
+  IconCopy,
   IconEdit,
   IconEye,
   IconPlus,
@@ -29,6 +30,8 @@ interface DepartmentActivityCardProps {
   departmentId?: number;
   /** Rótulo do botão de edição; liderança de grupo vê "Editar escala do grupo". */
   editLabel?: string;
+  /** Abre a prévia de "Repetir a última escala" (atividade futura). */
+  onRepeatLast?: () => void;
   /** Confirmação em um toque na própria lista de pessoas/unidades. */
   onConfirmPerson?: (participationId: number, name: string) => void;
   confirmBusyParticipation?: number | null;
@@ -48,6 +51,7 @@ export default function DepartmentActivityCard({
   canManage,
   departmentId,
   editLabel,
+  onRepeatLast,
   onConfirmPerson,
   confirmBusyParticipation,
   onConfirmGroupAssignment,
@@ -258,12 +262,23 @@ export default function DepartmentActivityCard({
               {t.scheduling.serviceCardOpenActivity}
             </Button>
           )}
+          {canEdit && activity.requires_scale && onRepeatLast ? (
+            <Button
+              onClick={onRepeatLast}
+              leftSection={<IconCopy size={16} aria-hidden="true" />}
+              variant="filled"
+              size="sm"
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.repeatLastScaleAction}
+            </Button>
+          ) : null}
           {canEdit && activity.requires_scale ? (
             <Button
               component={Link}
               href={editHref}
               leftSection={<IconEdit size={16} aria-hidden="true" />}
-              variant="filled"
+              variant={onRepeatLast ? 'default' : 'filled'}
               size="sm"
               style={{ minHeight: 48 }}
             >

@@ -35,6 +35,8 @@ import DepartmentPeopleSection from '../../../components/scheduling/DepartmentPe
 import DepartmentSettingsCard from '../../../components/scheduling/DepartmentSettingsCard';
 import DepartmentStructureCard from '../../../components/scheduling/DepartmentStructureCard';
 import PresenceConfirmationFeedback from '../../../components/scheduling/PresenceConfirmationFeedback';
+import ScaleCopySheet from '../../../components/scheduling/ScaleCopySheet';
+import { copyResultMessage } from '../../../components/scheduling/scaleCopyMessage';
 import usePresenceConfirmation from '../../../components/scheduling/usePresenceConfirmation';
 import MonthStepper from '../../../components/scheduling/MonthStepper';
 import SchedulingEmptyState from '../../../components/scheduling/SchedulingEmptyState';
@@ -86,6 +88,10 @@ export default function EscalaDepartamentoPage() {
     useState<SchedulingCollaborator | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [copyActivity, setCopyActivity] = useState<SchedulingActivity | null>(
+    null,
+  );
+  const [copyNotice, setCopyNotice] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -432,6 +438,15 @@ export default function EscalaDepartamentoPage() {
 
                   <Tabs.Panel value="schedule" pt="md">
                     <Stack gap="md">
+                      {copyNotice ? (
+                        <div
+                          className="sched-context-bar"
+                          role="status"
+                          data-testid="copy-context-band"
+                        >
+                          <p>{copyNotice}</p>
+                        </div>
+                      ) : null}
                       {!denied && department ? (
                         <Group
                           justify="space-between"
@@ -509,6 +524,10 @@ export default function EscalaDepartamentoPage() {
                                   editLabel={isGroupLeader
                                     ? t.scheduling.editGroupScaleAction
                                     : undefined}
+                                  onRepeatLast={() => {
+                                    setCopyNotice('');
+                                    setCopyActivity(activity);
+                                  }}
                                   onConfirmPerson={
                                     confirmation.confirmParticipation
                                   }
@@ -656,6 +675,21 @@ export default function EscalaDepartamentoPage() {
                   departments={[department.id]}
                 />
               ) : null}
+              <ScaleCopySheet
+                opened={copyActivity !== null}
+                activityId={copyActivity?.id ?? 0}
+                activityDate={copyActivity?.date ?? ''}
+                departmentId={departmentId}
+                onClose={() => setCopyActivity(null)}
+                onCopied={(result) => {
+                  setCopyNotice(copyResultMessage(result, {
+                    draft: t.scheduling.copySuccessDraft,
+                    merge: t.scheduling.copySuccessMerge,
+                  }));
+                  setCopyActivity(null);
+                  reload();
+                }}
+              />
             </>
           ) : null}
           <PresenceConfirmationFeedback

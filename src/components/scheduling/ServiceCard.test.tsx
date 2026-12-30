@@ -288,6 +288,49 @@ describe('ServiceCard', () => {
     expect(screen.queryByText('Fora da ordem do culto')).toBeNull();
   });
 
+  it('não duplica o divisor entre liderança e Funções de culto sem ordem unificada', () => {
+    const departmentRole = schedulingActivityFixture.service_roles![0];
+    const memberRole = schedulingActivityFixture.service_roles![1];
+    const activity: SchedulingActivity = {
+      ...schedulingActivityFixture,
+      status: 'OPEN_SLOTS',
+      status_label: 'Escala não montada',
+      departments: [],
+      order_items: [],
+      service_roles: [
+        {
+          ...departmentRole,
+          id: 8,
+          name: 'Dirigente',
+          in_worship_order: false,
+          presentation_order: null,
+        },
+        {
+          ...memberRole,
+          id: 9,
+          name: 'Preletor',
+          target_type: 'MEMBER',
+          person: 'Pessoa Fictícia 6',
+          member_id: 145,
+          manual_name: '',
+          in_worship_order: true,
+          presentation_order: 1,
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <ServiceCard activity={activity} defaultExpanded />,
+    );
+
+    const leadership = screen.getByTestId('worship-leadership');
+    expect(leadership.textContent).toContain('Dirigente');
+    expect(leadership.style.borderBottomWidth).toBe('0px');
+    expect(screen.getByText('Funções de culto')).toBeTruthy();
+    expect(screen.getByText('Preletor')).toBeTruthy();
+    expect(document.querySelector('.sched-service-roles')).toBeTruthy();
+  });
+
   it('confirma grupo-unidade e departamento em um toque no cartão', () => {
     const onConfirmGroupAssignment = vi.fn();
     const onConfirmDepartmentAssignment = vi.fn();

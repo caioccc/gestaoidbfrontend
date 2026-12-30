@@ -34,6 +34,8 @@ export default function EditorActionBar({
   onPublish,
 }: EditorActionBarProps) {
   const { t } = useLanguage();
+  // Rascunho salvo e sem alterações: publicar é a ação primária.
+  const publishPrimary = !isPublished && !dirty;
 
   return (
     <div
@@ -59,7 +61,7 @@ export default function EditorActionBar({
         </Button>
         {!isPublished ? (
           <Button
-            variant="light"
+            variant={publishPrimary ? 'filled' : 'light'}
             onClick={onPublish}
             loading={saving || publishing}
             disabled={!canPublish}
@@ -70,6 +72,7 @@ export default function EditorActionBar({
           </Button>
         ) : null}
         <Button
+          variant={publishPrimary ? 'default' : 'filled'}
           onClick={onSave}
           loading={saving}
           leftSection={<IconCheck size={18} aria-hidden="true" />}

@@ -25,6 +25,9 @@ const apiMocks = vi.hoisted(() => ({
   searchCandidates: vi.fn(),
   confirmOnBehalf: vi.fn(),
   undoConfirmOnBehalf: vi.fn(),
+  copyPreview: vi.fn(),
+  copyCandidates: vi.fn(),
+  copyScale: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
@@ -76,6 +79,9 @@ vi.mock('../../api/scheduling', () => ({
     leaderCandidates: apiMocks.leaderCandidates,
     confirmOnBehalf: apiMocks.confirmOnBehalf,
     undoConfirmOnBehalf: apiMocks.undoConfirmOnBehalf,
+    copyPreview: apiMocks.copyPreview,
+    copyCandidates: apiMocks.copyCandidates,
+    copyScale: apiMocks.copyScale,
   },
   toSchedulingApiError: (error: { status?: number; detail?: string }) => ({
     code: 'scheduling.request_failed',
@@ -111,6 +117,83 @@ describe('página do departamento', () => {
     apiMocks.searchCandidates.mockResolvedValue({
       collaborators: [],
       directory: [],
+    });
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [{
+        id: 1,
+        name: 'Mídia Fictícia',
+        color: '#228be6',
+        positions_count: 1,
+        people_count: 1,
+        items: [{
+          kind: 'team',
+          team: 2,
+          name: 'Câmera',
+          already_present: false,
+          positions_count: 1,
+          people_count: 1,
+          has_group_assignment: false,
+          positions: [{
+            function: 10,
+            function_name: 'Fotografia',
+            required_count: 1,
+            people: ['Pessoa Fictícia'],
+          }],
+        }],
+      }],
+      service_roles: [],
+      skipped: [],
+      has_copyable: true,
+    });
+    apiMocks.copyCandidates.mockResolvedValue({
+      month: '2026-12',
+      latest_id: 41,
+      results: [],
+    });
+    apiMocks.copyScale.mockResolvedValue({
+      id: 7,
+      activity: 101,
+      status: 'DRAFT',
+      status_label: 'Rascunho',
+      version: 0,
+      published_at: null,
+      updated_at: null,
+      exists: true,
+      notes: '',
+      sections: [],
+      service_roles: [],
+      can_manage: true,
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      applied: {
+        created: true,
+        positions: 1,
+        people: 1,
+        group_assignments: 0,
+        department_assignments: 0,
+        service_roles: 0,
+        order_copied: false,
+      },
+      skipped: [],
     });
   });
 
@@ -861,5 +944,123 @@ describe('atividades já realizadas no departamento', () => {
     );
     expect(link.textContent).toContain('Falta 1 pessoa');
     expect(link.textContent).not.toContain('Ciência registrada');
+  });
+});
+
+describe('repetir a última escala no departamento', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.getDepartment.mockResolvedValue(
+      schedulingDepartmentDetailFixture,
+    );
+    apiMocks.overview.mockResolvedValue(schedulingOverviewFixture);
+    apiMocks.searchCandidates.mockResolvedValue({
+      collaborators: [],
+      directory: [],
+    });
+    apiMocks.copyPreview.mockResolvedValue({
+      code: '',
+      has_previous: true,
+      previous: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      can_manage_service_roles: false,
+      departments: [{
+        id: 1,
+        name: 'Mídia Fictícia',
+        color: '#228be6',
+        positions_count: 1,
+        people_count: 1,
+        items: [{
+          kind: 'team',
+          team: 2,
+          name: 'Câmera',
+          already_present: false,
+          positions_count: 1,
+          people_count: 1,
+          has_group_assignment: false,
+          positions: [{
+            function: 10,
+            function_name: 'Fotografia',
+            required_count: 1,
+            people: ['Pessoa Fictícia'],
+          }],
+        }],
+      }],
+      service_roles: [],
+      skipped: [],
+      has_copyable: true,
+    });
+    apiMocks.copyCandidates.mockResolvedValue({
+      month: '2026-12',
+      latest_id: 41,
+      results: [],
+    });
+    apiMocks.copyScale.mockResolvedValue({
+      id: 7,
+      activity: 101,
+      status: 'DRAFT',
+      status_label: 'Rascunho',
+      version: 0,
+      published_at: null,
+      updated_at: null,
+      exists: true,
+      notes: '',
+      sections: [],
+      service_roles: [],
+      can_manage: true,
+      source: {
+        id: 41,
+        title: 'Culto Anterior Fictício',
+        date: '2026-12-07',
+        start_time: '09:00',
+      },
+      applied: {
+        created: true,
+        positions: 1,
+        people: 1,
+        group_assignments: 0,
+        department_assignments: 0,
+        service_roles: 0,
+        order_copied: false,
+      },
+      skipped: [],
+    });
+  });
+
+  it('destaca Repetir no cartão futuro, abre a prévia e mostra a faixa pós-cópia', async () => {
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByText('Culto da Noite Fictício');
+
+    const repeat = screen.getByRole('button', {
+      name: /repetir a última escala/i,
+    });
+    expect(repeat.getAttribute('data-variant')).toBe('filled');
+    const edit = screen.getByRole('link', { name: /editar escala/i });
+    expect(edit.getAttribute('data-variant')).toBe('default');
+
+    fireEvent.click(repeat);
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(apiMocks.copyPreview).toHaveBeenCalledWith(
+      101, 'latest', true,
+    ));
+    await within(dialog).findByText('07/12 · Culto Anterior Fictício');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Copiar$/ }));
+
+    await waitFor(() => expect(apiMocks.copyScale).toHaveBeenCalled());
+    const band = await screen.findByTestId('copy-context-band');
+    expect(band.getAttribute('role')).toBe('status');
+    expect(band.textContent).toContain(
+      'Rascunho criado a partir de 07/12 · Culto Anterior Fictício. Revise as pessoas e publique.',
+    );
   });
 });

@@ -17,6 +17,7 @@ import {
 import {
   IconCalendarEvent,
   IconCheck,
+  IconCopy,
   IconEdit,
   IconPlus,
   IconRefresh,
@@ -33,12 +34,13 @@ import OrderBadge from '../../../components/scheduling/OrderBadge';
 import {
   PendingAcknowledgmentDialog,
 } from '../../../components/scheduling/PendingAcknowledgmentPanel';
+import ScaleCopySheet from '../../../components/scheduling/ScaleCopySheet';
 import ScaleEditor from '../../../components/scheduling/ScaleEditor';
+import { copyResultMessage } from '../../../components/scheduling/scaleCopyMessage';
 import SchedulingActionToast from '../../../components/scheduling/SchedulingActionToast';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
 import ServiceRoleList from '../../../components/scheduling/ServiceRoleList';
 import ServiceRolesEditor, {
-  createEmptyServiceRole,
   serviceRoleDraftsFromView,
   serviceRolePayloads,
   type ServiceRoleDraft,
@@ -139,6 +141,8 @@ export default function EscalaAtividadePage() {
   const [serviceRoleError, setServiceRoleError] = useState('');
   const [savingServiceRoles, setSavingServiceRoles] = useState(false);
   const [editActivityOpen, setEditActivityOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyNotice, setCopyNotice] = useState('');
   const [editRequiresScale, setEditRequiresScale] = useState(true);
   const [savingActivity, setSavingActivity] = useState(false);
   const [editActivityError, setEditActivityError] = useState('');
@@ -343,11 +347,8 @@ export default function EscalaAtividadePage() {
 
   const openServiceRoles = () => {
     if (!activity) return;
-    const drafts = serviceRoleDraftsFromView(activity.service_roles);
     setServiceRoleDrafts(
-      drafts.length > 0
-        ? drafts
-        : [createEmptyServiceRole(t.scheduling.defaultServiceRoleName)],
+      serviceRoleDraftsFromView(activity.service_roles),
     );
     setServiceRoleError('');
     setServiceRolesOpen(true);
@@ -453,6 +454,10 @@ export default function EscalaAtividadePage() {
   const otherOutOfOrderRoles = outOfOrderRoles.filter(
     (role) => !isLeadershipServiceRole(role),
   );
+  const serviceRolesOutsideOrder = [
+    ...leadershipRoles,
+    ...otherOutOfOrderRoles,
+  ];
   const unifiedMomentDeptIds = new Set<number>();
   const firstMomentKeyByDept = new Map<number, string>();
   sequence?.moments.forEach((moment) => {
@@ -1134,6 +1139,19 @@ export default function EscalaAtividadePage() {
                       : t.scheduling.editScaleAction}
                   </Link>
                 ) : null}
+                {activity.requires_scale
+                  && activity.can_manage_scale
+                  && !activity.has_occurred ? (
+                  <button
+                    type="button"
+                    className="sched-btn sched-btn--secondary"
+                    onClick={() => setCopyOpen(true)}
+                    style={{ minHeight: 48 }}
+                  >
+                    <IconCopy size={15} aria-hidden="true" />
+                    {t.scheduling.repeatLastScaleAction}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -1141,6 +1159,15 @@ export default function EscalaAtividadePage() {
           <SchedulingModuleNav />
 
           <Stack gap="md" mt="md">
+            {copyNotice ? (
+              <div
+                className="sched-context-bar"
+                role="status"
+                data-testid="copy-context-band"
+              >
+                <p>{copyNotice}</p>
+              </div>
+            ) : null}
             {loading && !activity ? (
               <div
                 className="sched-skeleton-stack"
@@ -1295,20 +1322,6 @@ export default function EscalaAtividadePage() {
                     )
                   ) : null}
 
-                  {leadershipRoles.length > 0 ? (
-                    <section
-                      className="sched-card"
-                      data-testid="worship-leadership"
-                    >
-                      <div className="sched-card-body">
-                        <ServiceRoleList
-                          roles={leadershipRoles}
-                          withBorder={false}
-                        />
-                      </div>
-                    </section>
-                  ) : null}
-
                   {sequence ? (
                     <>
                       <section
@@ -1317,21 +1330,30 @@ export default function EscalaAtividadePage() {
                         data-testid="worship-order"
                         aria-label={t.scheduling.worshipOrder}
                       >
-                        <div className="sched-card-head">
+                        <div
+                          className="sched-card-head"
+                          style={{ alignItems: 'center', paddingBottom: 6 }}
+                        >
                           <h3 className="sched-card-title">
                             {t.scheduling.worshipOrder}
                           </h3>
-                          {activity.can_manage_service_roles
+                          {activity.requires_scale
+                            && activity.can_manage_scale
                             && !activity.has_occurred ? (
-                            <button
-                              type="button"
+                            <Link
+                              href={editHref}
                               className="sched-btn sched-btn--ghost sched-btn--sm"
-                              onClick={openServiceRoles}
-                              style={{ minHeight: 48, marginLeft: 'auto' }}
+                              style={{
+                                minHeight: 48,
+                                marginLeft: 'auto',
+                                textDecoration: 'none',
+                              }}
                             >
                               <IconEdit size={14} aria-hidden="true" />
-                              {t.scheduling.editServiceRolesAction}
-                            </button>
+                              {effectiveStatus === 'SCALE_NOT_MOUNTED'
+                                ? t.scheduling.manageScaleAction
+                                : t.scheduling.editScaleAction}
+                            </Link>
                           ) : null}
                         </div>
                         <div className="sched-card-body">
@@ -1494,6 +1516,60 @@ export default function EscalaAtividadePage() {
 
                       <section
                         className="sched-card"
+                        data-testid="worship-other-roles"
+                      >
+                        <div
+                          className="sched-card-head"
+                          style={{ alignItems: 'center', paddingBottom: 6 }}
+                        >
+                          <h3 className="sched-card-title">
+                            {t.scheduling.otherServiceRolesTitle}
+                          </h3>
+                          {activity.can_manage_service_roles
+                            && !activity.has_occurred ? (
+                            <button
+                              type="button"
+                              className="sched-btn sched-btn--ghost sched-btn--sm"
+                              onClick={openServiceRoles}
+                              style={{ minHeight: 48, marginLeft: 'auto' }}
+                            >
+                              <IconEdit size={14} aria-hidden="true" />
+                              {t.scheduling.editServiceRolesAction}
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="sched-card-body">
+                          {serviceRolesOutsideOrder.length > 0 ? (
+                            <>
+                              <p
+                                className="sched-meta"
+                                style={{ margin: 0 }}
+                              >
+                                {t.scheduling.otherServiceRolesHelp}
+                              </p>
+                              <ServiceRoleList
+                                roles={serviceRolesOutsideOrder}
+                                withBorder={false}
+                              />
+                            </>
+                          ) : (
+                            <div
+                              className="sched-empty-state"
+                              data-testid="service-roles-outside-empty"
+                            >
+                              <p className="sched-empty-title">
+                                {t.scheduling.serviceRoleOutsideEmptyTitle}
+                              </p>
+                              <p className="sched-empty-text">
+                                {t.scheduling.serviceRoleOutsideEmptyText}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+
+                      <section
+                        className="sched-card"
                         data-testid="worship-other-outside"
                       >
                         <div className="sched-card-head">
@@ -1502,15 +1578,8 @@ export default function EscalaAtividadePage() {
                           </h3>
                         </div>
                         <div className="sched-card-body">
-                          {sequence.fallbackDepartments.length > 0
-                            || otherOutOfOrderRoles.length > 0 ? (
+                          {sequence.fallbackDepartments.length > 0 ? (
                             <>
-                              {otherOutOfOrderRoles.length > 0 ? (
-                                <ServiceRoleList
-                                  roles={otherOutOfOrderRoles}
-                                  withBorder={false}
-                                />
-                              ) : null}
                               {sequence.fallbackDepartments.map((entry) => (
                                 <div
                                   key={entry.department.id}
@@ -1827,6 +1896,24 @@ export default function EscalaAtividadePage() {
             target={absenceTarget}
             onClose={() => setAbsenceTarget(null)}
             onSubmit={submitAbsence}
+          />
+
+          <ScaleCopySheet
+            opened={copyOpen}
+            activityId={activity?.id ?? 0}
+            activityDate={activity?.date ?? ''}
+            departmentId={
+              Number.isFinite(fromDepartmentId) ? fromDepartmentId : null
+            }
+            onClose={() => setCopyOpen(false)}
+            onCopied={(result) => {
+              setCopyNotice(copyResultMessage(result, {
+                draft: t.scheduling.copySuccessDraft,
+                merge: t.scheduling.copySuccessMerge,
+              }));
+              setCopyOpen(false);
+              setReloadKey((value) => value + 1);
+            }}
           />
         </Container>
       </Layout>
