@@ -1,6 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { renderWithProviders } from '../../test/renderWithProviders';
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { LanguageProvider } from '../../i18n';
 import { firstFieldError } from '../../utils/apiError';
 
 const batchReportPdf = vi.hoisted(() => vi.fn());
@@ -24,6 +26,16 @@ vi.mock('../../hooks/useFeedback', () => ({
 }));
 
 import CFOStudentBatchReportModal from './CFOStudentBatchReportModal';
+
+// Desativa transições do Mantine (botão de download e modal) no teste:
+// timers pendentes podem disparar após o desmonte do ambiente jsdom.
+function renderWithProviders(ui: React.ReactElement) {
+  return render(
+    <MantineProvider env="test">
+      <LanguageProvider>{ui}</LanguageProvider>
+    </MantineProvider>,
+  );
+}
 
 const defaultProps = {
   opened: true,

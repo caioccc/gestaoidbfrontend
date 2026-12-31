@@ -217,4 +217,36 @@ describe('MonthlyScaleImage', () => {
         HTMLButtonElement).disabled,
     ).toBe(true);
   });
+
+  it('trata mês sem atividades e permite desmarcar a última atividade', () => {
+    const empty = renderWithProviders(
+      <MonthlyScaleImage
+        preview={{ ...schedulingExportPreviewFixture, activities: [] }}
+      />,
+    );
+    expect(screen.getByText('Nenhuma atividade neste mês')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', {
+        name: 'Selecionar todas',
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: /baixar imagem/i }) as
+        HTMLButtonElement).disabled,
+    ).toBe(true);
+    empty.unmount();
+
+    renderWithProviders(
+      <MonthlyScaleImage preview={schedulingExportPreviewFixture} />,
+    );
+    const first = screen.getByRole('checkbox', {
+      name: 'Culto da Noite Fictício',
+    }) as HTMLInputElement;
+    expect(first.checked).toBe(true);
+    fireEvent.click(first);
+    expect(first.checked).toBe(false);
+    expect(screen.getByText(
+      'Selecione ao menos uma atividade para gerar a imagem.',
+    )).toBeTruthy();
+  });
 });

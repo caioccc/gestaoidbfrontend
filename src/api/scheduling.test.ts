@@ -60,6 +60,43 @@ describe('cliente de API de escalas', () => {
     });
   });
 
+  it('cobre payloads aninhados, vazios e erros sem resposta no envelope seguro', () => {
+    const noResponse = new axios.AxiosError('rede', 'ERR_NETWORK');
+    expect(toSchedulingApiError(noResponse)).toEqual({
+      code: 'scheduling.request_failed',
+      detail: 'Não foi possível concluir a operação.',
+      status: null,
+    });
+
+    const nestedError = new axios.AxiosError('bad', 'ERR_BAD_REQUEST');
+    nestedError.response = {
+      data: ['  ', [{ nested: ['Mensagem aninhada.'] }]],
+      status: 400,
+      statusText: 'Bad Request',
+      headers: {},
+      config: {} as never,
+    };
+    expect(toSchedulingApiError(nestedError)).toEqual({
+      code: 'scheduling.request_failed',
+      detail: 'Mensagem aninhada.',
+      status: 400,
+    });
+
+    const emptyError = new axios.AxiosError('bad', 'ERR_BAD_REQUEST');
+    emptyError.response = {
+      data: { code: 123, detail: 456, entries: ['', [], {}] },
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      headers: {},
+      config: {} as never,
+    };
+    expect(toSchedulingApiError(emptyError)).toEqual({
+      code: 'scheduling.request_failed',
+      detail: 'Não foi possível concluir a operação.',
+      status: 422,
+    });
+  });
+
   it('normaliza listas paginadas e arrays', () => {
     expect(schedulingListItems([1, 2])).toEqual([1, 2]);
     expect(

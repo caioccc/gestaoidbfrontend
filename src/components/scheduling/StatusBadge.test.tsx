@@ -119,4 +119,11 @@ describe('StatusBadge', () => {
       unmount();
     });
   });
+
+  it('aceita tamanho pequeno', () => {
+    const { container } = renderWithProviders(
+      <StatusBadge status="READY" size="sm" />,
+    );
+    expect(container.querySelector('.sched-status--sm')).toBeTruthy();
+  });
 });

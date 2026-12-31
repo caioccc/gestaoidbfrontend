@@ -141,4 +141,88 @@ describe('SummaryStrip', () => {
     expect(text).not.toMatch(/equipe incompleta/i);
     expect(text).not.toMatch(/à frente/i);
   });
+
+  it('usa o alvo interno e rola até o elemento quando ele existe', () => {
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <>
+        <div id="alvo-rolagem">Alvo</div>
+        <SummaryStrip
+          message="Resumo"
+          items={[{
+            label: 'Ir para o alvo',
+            targetId: 'alvo-rolagem',
+            onClick: onSelect,
+          }]}
+          link={{
+            label: 'Link com alvo',
+            targetId: 'alvo-rolagem',
+          }}
+        />
+      </>,
+    );
+    const alvo = document.getElementById('alvo-rolagem') as HTMLElement;
+    const scrollIntoView = vi.fn();
+    alvo.scrollIntoView = scrollIntoView;
+    const link = screen.getByRole('link', { name: 'Link com alvo' });
+    expect(link.getAttribute('href')).toBe('#alvo-rolagem');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ir para o alvo' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  it('trata alvo ausente ou sem scrollIntoView e mantém href externo', () => {
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <SummaryStrip
+        message="Resumo"
+        items={[
+          { label: 'Sem alvo', targetId: 'nao-existe' },
+          {
+            label: 'Com href e alvo',
+            href: '/escalas',
+            targetId: 'nao-existe',
+            onClick: onSelect,
+          },
+          { label: 'Sem ação' },
+        ]}
+      />,
+    );
+
+    expect(fireEvent.click(
+      screen.getByRole('link', { name: 'Sem alvo' }),
+    )).toBe(false);
+    expect(fireEvent.click(
+      screen.getByRole('link', { name: 'Com href e alvo' }),
+    )).toBe(true);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Sem ação')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Sem ação' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sem ação' })).toBeNull();
+  });
+
+  it('cai para texto no moreLabel sem ação e aceita classe/rótulo/neutro padrão', () => {
+    const { container } = renderWithProviders(
+      <SummaryStrip
+        message="Resumo neutro"
+        moreLabel="mais itens"
+        className="classe-extra"
+        ariaLabel="Resumo da agenda"
+      />,
+    );
+    expect(screen.getByRole('status', { name: 'Resumo da agenda' }))
+      .toBeTruthy();
+    expect(container.querySelector('.sched-summary--neutral')).toBeTruthy();
+    expect(container.querySelector('.classe-extra')).toBeTruthy();
+    expect(screen.getByText('mais itens')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'mais itens' }),
+    ).toBeNull();
+  });
 });
