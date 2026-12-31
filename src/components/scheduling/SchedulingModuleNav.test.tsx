@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import {
@@ -35,9 +35,27 @@ vi.mock('next/link', async () => {
   };
 });
 
+const authState = vi.hoisted(() => ({
+  current: null as { is_staff?: boolean; role?: string | null } | null,
+}));
+
+vi.mock('../../contexts/AuthContext', async (importOriginal) => {
+  const original = await importOriginal<
+    typeof import('../../contexts/AuthContext')
+  >();
+  return {
+    ...original,
+    useAuth: () => ({ user: authState.current }),
+  };
+});
+
 import SchedulingModuleNav from './SchedulingModuleNav';
 
 describe('SchedulingModuleNav', () => {
+  beforeEach(() => {
+    authState.current = null;
+  });
+
   it('oferece navegação textual com os destinos do módulo', () => {
     renderWithProviders(<SchedulingModuleNav departmentId={3} />);
 
@@ -193,5 +211,29 @@ describe('SchedulingModuleNav', () => {
     expect(mobileNav.style.bottom).toBe('0px');
     expect(mobileNav.style.left).toBe('0px');
     expect(mobileNav.style.right).toBe('0px');
+  });
+
+  it('mostra Configurações apenas para a gestão da igreja', () => {
+    authState.current = { is_staff: false, role: 'SECRETARIA' };
+    const first = renderWithProviders(<SchedulingModuleNav />);
+    const navigation = screen.getByRole('navigation', {
+      name: /Navegação de escalas/i,
+    });
+    expect(
+      within(navigation).getByRole('link', { name: /Configurações/i })
+        .getAttribute('href'),
+    ).toBe('/escalas/configuracoes');
+    first.unmount();
+
+    authState.current = { is_staff: false, role: 'MEMBRO' };
+    renderWithProviders(<SchedulingModuleNav />);
+    const memberNavigation = screen.getByRole('navigation', {
+      name: /Navegação de escalas/i,
+    });
+    expect(
+      within(memberNavigation).queryByRole('link', {
+        name: /Configurações/i,
+      }),
+    ).toBeNull();
   });
 });

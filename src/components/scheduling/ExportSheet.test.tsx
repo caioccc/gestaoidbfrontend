@@ -397,4 +397,29 @@ describe('ExportSheet', () => {
     expect(screen.getByAltText('Logo da igreja')).toBeTruthy();
     expect(screen.queryByText(/O Senhor é meu pastor/)).toBeNull();
   });
+
+  it('mantém a identidade da igreja e não exibe telefone nem motivo', async () => {
+    mocks.exportPreview.mockResolvedValue({
+      ...schedulingExportPreviewFixture,
+      activities: schedulingExportPreviewFixture.activities.map((activity) => ({
+        ...activity,
+        phone: '(83) 99999-0000',
+        reason_text: 'Motivo sigiloso que não pode aparecer',
+      })),
+    });
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    expect(await screen.findByText(/O Senhor é meu pastor/)).toBeTruthy();
+    expect(screen.getByText('IF')).toBeTruthy();
+    expect(screen.getByAltText('QR da escala oficial')).toBeTruthy();
+    expect(screen.queryByText(/99999-0000/)).toBeNull();
+    expect(screen.queryByText(/Motivo sigiloso/)).toBeNull();
+  });
 });

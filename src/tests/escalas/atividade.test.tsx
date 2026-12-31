@@ -24,6 +24,7 @@ const apiMocks = vi.hoisted(() => ({
   copyCandidates: vi.fn(),
   copyScale: vi.fn(),
   useScaleCandidates: vi.fn(),
+  getAbsenceNoticeReason: vi.fn(),
 }));
 
 const routerState = vi.hoisted(() => ({
@@ -75,6 +76,7 @@ vi.mock('../../api/scheduling', () => ({
     copyCandidates: apiMocks.copyCandidates,
     copyScale: apiMocks.copyScale,
     useScaleCandidates: apiMocks.useScaleCandidates,
+    getAbsenceNoticeReason: apiMocks.getAbsenceNoticeReason,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -2000,4 +2002,52 @@ describe('funções de culto na atividade', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+
+  it('abre o motivo sob demanda na linha de quem tem ausência com motivo', async () => {
+    const basePerson = (
+      schedulingActivityDetailFixture.departments[0].positions[0].people[0]
+    );
+    const detail = {
+      ...schedulingActivityDetailFixture,
+      departments: [
+        {
+          ...schedulingActivityDetailFixture.departments[0],
+          positions: [
+            {
+              ...schedulingActivityDetailFixture.departments[0].positions[0],
+              people: [
+                {
+                  ...basePerson,
+                  status: 'ABSENCE_NOTICED',
+                  status_label: 'Ausência avisada',
+                  absence_notice_id: 33,
+                  has_reason: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    apiMocks.getActivity.mockResolvedValue(detail);
+    apiMocks.getAbsenceNoticeReason.mockResolvedValue({
+      id: 33,
+      reason_text: 'Motivo fictício do detalhe.',
+      has_reason: true,
+    });
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const reasonButton = await screen.findByRole('button', {
+      name: /Ver motivo: Pessoa Fictícia/i,
+    });
+    expect(hasMinimumTouchTarget(reasonButton)).toBe(true);
+    expect(apiMocks.getAbsenceNoticeReason).not.toHaveBeenCalled();
+
+    fireEvent.click(reasonButton);
+
+    expect(await screen.findByText('Motivo fictício do detalhe.'))
+      .toBeTruthy();
+    expect(apiMocks.getAbsenceNoticeReason).toHaveBeenCalledWith(33);
+  });
 });

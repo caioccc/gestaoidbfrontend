@@ -9,6 +9,7 @@ import {
 
 const apiMocks = vi.hoisted(() => ({
   listAbsenceNotices: vi.fn(),
+  getAbsenceNoticeReason: vi.fn(),
 }));
 
 const routerState = vi.hoisted(() => ({
@@ -45,6 +46,7 @@ vi.mock('../../components/Layout', () => ({
 vi.mock('../../api/scheduling', () => ({
   schedulingApi: {
     listAbsenceNotices: apiMocks.listAbsenceNotices,
+    getAbsenceNoticeReason: apiMocks.getAbsenceNoticeReason,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -141,6 +143,11 @@ describe('página Avisos', () => {
       next: null,
       previous: null,
       results: [NOTICE_PARTICIPATION, NOTICE_GROUP, NOTICE_CLOSED],
+    });
+    apiMocks.getAbsenceNoticeReason.mockResolvedValue({
+      id: 1,
+      reason_text: 'Motivo fictício revelado sob demanda.',
+      has_reason: true,
     });
   });
 
@@ -301,5 +308,29 @@ describe('página Avisos', () => {
       name: /^Avisos$/i,
     });
     expect(notices.getAttribute('href')).toBe('/escalas/avisos?entry=member');
+  });
+
+  it('abre o motivo sob demanda somente para quem tem permissão', async () => {
+    renderWithProviders(<AvisosEscalasPage />);
+
+    const items = await screen.findAllByRole('listitem');
+    const reasonButton = within(items[0]).getByRole('button', {
+      name: /ver motivo/i,
+    });
+    expect(hasMinimumTouchTarget(reasonButton)).toBe(true);
+    expect(apiMocks.getAbsenceNoticeReason).not.toHaveBeenCalled();
+    expect(
+      within(items[1]).queryByRole('button', { name: /ver motivo/i }),
+    ).toBeNull();
+
+    fireEvent.click(reasonButton);
+
+    expect(apiMocks.getAbsenceNoticeReason).toHaveBeenCalledWith(1);
+    expect(
+      await screen.findByText('Motivo fictício revelado sob demanda.'),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: /Motivo da ausência/i }),
+    ).toBeTruthy();
   });
 });

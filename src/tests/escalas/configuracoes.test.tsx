@@ -1,7 +1,13 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import { hasMinimumTouchTarget } from '../../test/schedulingA11y';
+
+const apiMocks = vi.hoisted(() => ({
+  getSettings: vi.fn(),
+  updateSettings: vi.fn(),
+}));
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
@@ -30,16 +36,141 @@ vi.mock('../../components/AuthGuard', () => ({
 vi.mock('../../components/Layout', () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('../../components/scheduling/ScopeManager', () => ({
+  default: () => <div data-testid="scope-manager-stub">Escopos</div>,
+}));
+vi.mock('../../api/scheduling', () => ({
+  schedulingApi: apiMocks,
+  toSchedulingApiError: (error: { status?: number; detail?: string } | null) => ({
+    code: error?.status === 403
+      ? 'scheduling.scope_denied'
+      : 'scheduling.request_failed',
+    detail: error?.detail ?? 'Não foi possível concluir a operação.',
+    status: error?.status ?? null,
+  }),
+}));
 
 import ConfiguracoesEscalasPage from '../../pages/escalas/configuracoes';
 
+const SETTINGS_FIXTURE = {
+  pdf_columns: [
+    { key: 'date', label: 'Data', visible: true, order: 0 },
+    { key: 'time', label: 'Horário', visible: true, order: 1 },
+    { key: 'activity', label: 'Atividade', visible: false, order: 2 },
+  ],
+  verse: 'O Senhor é meu pastor (fictício).',
+  verse_reference: 'Sl 23:1',
+  verse_translation: 'Tradução Fictícia',
+  footer_message: 'Mensagem fictícia.',
+  contact_text: 'Secretaria: (83) 0000-0000',
+  confirmation_required_default: true,
+  updated_at: '2026-12-20T12:00:00Z',
+};
+
 describe('página Configurações de escalas', () => {
-  it('mostra o cabeçalho e o estado vazio', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.getSettings.mockResolvedValue(SETTINGS_FIXTURE);
+    apiMocks.updateSettings.mockImplementation(
+      (payload: Record<string, unknown>) => Promise.resolve({
+        ...SETTINGS_FIXTURE,
+        ...payload,
+      }),
+    );
+  });
+
+  it('mostra o cabeçalho e carrega o formulário da igreja', async () => {
     renderWithProviders(<ConfiguracoesEscalasPage />);
 
     expect(
       screen.getByRole('heading', { name: /Configurações/i }),
     ).toBeTruthy();
-    expect(screen.getByText('Nada por aqui ainda')).toBeTruthy();
+    expect(
+      (await screen.findByLabelText(/Versículo/i) as HTMLInputElement).value,
+    ).toBe('O Senhor é meu pastor (fictício).');
+    expect(
+      (screen.getByLabelText(/Contato institucional/i) as HTMLInputElement)
+        .value,
+    ).toBe('Secretaria: (83) 0000-0000');
+    expect(screen.getByLabelText(/Referência/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Tradução/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Mensagem do rodapé/i)).toBeTruthy();
+    expect(
+      screen.getByLabelText(/Confirmação obrigatória por padrão/i),
+    ).toBeTruthy();
+    expect(screen.getByText('Data')).toBeTruthy();
+    expect(screen.getByText('Atividade')).toBeTruthy();
+    expect(screen.getByTestId('scope-manager-stub')).toBeTruthy();
+    const save = screen.getByRole('button', { name: /Salvar configurações/i });
+    expect(hasMinimumTouchTarget(save)).toBe(true);
+  });
+
+  it('salva textos e colunas do PDF com a ordem e visibilidade atuais', async () => {
+    renderWithProviders(<ConfiguracoesEscalasPage />);
+    await screen.findByLabelText(/Versículo/i);
+
+    fireEvent.change(screen.getByLabelText(/Versículo/i), {
+      target: { value: 'Texto revisado fictício.' },
+    });
+    fireEvent.change(screen.getByLabelText(/Contato institucional/i), {
+      target: { value: 'Secretaria: (83) 0000-1111' },
+    });
+    fireEvent.click(screen.getByLabelText(/Mostrar Situação/i));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Mover Data para baixo/i }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Salvar configurações/i }),
+    );
+
+    await waitFor(() => {
+      expect(apiMocks.updateSettings).toHaveBeenCalledTimes(1);
+    });
+    const payload = apiMocks.updateSettings.mock.calls[0][0];
+    expect(payload.verse).toBe('Texto revisado fictício.');
+    expect(payload.contact_text).toBe('Secretaria: (83) 0000-1111');
+    expect(payload.verse_reference).toBe('Sl 23:1');
+    expect(payload.verse_translation).toBe('Tradução Fictícia');
+    expect(payload.footer_message).toBe('Mensagem fictícia.');
+    expect(payload.confirmation_required_default).toBe(true);
+    expect(payload.pdf_columns).toEqual([
+      { key: 'time', label: 'Horário', visible: true, order: 0 },
+      { key: 'date', label: 'Data', visible: true, order: 1 },
+      { key: 'activity', label: 'Atividade', visible: false, order: 2 },
+      { key: 'departments', label: 'Departamentos e funções', visible: false, order: 3 },
+      { key: 'service_roles', label: 'Funções de culto', visible: false, order: 4 },
+      { key: 'status', label: 'Situação', visible: true, order: 5 },
+    ]);
+    expect(await screen.findByText('Configurações salvas.')).toBeTruthy();
+  });
+
+  it('mostra mensagem calma quando o usuário não gerencia a igreja', async () => {
+    apiMocks.getSettings.mockRejectedValue({ status: 403 });
+
+    renderWithProviders(<ConfiguracoesEscalasPage />);
+
+    expect(
+      await screen.findByText(/ficam com a gestão da igreja/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /Salvar configurações/i }),
+    ).toBeNull();
+    expect(screen.queryByTestId('scope-manager-stub')).toBeNull();
+  });
+
+  it('mostra erro calmo ao falhar o salvamento e mantém o formulário', async () => {
+    apiMocks.updateSettings.mockRejectedValue({
+      status: 400,
+      detail: 'Coluna do PDF inválida.',
+    });
+
+    renderWithProviders(<ConfiguracoesEscalasPage />);
+    await screen.findByLabelText(/Versículo/i);
+    fireEvent.click(
+      screen.getByRole('button', { name: /Salvar configurações/i }),
+    );
+
+    expect(await screen.findByText('Coluna do PDF inválida.')).toBeTruthy();
+    expect(screen.getByLabelText(/Versículo/i)).toBeTruthy();
   });
 });

@@ -350,4 +350,101 @@ describe('cliente de API de escalas', () => {
       { params: undefined },
     );
   });
+
+  it('consulta o motivo da ausência no endpoint do contrato', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.get.mockResolvedValue({
+      data: { id: 12, reason_text: 'Fictício', has_reason: true },
+    });
+
+    const reason = await schedulingApi.getAbsenceNoticeReason(12);
+
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/absence-notices/12/reason/',
+      { params: undefined },
+    );
+    expect(reason.reason_text).toBe('Fictício');
+  });
+
+  it('lista e altera escopos nos endpoints de departamento e setor', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.get.mockResolvedValue({ data: [] });
+    client.post.mockResolvedValue({ data: { id: 1 } });
+    client.patch.mockResolvedValue({ data: { id: 1 } });
+    client.delete.mockResolvedValue({ data: undefined });
+
+    await schedulingApi.listDepartmentRoles();
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/department-roles/',
+      { params: undefined },
+    );
+    await schedulingApi.createDepartmentRole({
+      department: 3, user: 2, role: 'LEADER',
+    });
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/department-roles/',
+      { department: 3, user: 2, role: 'LEADER' },
+    );
+    await schedulingApi.updateDepartmentRole(1, { is_active: false });
+    expect(client.patch).toHaveBeenCalledWith(
+      '/api/scheduling/department-roles/1/',
+      { is_active: false },
+    );
+    await schedulingApi.deleteDepartmentRole(1);
+    expect(client.delete).toHaveBeenCalledWith(
+      '/api/scheduling/department-roles/1/',
+    );
+
+    await schedulingApi.listSectorRoles();
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/sector-roles/',
+      { params: undefined },
+    );
+    await schedulingApi.createSectorRole({
+      sector: 5, user: 2, role: 'COORDINATOR',
+    });
+    expect(client.post).toHaveBeenCalledWith(
+      '/api/scheduling/sector-roles/',
+      { sector: 5, user: 2, role: 'COORDINATOR' },
+    );
+    await schedulingApi.updateSectorRole(4, { is_active: true });
+    expect(client.patch).toHaveBeenCalledWith(
+      '/api/scheduling/sector-roles/4/',
+      { is_active: true },
+    );
+    await schedulingApi.deleteSectorRole(4);
+    expect(client.delete).toHaveBeenCalledWith(
+      '/api/scheduling/sector-roles/4/',
+    );
+
+    await schedulingApi.listScopeUsers();
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/scope-users/',
+      { params: undefined },
+    );
+  });
+
+  it('exporta a própria escala no endpoint alinhado ao contrato', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    client.get.mockResolvedValue({
+      data: {
+        text: 'MINHA ESCALA',
+        version: 2,
+        updated_at: '2026-12-20T12:00:00Z',
+        official_url: 'https://exemplo.invalid/escalas',
+        church_name: 'Igreja Fictícia',
+        logo_url: null,
+        participations: [],
+      },
+    });
+
+    const result = await schedulingApi.myScheduleExport();
+
+    expect(client.get).toHaveBeenCalledWith(
+      '/api/scheduling/my-schedule/export/',
+      { params: undefined },
+    );
+    expect(result.version).toBe(2);
+    expect(result.participations).toEqual([]);
+  });
 });
