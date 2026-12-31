@@ -688,6 +688,15 @@ describe('editor da escala na página da atividade', () => {
     expect(screen.getByTestId('group-block-2')).toBeTruthy();
     expect(screen.getByTestId('group-block-3')).toBeTruthy();
     expect(screen.getByTestId('group-block-none')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('group-block-2')).getByText('Câmera'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('group-block-3')).getByText('Som'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('group-block-none')).getByText('Sem grupo'),
+    ).toBeTruthy();
 
     fireEvent.click(
       within(screen.getByTestId('group-block-2')).getByRole('button', {

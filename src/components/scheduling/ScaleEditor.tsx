@@ -2171,7 +2171,6 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                       <>
                         {ungroupedBlock ? (
                           <GroupBlockEditor
-                            embedded
                             group={{
                               team: null,
                               name: t.scheduling.teamOptional,
@@ -2234,7 +2233,6 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                         {departmentTeamBlocks.map((block) => (
                           <GroupBlockEditor
                             key={block.key}
-                            embedded
                             group={{
                               team: block.team,
                               name: block.name,
