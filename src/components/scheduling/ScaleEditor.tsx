@@ -396,6 +396,10 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
     const [expandedRoleKey, setExpandedRoleKey] = useState<string | null>(
       null,
     );
+    const [roleOrderSnapshot, setRoleOrderSnapshot] = useState<{
+      key: string;
+      inWorshipOrder: boolean;
+    } | null>(null);
     const [roleErrors, setRoleErrors] = useState<Record<string, string>>({});
     const [addPanelOpen, setAddPanelOpen] = useState(false);
     const [announcement, setAnnouncement] = useState('');
@@ -513,6 +517,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       setRoleDrafts(drafts);
       setSavedRoleDrafts(cloneRoles(drafts));
       setRolesBaseline(rolesFingerprint(drafts));
+      setRoleOrderSnapshot(null);
       const resolvedKeys = resolveOrderedKeys(
         mapped, drafts, initialOrderKeys,
       );
@@ -581,6 +586,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       setRoleDrafts(currentDrafts);
       setSavedRoleDrafts(cloneRoles(currentDrafts));
       setRolesBaseline(rolesFingerprint(currentDrafts));
+      setRoleOrderSnapshot(null);
       const departmentIds = Array.from(
         new Set(mapped.map((section) => section.departmentId)),
       );
@@ -693,6 +699,16 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activity.id]);
 
+    const displayRoleDrafts = useMemo(() => (
+      roleOrderSnapshot
+        ? roleDrafts.map((role) => (
+          role.key === roleOrderSnapshot.key
+            ? { ...role, inWorshipOrder: roleOrderSnapshot.inWorshipOrder }
+            : role
+        ))
+        : roleDrafts
+    ), [roleDrafts, roleOrderSnapshot]);
+
     const resolvedMoments = useMemo<ResolvedMoment[]>(() => {
       const teamNames = new Map<number, string>();
       departments.forEach((department) => {
@@ -708,7 +724,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           }
         });
       });
-      const keys = resolveOrderedKeys(sections, roleDrafts, orderKeys);
+      const keys = resolveOrderedKeys(sections, displayRoleDrafts, orderKeys);
       return keys.map((key, index) => {
         if (key.startsWith('TEAM:')) {
           const teamId = Number(key.slice(5));
@@ -722,7 +738,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           };
         }
         const roleKey = key.slice(5);
-        const draft = roleDrafts.find((role) => role.key === roleKey);
+        const draft = displayRoleDrafts.find((role) => role.key === roleKey);
         return {
           key,
           kind: 'SERVICE_ROLE' as const,
@@ -732,7 +748,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           order: index + 1,
         };
       });
-    }, [sections, roleDrafts, orderKeys, departments, t]);
+    }, [sections, displayRoleDrafts, orderKeys, departments, t]);
 
     const resolvedKeys = resolvedMoments.map((moment) => moment.key);
     const momentOrderByKey = useMemo(() => {
@@ -848,6 +864,9 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
     const scaleDirty = canManageScale && (
       sectionFingerprint(sections) !== baseline
       || orderFingerprint(resolvedKeys) !== orderBaseline
+      || orderFingerprint(
+        resolveOrderedKeys(sections, roleDrafts, orderKeys),
+      ) !== orderBaseline
     );
     const rolesDirty = canManageRoles
       && rolesFingerprint(roleDrafts) !== rolesBaseline;
@@ -1085,17 +1104,6 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         role.key === roleKey ? updated : role
       )));
       if (currentRole.inWorshipOrder !== updated.inWorshipOrder) {
-        if (updated.inWorshipOrder) {
-          setOrderKeys((keys) => (
-            keys.includes(`ROLE:${roleKey}`)
-              ? keys
-              : [...keys, `ROLE:${roleKey}`]
-          ));
-        } else {
-          setOrderKeys((keys) => keys.filter(
-            (key) => key !== `ROLE:${roleKey}`,
-          ));
-        }
         setAnnouncement('');
       }
       setRoleErrors((current) => {
@@ -1134,7 +1142,12 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         }
       });
       setRoleErrors(errors);
-      if (firstInvalid) setExpandedRoleKey(firstInvalid);
+      if (firstInvalid && expandedRoleKey !== firstInvalid) {
+        const invalidRole = roleDrafts.find(
+          (role) => role.key === firstInvalid,
+        );
+        if (invalidRole) openRoleEditor(invalidRole);
+      }
       return firstInvalid;
     };
 
@@ -1248,6 +1261,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           setSavedMessage(t.scheduling.serviceRolesSaved);
         }
         onSaved?.();
+        setRoleOrderSnapshot(null);
         return true;
       } catch (saveError) {
         const normalized = toSchedulingApiError(saveError);
@@ -1309,6 +1323,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       setOrderKeys([...savedOrderKeys]);
       setRoleDrafts(cloneRoles(savedRoleDrafts));
       setExpandedRoleKey(null);
+      setRoleOrderSnapshot(null);
       setRoleErrors({});
       setPicker(null);
       setError('');
@@ -1443,6 +1458,19 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       addRoleDraft({ name, inWorshipOrder, targetType });
     };
 
+    const openRoleEditor = (role: ServiceRoleDraft) => {
+      if (
+        expandedRoleKey !== role.key
+        || roleOrderSnapshot?.key !== role.key
+      ) {
+        setRoleOrderSnapshot({
+          key: role.key,
+          inWorshipOrder: role.inWorshipOrder,
+        });
+      }
+      setExpandedRoleKey(role.key);
+    };
+
     const closeRoleEditor = (role: ServiceRoleDraft) => {
       const name = role.name.trim();
       if (!name) {
@@ -1469,6 +1497,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         delete next[role.key];
         return next;
       });
+      setRoleOrderSnapshot(null);
       setExpandedRoleKey(null);
     };
 
@@ -1500,6 +1529,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           (key) => key !== `ROLE:${removeTarget.roleKey}`,
         ));
         if (expandedRoleKey === removeTarget.roleKey) {
+          setRoleOrderSnapshot(null);
           setExpandedRoleKey(null);
         }
       }
@@ -1841,7 +1871,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
               if (expanded) {
                 closeRoleEditor(draft);
               } else {
-                setExpandedRoleKey(draft.key);
+                openRoleEditor(draft);
               }
             }
             : undefined}
@@ -1955,7 +1985,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       );
     };
 
-    const outOfOrderRoles = roleDrafts.filter(
+    const outOfOrderRoles = displayRoleDrafts.filter(
       (role) => !role.inWorshipOrder,
     );
     const inScaleDepartmentIds = new Set(
@@ -2027,37 +2057,54 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                 <p className="sched-role-title" style={{ margin: 0 }}>
                   {t.scheduling.outsideOrderSubtitle}
                 </p>
-                {outOfOrderRoles.map((draft) => renderRoleRow(draft, null))}
+                {outOfOrderRoles.map((display) => {
+                  const draft = roleDrafts.find(
+                    (role) => role.key === display.key,
+                  ) ?? display;
+                  return renderRoleRow(draft, null);
+                })}
               </div>
             ) : null}
 
             {resolvedMoments.length > 0 ? (
-              canReorder ? (
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
+              <div
+                className="sched-order-section"
+                data-testid="editor-order-section"
+              >
+                <p
+                  className="sched-role-title"
+                  data-testid="editor-order-subtitle"
+                  style={{ margin: 0 }}
                 >
-                  <SortableContext
-                    items={resolvedKeys}
-                    strategy={verticalListSortingStrategy}
+                  {t.scheduling.orderSubtitle}
+                </p>
+                {canReorder ? (
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
                   >
-                    <div
-                      className="sched-moment-list"
-                      data-testid="editor-moment-list"
+                    <SortableContext
+                      items={resolvedKeys}
+                      strategy={verticalListSortingStrategy}
                     >
-                      {resolvedMoments.map(renderMoment)}
-                    </div>
-                  </SortableContext>
-                </DndContext>
-              ) : (
-                <div
-                  className="sched-moment-list"
-                  data-testid="editor-moment-list"
-                >
-                  {resolvedMoments.map(renderMoment)}
-                </div>
-              )
+                      <div
+                        className="sched-moment-list"
+                        data-testid="editor-moment-list"
+                      >
+                        {resolvedMoments.map(renderMoment)}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                ) : (
+                  <div
+                    className="sched-moment-list"
+                    data-testid="editor-moment-list"
+                  >
+                    {resolvedMoments.map(renderMoment)}
+                  </div>
+                )}
+              </div>
             ) : (
               <p className="sched-meta" style={{ margin: 0 }}>
                 {t.scheduling.worshipMomentsEmptyTitle}

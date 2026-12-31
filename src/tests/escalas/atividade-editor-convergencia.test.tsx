@@ -359,7 +359,7 @@ describe('editor convergente na página da atividade', () => {
     const editor = await screen.findByTestId('service-role-inline-editor');
     expect(within(editor).getByDisplayValue('Preletor')).toBeTruthy();
     expect(within(editor).getByRole('switch', {
-      name: /Faz parte dos Momentos do culto/i,
+      name: /Entra na ordem do culto/i,
     })).toHaveProperty('checked', true);
 
     fireEvent.change(within(editor).getByLabelText('Buscar pessoa da igreja'), {
@@ -465,7 +465,7 @@ describe('editor convergente na página da atividade', () => {
     )).toBeTruthy();
   });
 
-  it('switch Faz parte dos Momentos do culto move a função para Fora da ordem', async () => {
+  it('switch Entra na ordem do culto só move a função ao clicar em Concluir', async () => {
     apiMocks.getActivity.mockResolvedValue(baseActivity({
       service_roles: [roleView()],
     }));
@@ -473,15 +473,33 @@ describe('editor convergente na página da atividade', () => {
 
     await screen.findByText(/Você está editando a escala/i);
     expect(screen.queryByTestId('editor-outside-order')).toBeNull();
+    expect(screen.getByTestId('editor-order-subtitle').textContent)
+      .toBe('Ordem');
     const row = screen.getByTestId('service-role-moment-row');
     expect(row.textContent).toContain('1º');
     fireEvent.click(within(row).getByRole('button', { name: 'Editar' }));
     const toggle = screen.getByRole('switch', {
-      name: /Faz parte dos Momentos do culto/i,
+      name: /Entra na ordem do culto/i,
     });
     expect(toggle).toHaveProperty('checked', true);
     fireEvent.click(toggle);
 
+    // A ordem visível permanece estável durante a edição, mesmo alternando.
+    expect(screen.queryByTestId('editor-outside-order')).toBeNull();
+    expect(screen.getByTestId('service-role-moment-row').textContent)
+      .toContain('1º');
+    expect(screen.getByTestId('service-role-inline-editor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', {
+      name: /Entra na ordem do culto/i,
+    }));
+    expect(screen.getByTestId('service-role-moment-row').textContent)
+      .toContain('1º');
+    fireEvent.click(screen.getByRole('switch', {
+      name: /Entra na ordem do culto/i,
+    }));
+    expect(screen.queryByTestId('editor-outside-order')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir' }));
     const outside = await screen.findByTestId('editor-outside-order');
     expect(within(outside).getByText('Fora da ordem')).toBeTruthy();
     expect(within(outside).getByTestId('service-role-moment-row')

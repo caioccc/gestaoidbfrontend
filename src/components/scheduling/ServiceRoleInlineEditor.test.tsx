@@ -149,7 +149,7 @@ describe('ServiceRoleInlineEditor', () => {
     expect(screen.getByText('Visitante')).toBeTruthy();
   });
 
-  it('alterna Faz parte dos Momentos do culto, alvo e ações', async () => {
+  it('alterna Entra na ordem do culto, alvo e ações', async () => {
     const onDone = vi.fn();
     const onRemove = vi.fn();
     renderWithProviders(
@@ -166,7 +166,7 @@ describe('ServiceRoleInlineEditor', () => {
     );
 
     const toggle = screen.getByRole('switch', {
-      name: /Faz parte dos Momentos do culto/i,
+      name: /Entra na ordem do culto/i,
     });
     expect(toggle).toHaveProperty('checked', true);
     fireEvent.click(toggle);

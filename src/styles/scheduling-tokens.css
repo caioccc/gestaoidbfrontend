@@ -942,6 +942,12 @@ main:has(.scheduling-surface) {
   border-bottom: 1px solid var(--line);
 }
 
+.sched-order-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .sched-slot {
   padding-left: 12px;
   border-left: 2px solid var(--line);

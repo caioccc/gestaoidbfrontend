@@ -300,7 +300,7 @@ describe('textos do redesign de Escalas', () => {
     expect(pt.useThisScaleChooseAction).toBe('Usar escala');
     expect(es.useThisScaleChooseAction).toBe('Usar escala');
     expect(pt.serviceRoleWorshipOrderSwitch)
-      .toBe('Faz parte dos Momentos do culto');
+      .toBe('Entra na ordem do culto');
     expect(pt.addToServiceTitle).toBe('Adicionar ao culto');
     expect(pt.orderMovedAnnouncement).toBe('{name} agora é o {order}º momento.');
     expect(pt.confirmRemoveServiceRoleDescription)

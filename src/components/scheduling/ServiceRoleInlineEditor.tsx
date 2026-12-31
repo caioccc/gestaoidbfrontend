@@ -39,7 +39,7 @@ const SWITCH_CLASS_NAMES = {
 
 /**
  * Editor de função de culto inline (uma função expandida por vez): nome,
- * switch "Faz parte dos Momentos do culto", alvo (Pessoa, Grupo,
+ * switch "Entra na ordem do culto", alvo (Pessoa, Grupo,
  * Departamento), pessoa responsável opcional, observação e remoção. Não
  * salva sozinho — quem salva é a barra única do editor.
  */
