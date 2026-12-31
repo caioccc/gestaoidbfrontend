@@ -12,7 +12,7 @@ const apiMocks = vi.hoisted(() => ({
   listSectors: vi.fn(),
   listDepartmentRoles: vi.fn(),
   listSectorRoles: vi.fn(),
-  listScopeUsers: vi.fn(),
+  searchScopeUsers: vi.fn(),
   createDepartmentRole: vi.fn(),
   updateDepartmentRole: vi.fn(),
   deleteDepartmentRole: vi.fn(),
@@ -41,12 +41,23 @@ vi.mock('../../contexts/AuthContext', () => ({
 
 import ScopeManager from './ScopeManager';
 
+const USERS = [
+  { id: 1, name: 'Gestão Fictícia', photo_url: null },
+  {
+    id: 2,
+    name: 'Pessoa Líder Fictícia',
+    photo_url: 'https://exemplo.invalid/foto.jpg',
+  },
+  { id: 4, name: 'Pessoa Coordenadora Fictícia', photo_url: null },
+];
+
 const DEPARTMENT_ROLE = {
   id: 11,
   department: 3,
   department_name: 'Mídia Fictícia',
   user: 2,
   user_name: 'Pessoa Líder Fictícia',
+  user_photo_url: 'https://exemplo.invalid/lider.jpg',
   role: 'LEADER',
   role_label: 'Líder',
   is_active: true,
@@ -58,10 +69,28 @@ const SECTOR_ROLE = {
   sector_name: 'Comunicação Fictícia',
   user: 4,
   user_name: 'Pessoa Coordenadora Fictícia',
+  user_photo_url: null,
   role: 'COORDINATOR',
   role_label: 'Coordenador(a)',
   is_active: true,
 };
+
+async function chooseOption(label: string, optionName: string, search?: string) {
+  const combobox = screen.getByRole('combobox', { name: label });
+  fireEvent.click(combobox);
+  if (search) {
+    fireEvent.change(combobox, { target: { value: search } });
+  }
+  fireEvent.click(await screen.findByText(optionName));
+}
+
+async function searchAndPickPerson(name: string, query = 'Pessoa') {
+  fireEvent.change(screen.getByLabelText('Pessoa'), {
+    target: { value: query },
+  });
+  const result = await screen.findByRole('button', { name });
+  fireEvent.click(result);
+}
 
 describe('ScopeManager', () => {
   beforeEach(() => {
@@ -75,45 +104,93 @@ describe('ScopeManager', () => {
     ]);
     apiMocks.listDepartmentRoles.mockResolvedValue([DEPARTMENT_ROLE]);
     apiMocks.listSectorRoles.mockResolvedValue([SECTOR_ROLE]);
-    apiMocks.listScopeUsers.mockResolvedValue([
-      { id: 1, name: 'Gestão Fictícia' },
-      { id: 2, name: 'Pessoa Líder Fictícia' },
-      { id: 4, name: 'Pessoa Coordenadora Fictícia' },
-    ]);
+    apiMocks.searchScopeUsers.mockImplementation(
+      async (term: string) => USERS.filter((user) => (
+        user.name.toLowerCase().includes(term.trim().toLowerCase())
+      )),
+    );
     apiMocks.createDepartmentRole.mockResolvedValue({ ...DEPARTMENT_ROLE, id: 20 });
     apiMocks.createSectorRole.mockResolvedValue({ ...SECTOR_ROLE, id: 21 });
     apiMocks.deleteDepartmentRole.mockResolvedValue(undefined);
     apiMocks.deleteSectorRole.mockResolvedValue(undefined);
   });
 
-  it('lista os escopos concedidos com alvo, pessoa e papel', async () => {
+  it('lista os escopos concedidos em linhas compactas com foto', async () => {
     renderWithProviders(<ScopeManager />);
 
-    expect(await screen.findAllByText('Pessoa Líder Fictícia')).toBeTruthy();
+    expect((await screen.findAllByText('Pessoa Líder Fictícia')).length)
+      .toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Mídia Fictícia/).length)
       .toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Pessoa Coordenadora Fictícia/).length)
       .toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Comunicação Fictícia/).length)
       .toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Líder').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Coordenador(a)').length)
-      .toBeGreaterThanOrEqual(1);
+    expect(document.querySelector(
+      'img[src="https://exemplo.invalid/lider.jpg"]',
+    )).toBeTruthy();
+    expect(apiMocks.searchScopeUsers).not.toHaveBeenCalled();
   });
 
-  it('concede escopo de departamento e recarrega a lista', async () => {
+  it('busca a pessoa cadastrada ao digitar, com foto e sem enumerar vazio', async () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    fireEvent.change(screen.getByLabelText('Departamento'), {
-      target: { value: '3' },
-    });
+    expect(apiMocks.searchScopeUsers).not.toHaveBeenCalled();
+    expect(screen.getByText('Somente pessoas cadastradas na igreja.'))
+      .toBeTruthy();
     fireEvent.change(screen.getByLabelText('Pessoa'), {
-      target: { value: '2' },
+      target: { value: 'Líder' },
     });
-    fireEvent.change(screen.getByLabelText('Papel'), {
-      target: { value: 'COORDINATOR' },
+
+    const result = await screen.findByRole('button', {
+      name: 'Pessoa Líder Fictícia',
     });
+    expect(apiMocks.searchScopeUsers).toHaveBeenCalledWith('Líder');
+    expect(document.querySelector(
+      'img[src="https://exemplo.invalid/foto.jpg"]',
+    )).toBeTruthy();
+    expect(hasMinimumTouchTarget(result)).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Pessoa'), {
+      target: { value: '' },
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Pessoa Líder Fictícia' }),
+    ).toBeNull();
+  });
+
+  it('permite pesquisar no alvo e no papel antes de escolher', async () => {
+    renderWithProviders(<ScopeManager />);
+    await screen.findAllByText('Pessoa Líder Fictícia');
+
+    await chooseOption(
+      'Departamento ou setor', 'Comunicação Fictícia', 'Comunicação',
+    );
+    await chooseOption('Papel', 'Coordenador(a)', 'Coord');
+
+    expect(
+      (screen.getByRole('combobox', {
+        name: 'Departamento ou setor',
+      }) as HTMLInputElement).value,
+    ).toBe('Comunicação Fictícia');
+    expect(
+      (screen.getByRole('combobox', { name: 'Papel' }) as HTMLInputElement)
+        .value,
+    ).toBe('Coordenador(a)');
+  });
+
+  it('concede escopo de departamento com poucos passos e recarrega a lista', async () => {
+    renderWithProviders(<ScopeManager />);
+    await screen.findAllByText('Pessoa Líder Fictícia');
+
+    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Papel', 'Coordenador(a)', 'Coord');
+    await searchAndPickPerson('Pessoa Líder Fictícia');
+
+    expect((await screen.findAllByText('Pessoa Líder Fictícia')).length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Trocar' })).toBeTruthy();
     const submit = screen.getByRole('button', { name: /conceder escopo/i });
     expect(hasMinimumTouchTarget(submit)).toBe(true);
     fireEvent.click(submit);
@@ -129,22 +206,16 @@ describe('ScopeManager', () => {
     expect(apiMocks.listDepartmentRoles).toHaveBeenCalledTimes(2);
   });
 
-  it('concede escopo de setor quando o tipo é setor', async () => {
+  it('concede escopo de setor escolhendo o setor na mesma busca', async () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    fireEvent.change(screen.getByLabelText('Tipo de escopo'), {
-      target: { value: 'sector' },
-    });
-    fireEvent.change(await screen.findByLabelText('Setor'), {
-      target: { value: '5' },
-    });
-    fireEvent.change(screen.getByLabelText('Pessoa'), {
-      target: { value: '4' },
-    });
-    fireEvent.change(screen.getByLabelText('Papel'), {
-      target: { value: 'LEADER' },
-    });
+    await chooseOption(
+      'Departamento ou setor', 'Comunicação Fictícia', 'Comunicação',
+    );
+    await searchAndPickPerson(
+      'Pessoa Coordenadora Fictícia', 'Coordenadora',
+    );
     fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
 
     await waitFor(() => {
@@ -174,18 +245,30 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    fireEvent.change(screen.getByLabelText('Departamento'), {
-      target: { value: '3' },
-    });
-    fireEvent.change(screen.getByLabelText('Pessoa'), {
-      target: { value: '1' },
-    });
-    fireEvent.change(screen.getByLabelText('Papel'), {
-      target: { value: 'LEADER' },
-    });
+    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await searchAndPickPerson('Gestão Fictícia', 'Gestão');
 
     expect(
       await screen.findByText(/Você não pode alterar o seu próprio escopo/i),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /conceder escopo/i }) as
+        HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(apiMocks.createDepartmentRole).not.toHaveBeenCalled();
+  });
+
+  it('avisa antes do envio quando a pessoa já tem aquele papel no alvo', async () => {
+    renderWithProviders(<ScopeManager />);
+    await screen.findAllByText('Pessoa Líder Fictícia');
+
+    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await searchAndPickPerson('Pessoa Líder Fictícia');
+
+    expect(
+      await screen.findByText(
+        'Esta pessoa já tem este papel neste departamento.',
+      ),
     ).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: /conceder escopo/i }) as
@@ -226,15 +309,9 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    fireEvent.change(screen.getByLabelText('Departamento'), {
-      target: { value: '3' },
-    });
-    fireEvent.change(screen.getByLabelText('Pessoa'), {
-      target: { value: '2' },
-    });
-    fireEvent.change(screen.getByLabelText('Papel'), {
-      target: { value: 'LEADER' },
-    });
+    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Papel', 'Secretariado', 'Secret');
+    await searchAndPickPerson('Pessoa Coordenadora Fictícia', 'Coordenadora');
     fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
 
     expect(
@@ -248,9 +325,10 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    for (const label of ['Tipo de escopo', 'Departamento', 'Pessoa', 'Papel']) {
-      expect(hasAccessibleName(screen.getByLabelText(label))).toBe(true);
+    for (const label of ['Departamento ou setor', 'Papel']) {
+      expect(screen.getByRole('combobox', { name: label })).toBeTruthy();
     }
+    expect(screen.getByRole('textbox', { name: 'Pessoa' })).toBeTruthy();
     screen.getAllByRole('button').forEach((button) => {
       expect(hasAccessibleName(button)).toBe(true);
     });

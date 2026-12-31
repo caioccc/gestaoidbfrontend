@@ -417,10 +417,10 @@ describe('cliente de API de escalas', () => {
       '/api/scheduling/sector-roles/4/',
     );
 
-    await schedulingApi.listScopeUsers();
+    await schedulingApi.searchScopeUsers('Pessoa');
     expect(client.get).toHaveBeenCalledWith(
       '/api/scheduling/scope-users/',
-      { params: undefined },
+      { params: { search: 'Pessoa' } },
     );
   });
 

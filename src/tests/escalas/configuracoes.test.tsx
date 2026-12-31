@@ -100,9 +100,20 @@ describe('página Configurações de escalas', () => {
     ).toBeTruthy();
     expect(screen.getByText('Data')).toBeTruthy();
     expect(screen.getByText('Atividade')).toBeTruthy();
-    expect(screen.getByTestId('scope-manager-stub')).toBeTruthy();
+    expect(screen.queryByTestId('scope-manager-stub')).toBeNull();
     const save = screen.getByRole('button', { name: /Salvar configurações/i });
     expect(hasMinimumTouchTarget(save)).toBe(true);
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Igreja',
+      'Lideranças e escopos',
+    ]);
+    fireEvent.click(screen.getByRole('tab', {
+      name: 'Lideranças e escopos',
+    }));
+    expect(await screen.findByTestId('scope-manager-stub')).toBeTruthy();
+    expect(screen.queryByLabelText(/Versículo/i)).toBeNull();
   });
 
   it('salva textos e colunas do PDF com a ordem e visibilidade atuais', async () => {
@@ -156,6 +167,7 @@ describe('página Configurações de escalas', () => {
       screen.queryByRole('button', { name: /Salvar configurações/i }),
     ).toBeNull();
     expect(screen.queryByTestId('scope-manager-stub')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 
   it('mostra erro calmo ao falhar o salvamento e mantém o formulário', async () => {

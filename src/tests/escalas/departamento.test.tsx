@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import { hasMinimumTouchTarget } from '../../test/schedulingA11y';
 import {
   schedulingCollaboratorFixture,
   schedulingDepartmentDetailFixture,
@@ -458,7 +459,7 @@ describe('página do departamento', () => {
     expect(screen.queryByText('Precisam de atenção')).toBeNull();
   });
 
-  it('mostra a liderança do departamento em somente leitura na Estrutura', async () => {
+  it('mostra o organograma com liderança e líderes de grupo na Estrutura', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       leaders: [
@@ -469,6 +470,12 @@ describe('página do departamento', () => {
           photo_url: null,
         },
       ],
+      teams: [
+        {
+          ...schedulingDepartmentDetailFixture.teams![0],
+          leaders: [{ id: 10, name: 'Liderança do Grupo Fictícia' }],
+        },
+      ],
     });
 
     renderWithProviders(<EscalaDepartamentoPage />);
@@ -477,19 +484,29 @@ describe('página do departamento', () => {
 
     expect(await screen.findByRole('heading', { name: 'Estrutura' }))
       .toBeTruthy();
-    const leadership = await screen.findByRole('region', {
-      name: 'Liderança',
+    const orgChart = await screen.findByRole('region', {
+      name: 'Lideranças',
     });
-    expect(within(leadership).getByText('Liderança Fictícia')).toBeTruthy();
-    expect(
-      within(leadership).queryByRole('button', { name: /editar/i }),
-    ).toBeNull();
-    expect(
-      within(leadership).queryByRole('button', { name: /remover/i }),
-    ).toBeNull();
+    expect(within(orgChart).getByText(
+      'A liderança é um papel de serviço na equipe; todas as pessoas são iguais.',
+    )).toBeTruthy();
+    expect(within(orgChart).getByText('Liderança do departamento'))
+      .toBeTruthy();
+    expect(within(orgChart).getByText('Liderança Fictícia')).toBeTruthy();
+    expect(within(orgChart).getByText('Liderança do Grupo Fictícia'))
+      .toBeTruthy();
+    const grid = orgChart.querySelector('.sched-org-grid');
+    expect(grid?.children).toHaveLength(2);
+
+    const editShortcut = within(orgChart).getByRole('button', {
+      name: 'Editar grupo Câmera',
+    });
+    expect(hasMinimumTouchTarget(editShortcut)).toBe(true);
+    fireEvent.click(editShortcut);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
-  it('explica quando o departamento ainda não tem liderança na Estrutura', async () => {
+  it('explica quando o departamento e o grupo ainda não têm liderança', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       leaders: [],
@@ -499,12 +516,12 @@ describe('página do departamento', () => {
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
 
-    const leadership = await screen.findByRole('region', {
-      name: 'Liderança',
+    const orgChart = await screen.findByRole('region', {
+      name: 'Lideranças',
     });
     expect(
-      within(leadership).getByText('Sem liderança definida'),
-    ).toBeTruthy();
+      within(orgChart).getAllByText('Sem liderança definida').length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('mostra a contagem em frase na Estrutura e adiciona pessoa a uma função', async () => {
@@ -590,7 +607,8 @@ describe('página do departamento', () => {
 
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
-    expect(await screen.findByText('Câmera')).toBeTruthy();
+    expect((await screen.findAllByText('Câmera')).length)
+      .toBeGreaterThanOrEqual(1);
     fireEvent.click(
       screen.getByRole('button', { name: /desativar grupo/i }),
     );
@@ -1126,7 +1144,8 @@ describe('página do departamento para liderança de grupo', () => {
     expect(screen.queryByText('Pessoa da Águia')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
-    expect(await screen.findByText('Siloé')).toBeTruthy();
+    expect((await screen.findAllByText('Siloé')).length)
+      .toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Águia da Paz')).toBeNull();
     expect(
       screen.queryByRole('button', { name: /editar grupo/i }),
