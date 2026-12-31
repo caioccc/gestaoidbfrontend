@@ -415,7 +415,7 @@ describe('página Escalas (igreja)', () => {
     const payload = apiMocks.createActivity.mock.calls[0][0];
     expect(payload).toMatchObject({
       title: 'Culto Simplificado Fictício',
-      requires_scale: true,
+      requires_scale: false,
     });
     expect(payload.service_roles).toBeUndefined();
   });
@@ -800,6 +800,35 @@ describe('atividades já realizadas na agenda (decisão 2026-12-30)', () => {
       name: /ocultar detalhes: culto da manhã fictício/i,
     }));
     expect(document.getElementById('compact-details-102')).toBeNull();
+  });
+
+  it('mostra escala não montada, e não falta de pessoa, em atividade realizada sem escala', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 0, ready: 0 },
+      activities: [{
+        ...schedulingPendingActivityFixture,
+        requires_scale: true,
+        has_occurred: true,
+        status: 'OPEN_SLOTS',
+        status_label: 'Falta 1 pessoa',
+        departments: [],
+        service_roles: [],
+        attention: ['Escala ainda não montada.'],
+        coverage: {
+          required: 0, filled: 0, confirmed: 0, pending_confirmation: 0,
+        },
+        pending_acknowledgment: null,
+        can_acknowledge_pending: false,
+      }],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    const compact = (await screen.findByRole('link', {
+      name: /ver escala: culto da manhã fictício/i,
+    })).closest('.sched-compact-item') as HTMLElement;
+    expect(compact.textContent).toContain('Escala não montada');
+    expect(compact.textContent).not.toContain('Falta 1 pessoa');
   });
 
   it('mostra a nota de consulta quando a atividade já aconteceu sem ciência', async () => {

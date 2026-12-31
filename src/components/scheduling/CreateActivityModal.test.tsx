@@ -122,7 +122,7 @@ describe('CreateActivityModal', () => {
         title: 'Atividade Nova Fictícia',
         start_time: '19:00',
         end_time: '20:00',
-        requires_scale: true,
+        requires_scale: false,
       });
     });
     await waitFor(() => {
