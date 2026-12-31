@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingExportPreviewFixture } from '../../test/schedulingFixtures';
 
@@ -273,6 +273,46 @@ describe('ExportSheet', () => {
     expect(await screen.findByText('Texto copiado.')).toBeTruthy();
   });
 
+  it('integra formato do PDF e ações no mesmo painel de exportação', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    await screen.findAllByText(/Versão 2/);
+    const dock = screen.getByTestId('export-actions');
+    expect(within(dock).getByText('Formato do PDF')).toBeTruthy();
+    expect(within(dock).getByText(
+      'Escolha o formato antes de baixar o PDF.',
+    )).toBeTruthy();
+    const cards = within(dock).getByRole('button', {
+      name: /Cartões para a igreja/i,
+    });
+    const matrix = within(dock).getByRole('button', {
+      name: /Matriz de coordenação/i,
+    });
+    expect(cards.getAttribute('aria-pressed')).toBe('true');
+    expect(matrix.getAttribute('aria-pressed')).toBe('false');
+    expect(within(dock).getByRole('button', { name: /baixar pdf/i }))
+      .toBeTruthy();
+    expect(within(dock).getByRole('button', { name: /copiar texto/i }))
+      .toBeTruthy();
+    expect(within(dock).getByRole('link', {
+      name: /abrir link oficial/i,
+    })).toBeTruthy();
+
+    fireEvent.click(matrix);
+    expect(matrix.getAttribute('aria-pressed')).toBe('true');
+    expect(cards.getAttribute('aria-pressed')).toBe('false');
+    expect(within(dock).getByText(
+      /a prévia acima é dos cartões/i,
+    )).toBeTruthy();
+  });
+
   it('permite escolher a matriz de coordenação antes de baixar o PDF', async () => {
     renderWithProviders(
       <ExportSheet
@@ -372,6 +412,29 @@ describe('ExportSheet', () => {
     expect(
       await screen.findByRole('button', { name: /baixar imagem/i }),
     ).toBeTruthy();
+  });
+
+  it('leva o baixar imagem para o painel de exportação na aba de imagem', async () => {
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    await screen.findAllByText(/Versão 2/);
+    fireEvent.click(
+      screen.getByRole('tab', { name: /imagem para whatsapp/i }),
+    );
+    const dock = screen.getByTestId('export-actions');
+    const imageButton = within(dock).getByRole('button', {
+      name: /baixar imagem/i,
+    });
+    expect((imageButton as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+    await waitFor(() => {
+      expect((within(dock).getByRole('button', {
+        name: /baixar imagem/i,
+      }) as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('oferece a prévia do texto para WhatsApp com as ações visíveis', async () => {

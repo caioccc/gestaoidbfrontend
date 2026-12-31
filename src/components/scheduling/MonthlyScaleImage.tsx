@@ -1,4 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Box, Button, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { toPng } from 'html-to-image';
@@ -10,6 +17,14 @@ import { resolveActivityStatus } from './statusVisuals';
 
 interface MonthlyScaleImageProps {
   preview: SchedulingExportPreview;
+  /** Oculta o botão local quando a folha de exportação já oferece a ação. */
+  inDock?: boolean;
+  /** Informa se há atividade selecionada para habilitar a ação no rodapé. */
+  onDownloadAvailabilityChange?: (canDownload: boolean) => void;
+}
+
+export interface MonthlyScaleImageHandle {
+  download: () => Promise<void>;
 }
 
 /**
@@ -19,9 +34,14 @@ interface MonthlyScaleImageProps {
  * o arquivo não ficar enorme em meses cheios. Nenhum telefone pessoal entra
  * na imagem.
  */
-export default function MonthlyScaleImage({
+const MonthlyScaleImage = forwardRef<
+  MonthlyScaleImageHandle,
+  MonthlyScaleImageProps
+>(function MonthlyScaleImage({
   preview,
-}: MonthlyScaleImageProps) {
+  inDock = false,
+  onDownloadAvailabilityChange,
+}, ref) {
   const { t } = useLanguage();
   const cardRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
@@ -88,6 +108,12 @@ export default function MonthlyScaleImage({
       setError(t.scheduling.imageError);
     }
   };
+
+  useImperativeHandle(ref, () => ({ download }));
+
+  useEffect(() => {
+    onDownloadAvailabilityChange?.(selectedActivities.length > 0);
+  }, [onDownloadAvailabilityChange, selectedActivities.length]);
 
   return (
     <Stack gap="sm">
@@ -171,6 +197,11 @@ export default function MonthlyScaleImage({
         </Stack>
 
         <Stack gap="sm" align="flex-start">
+          {error ? (
+            <Text size="sm" c="red" role="alert">
+              {error}
+            </Text>
+          ) : null}
           {selectedActivities.length === 0 ? (
             <Box
               className="sched-image-empty"
@@ -197,23 +228,20 @@ export default function MonthlyScaleImage({
             </Box>
           )}
 
-          {error ? (
-            <Text size="sm" c="red" role="alert">
-              {error}
-            </Text>
+          {!inDock ? (
+            <Button
+              leftSection={<IconDownload size={18} aria-hidden="true" />}
+              onClick={download}
+              disabled={selectedActivities.length === 0}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.imageDownload}
+            </Button>
           ) : null}
-
-          <Button
-            leftSection={<IconDownload size={18} aria-hidden="true" />}
-            onClick={download}
-            disabled={selectedActivities.length === 0}
-            style={{ minHeight: 48 }}
-            variant="light"
-          >
-            {t.scheduling.imageDownload}
-          </Button>
         </Stack>
       </SimpleGrid>
     </Stack>
   );
-}
+});
+
+export default MonthlyScaleImage;

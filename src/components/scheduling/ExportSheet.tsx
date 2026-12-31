@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Anchor,
@@ -16,7 +16,10 @@ import {
 import {
   IconCopy,
   IconDownload,
+  IconFileTypePdf,
+  IconLayoutGrid,
   IconLink,
+  IconTable,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import { schedulingApi } from '../../api/scheduling';
@@ -30,7 +33,9 @@ import {
   formatUpdatedAt,
 } from '../../utils/schedulingFormat';
 import ExportPaper from './ExportPaper';
-import MonthlyScaleImage from './MonthlyScaleImage';
+import MonthlyScaleImage, {
+  type MonthlyScaleImageHandle,
+} from './MonthlyScaleImage';
 
 interface ExportSheetProps {
   opened: boolean;
@@ -67,6 +72,8 @@ export default function ExportSheet({
   const [textLoading, setTextLoading] = useState(false);
   const [textError, setTextError] = useState(false);
   const [pdfFormat, setPdfFormat] = useState<SchedulingExportFormat>('cards');
+  const imageRef = useRef<MonthlyScaleImageHandle>(null);
+  const [imageCanDownload, setImageCanDownload] = useState(false);
 
   useEffect(() => {
     if (!opened) return undefined;
@@ -261,7 +268,12 @@ export default function ExportSheet({
               </Box>
             </Tabs.Panel>
             <Tabs.Panel value="image" pt="md">
-              <MonthlyScaleImage preview={preview} />
+              <MonthlyScaleImage
+                ref={imageRef}
+                preview={preview}
+                inDock
+                onDownloadAvailabilityChange={setImageCanDownload}
+              />
             </Tabs.Panel>
             <Tabs.Panel value="text" pt="md">
               {textLoading ? (
@@ -302,137 +314,139 @@ export default function ExportSheet({
             </Text>
           ) : null}
 
-          <Box data-testid="export-format">
-            <Text size="sm" fw={600} mb={6}>
-              {t.scheduling.exportPdfFormat}
-            </Text>
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              {([
-                {
-                  value: 'cards' as const,
-                  label: t.scheduling.exportPdfCardsLabel,
-                  hint: t.scheduling.exportPdfCardsHint,
-                },
-                {
-                  value: 'matrix' as const,
-                  label: t.scheduling.exportPdfMatrixLabel,
-                  hint: t.scheduling.exportPdfMatrixHint,
-                },
-              ]).map((option) => {
-                const selected = pdfFormat === option.value;
-                return (
-                  <UnstyledButton
-                    key={option.value}
-                    onClick={() => setPdfFormat(option.value)}
-                    aria-pressed={selected}
-                    style={{
-                      border: `2px solid ${
-                        selected
-                          ? 'var(--primary)'
-                          : 'var(--line-strong)'
-                      }`,
-                      background: selected
-                        ? 'var(--primary-soft)'
-                        : 'var(--surface)',
-                      borderRadius: 'var(--mantine-radius-md)',
-                      padding: 12,
-                      textAlign: 'left',
-                      width: '100%',
-                      minHeight: 82,
-                    }}
-                  >
-                    <Group gap={8} wrap="nowrap" align="center">
-                      <Box
-                        style={{
-                          width: 18,
-                          height: 18,
-                          borderRadius: '50%',
-                          border: `2px solid ${
-                            selected
-                              ? 'var(--primary)'
-                              : 'var(--muted)'
-                          }`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {selected ? (
-                          <Box
-                            style={{
-                              width: 6,
-                              height: 6,
-                              borderRadius: '50%',
-                              background: 'var(--primary)',
-                            }}
-                          />
-                        ) : null}
-                      </Box>
-                      <Text fw={700} size="sm">
-                        {option.label}
-                      </Text>
-                    </Group>
-                    <Text size="xs" c="dimmed" mt={4}>
-                      {option.hint}
-                    </Text>
-                  </UnstyledButton>
-                );
-              })}
-            </SimpleGrid>
-            {pdfFormat === 'matrix' ? (
-              <Text size="xs" c="dimmed" mt={4}>
-                {t.scheduling.exportMatrixPreviewNote}
-              </Text>
-            ) : null}
-          </Box>
-
-          <Group
-            justify="space-between"
-            align="center"
-            wrap="wrap"
+          <Box
             data-testid="export-actions"
+            className="sched-export-dock"
             style={{
               position: 'sticky',
               bottom: 0,
               zIndex: 1,
-              backgroundColor: 'var(--mantine-color-body)',
-              paddingTop: 8,
-              paddingBottom: 4,
-              borderTop: '1px solid var(--mantine-color-default-border)',
+              backgroundColor: 'var(--surface-2)',
             }}
           >
-            <Anchor
-              href={preview.official_url}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                minHeight: 48,
-                display: 'inline-flex',
-                alignItems: 'center',
-              }}
-            >
-              <IconLink size={16} aria-hidden="true" style={{ marginRight: 4 }} />
-              {t.scheduling.exportOfficialLink}
-            </Anchor>
-            <Group>
-              <Button
-                variant="default"
-                leftSection={<IconCopy size={18} aria-hidden="true" />}
-                onClick={copyText}
-                style={{ minHeight: 48 }}
+            <Box className="sched-export-dock-format" data-testid="export-format">
+              <div className="sched-export-dock-heading">
+                <span className="sched-export-dock-icon" aria-hidden="true">
+                  <IconFileTypePdf size={16} />
+                </span>
+                <span className="sched-export-dock-heading-text">
+                  <Text size="sm" fw={700}>
+                    {t.scheduling.exportPdfFormat}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t.scheduling.exportPdfFormatHint}
+                  </Text>
+                </span>
+              </div>
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                {([
+                  {
+                    value: 'cards' as const,
+                    label: t.scheduling.exportPdfCardsLabel,
+                    hint: t.scheduling.exportPdfCardsHint,
+                    Icon: IconLayoutGrid,
+                  },
+                  {
+                    value: 'matrix' as const,
+                    label: t.scheduling.exportPdfMatrixLabel,
+                    hint: t.scheduling.exportPdfMatrixHint,
+                    Icon: IconTable,
+                  },
+                ]).map((option) => {
+                  const selected = pdfFormat === option.value;
+                  const Icon = option.Icon;
+                  return (
+                    <UnstyledButton
+                      key={option.value}
+                      onClick={() => setPdfFormat(option.value)}
+                      aria-pressed={selected}
+                      className={`sched-export-format-option${
+                        selected
+                          ? ' sched-export-format-option--selected'
+                          : ''
+                      }`}
+                    >
+                      <span
+                        className="sched-export-format-option-icon"
+                        aria-hidden="true"
+                      >
+                        <Icon size={18} />
+                      </span>
+                      <span className="sched-export-format-option-copy">
+                        <span className="sched-export-format-option-title">
+                          {option.label}
+                        </span>
+                        <span className="sched-export-format-option-hint">
+                          {option.hint}
+                        </span>
+                      </span>
+                      <span
+                        className={`sched-export-radio${
+                          selected ? ' sched-export-radio--selected' : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {selected ? (
+                          <span className="sched-export-radio-dot" />
+                        ) : null}
+                      </span>
+                    </UnstyledButton>
+                  );
+                })}
+              </SimpleGrid>
+              {pdfFormat === 'matrix' ? (
+                <Text size="xs" c="dimmed" mt={6}>
+                  {t.scheduling.exportMatrixPreviewNote}
+                </Text>
+              ) : null}
+            </Box>
+
+            <div className="sched-export-dock-bar">
+              <Anchor
+                href={preview.official_url}
+                target="_blank"
+                rel="noreferrer"
+                className="sched-export-dock-link"
               >
-                {t.scheduling.exportText}
-              </Button>
-              <Button
-                leftSection={<IconDownload size={18} aria-hidden="true" />}
-                onClick={downloadPdf}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.exportPdf}
-              </Button>
-            </Group>
-          </Group>
+                <IconLink
+                  size={16}
+                  aria-hidden="true"
+                  style={{ marginRight: 4 }}
+                />
+                {t.scheduling.exportOfficialLink}
+              </Anchor>
+              <Group gap="xs" wrap="wrap">
+                <Button
+                  variant="default"
+                  leftSection={<IconCopy size={18} aria-hidden="true" />}
+                  onClick={copyText}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.exportText}
+                </Button>
+                {tab === 'image' ? (
+                  <Button
+                    variant="default"
+                    leftSection={<IconDownload size={18} aria-hidden="true" />}
+                    onClick={() => {
+                      void imageRef.current?.download();
+                    }}
+                    disabled={!imageCanDownload}
+                    style={{ minHeight: 48 }}
+                  >
+                    {t.scheduling.imageDownload}
+                  </Button>
+                ) : null}
+                <Button
+                  leftSection={<IconDownload size={18} aria-hidden="true" />}
+                  onClick={downloadPdf}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.exportPdf}
+                </Button>
+              </Group>
+            </div>
+          </Box>
         </Stack>
       ) : null}
     </Modal>
