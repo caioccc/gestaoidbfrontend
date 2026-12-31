@@ -262,7 +262,10 @@ export default function DepartmentActivityCard({
               {t.scheduling.serviceCardOpenActivity}
             </Button>
           )}
-          {canEdit && activity.requires_scale && onRepeatLast ? (
+          {canEdit
+            && activity.requires_scale
+            && primaryStatus !== 'READY'
+            && onRepeatLast ? (
             <Button
               onClick={onRepeatLast}
               leftSection={<IconCopy size={16} aria-hidden="true" />}

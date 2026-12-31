@@ -4061,8 +4061,8 @@ const pt = {
     serviceRolesEditTitle: 'Funções de culto',
     serviceRolesEditDescription:
       'Quem exerce cada função, se ela entra na ordem dos momentos e o que aparece na escala.',
-    editActivityAction: 'Editar atividade',
-    editActivityTitle: 'Editar atividade',
+    editActivityAction: 'Precisa de escala?',
+    editActivityTitle: 'Esta atividade precisa de escala?',
     editActivityDescription:
       'Defina se esta atividade entra na montagem da escala e nas pendências.',
     requiresScaleToggleDescription:
@@ -4281,6 +4281,9 @@ const pt = {
     otherServiceRolesTitle: 'Funções de culto',
     otherServiceRolesHelp:
       'Funções que ficam fora da ordem dos momentos do culto.',
+    outsideOrderSubtitle: 'Fora da ordem',
+    otherServiceRolesSubtitle: 'Funções fora da ordem',
+    noFunctionsDefinedYet: 'Nenhuma função definida ainda.',
     serviceRoleSuggestionsLabel: 'Sugestões',
     serviceRoleOutsideEmptyTitle: 'Nenhuma função fora da ordem do culto.',
     serviceRoleOutsideEmptyText:
@@ -4340,7 +4343,17 @@ const pt = {
     copyEverythingPresent:
       'Tudo o que está na escala de {date} já está nesta atividade.',
     copyNoPreviousScale:
+      'Ainda não há uma escala anterior para repetir nesta atividade. Monte a primeira do zero.',
+    copyNoPreviousScaleDepartment:
       'Ainda não há uma escala anterior deste departamento para repetir. Monte a primeira do zero.',
+    copyReviewScaleAction: 'Revisar escala',
+    copyOpenActivityAction: 'Abrir atividade',
+    moreActionsLabel: 'Mais ações',
+    confirmDismantleScaleTitle: 'Remover a escala desta atividade?',
+    confirmDismantleScaleDescription:
+      'A atividade volta a “Escala não montada”.',
+    dismantleScaleAction: 'Remover escala',
+    scaleRemovedMessage: 'Escala removida desta atividade.',
     copySuccessDraft:
       'Rascunho criado a partir de {source}. Revise as pessoas e publique.',
     copySuccessMerge: 'Estrutura adicionada a partir de {source}.',
@@ -8780,8 +8793,8 @@ mapHint: 'Move the marker on the map to update coordinates.',
     serviceRolesEditTitle: 'Service roles',
     serviceRolesEditDescription:
       'Who performs each role, whether it joins the order of moments, and what appears on the schedule.',
-    editActivityAction: 'Edit activity',
-    editActivityTitle: 'Edit activity',
+    editActivityAction: 'Needs a schedule?',
+    editActivityTitle: 'Does this activity need a schedule?',
     editActivityDescription:
       'Choose whether this activity needs a schedule and appears in pending items.',
     requiresScaleToggleDescription:
@@ -8999,6 +9012,9 @@ mapHint: 'Move the marker on the map to update coordinates.',
     otherServiceRolesTitle: 'Service roles',
     otherServiceRolesHelp:
       'Roles that stay outside the worship moments order.',
+    outsideOrderSubtitle: 'Outside the order',
+    otherServiceRolesSubtitle: 'Roles outside the order',
+    noFunctionsDefinedYet: 'No roles defined yet.',
     serviceRoleSuggestionsLabel: 'Suggestions',
     serviceRoleOutsideEmptyTitle: 'No roles outside the worship order.',
     serviceRoleOutsideEmptyText:
@@ -9058,7 +9074,17 @@ mapHint: 'Move the marker on the map to update coordinates.',
     copyEverythingPresent:
       'Everything in the {date} schedule is already in this activity.',
     copyNoPreviousScale:
+      'There is no previous schedule to repeat in this activity yet. Build the first one from scratch.',
+    copyNoPreviousScaleDepartment:
       'There is no previous schedule for this department to repeat yet. Build the first one from scratch.',
+    copyReviewScaleAction: 'Review schedule',
+    copyOpenActivityAction: 'Open activity',
+    moreActionsLabel: 'More actions',
+    confirmDismantleScaleTitle: 'Remove the schedule from this activity?',
+    confirmDismantleScaleDescription:
+      'The activity returns to “Schedule not set up”.',
+    dismantleScaleAction: 'Remove schedule',
+    scaleRemovedMessage: 'Schedule removed from this activity.',
     copySuccessDraft:
       'Draft created from {source}. Review the people and publish.',
     copySuccessMerge: 'Structure added from {source}.',
@@ -13500,8 +13526,8 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     serviceRolesEditTitle: 'Funciones del culto',
     serviceRolesEditDescription:
       'Quién ejerce cada función, si entra en el orden de los momentos y qué aparece en la escala.',
-    editActivityAction: 'Editar actividad',
-    editActivityTitle: 'Editar actividad',
+    editActivityAction: '¿Necesita escala?',
+    editActivityTitle: '¿Esta actividad necesita escala?',
     editActivityDescription:
       'Define si esta actividad necesita escala y entra en las pendientes.',
     requiresScaleToggleDescription:
@@ -13720,6 +13746,9 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     otherServiceRolesTitle: 'Funciones del culto',
     otherServiceRolesHelp:
       'Funciones que quedan fuera del orden de los momentos del culto.',
+    outsideOrderSubtitle: 'Fuera del orden',
+    otherServiceRolesSubtitle: 'Funciones fuera del orden',
+    noFunctionsDefinedYet: 'Ninguna función definida todavía.',
     serviceRoleSuggestionsLabel: 'Sugerencias',
     serviceRoleOutsideEmptyTitle: 'Ninguna función fuera del orden del culto.',
     serviceRoleOutsideEmptyText:
@@ -13779,7 +13808,17 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     copyEverythingPresent:
       'Todo lo que está en la escala del {date} ya está en esta actividad.',
     copyNoPreviousScale:
+      'Todavía no hay una escala anterior para repetir en esta actividad. Arme la primera desde cero.',
+    copyNoPreviousScaleDepartment:
       'Todavía no hay una escala anterior de este departamento para repetir. Arme la primera desde cero.',
+    copyReviewScaleAction: 'Revisar escala',
+    copyOpenActivityAction: 'Abrir actividad',
+    moreActionsLabel: 'Más acciones',
+    confirmDismantleScaleTitle: '¿Quitar la escala de esta actividad?',
+    confirmDismantleScaleDescription:
+      'La actividad vuelve a “Escala no montada”.',
+    dismantleScaleAction: 'Quitar escala',
+    scaleRemovedMessage: 'Escala quitada de esta actividad.',
     copySuccessDraft:
       'Borrador creado a partir de {source}. Revise a las personas y publique.',
     copySuccessMerge: 'Estructura agregada a partir de {source}.',

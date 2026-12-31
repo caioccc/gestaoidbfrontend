@@ -32,6 +32,8 @@ interface ScaleCopySheetProps {
   activityDate: string;
   /** Na página do departamento copia somente esse departamento. */
   departmentId?: number | null;
+  /** Título pelo caminho de entrada: atalho "Repetir" ou "Copiar de outra". */
+  mode?: 'repeat' | 'copy';
   onCopied: (result: SchedulingCopyResult) => void;
 }
 
@@ -241,6 +243,7 @@ export default function ScaleCopySheet({
   activityId,
   activityDate,
   departmentId,
+  mode = 'repeat',
   onCopied,
 }: ScaleCopySheetProps) {
   const { t } = useLanguage();
@@ -520,17 +523,29 @@ export default function ScaleCopySheet({
 
   const titleText = view === 'candidates'
     ? t.scheduling.chooseOtherActivityAction
-    : t.scheduling.repeatLastScaleAction;
+    : mode === 'copy'
+      ? t.scheduling.copyFromAnotherActivityAction
+      : t.scheduling.repeatLastScaleAction;
 
   return (
     <Modal
       opened={opened}
       onClose={onClose}
       size="lg"
-      classNames={{ content: 'scheduling-surface' }}
+      classNames={{
+        content: 'scheduling-surface sched-modal-content',
+        header: 'sched-modal-header',
+        title: 'sched-modal-title',
+        body: 'sched-modal-body',
+        close: 'sched-modal-close',
+      }}
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
       title={(
-        <span ref={titleRef} tabIndex={-1}>
+        <span
+          ref={titleRef}
+          tabIndex={-1}
+          className="sched-modal-title-text"
+        >
           {titleText}
         </span>
       )}
@@ -643,7 +658,11 @@ export default function ScaleCopySheet({
           </Stack>
         ) : noPrevious ? (
           <Stack gap="md">
-            <Text size="sm">{t.scheduling.copyNoPreviousScale}</Text>
+            <Text size="sm">
+              {departmentId != null
+                ? t.scheduling.copyNoPreviousScaleDepartment
+                : t.scheduling.copyNoPreviousScale}
+            </Text>
             <Group justify="flex-end">
               <Button
                 variant="default"

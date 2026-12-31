@@ -13,7 +13,6 @@ import {
 } from '@mantine/core';
 import {
   IconArrowLeft,
-  IconCopy,
   IconPlus,
   IconTrash,
   IconUserPlus,
@@ -43,9 +42,7 @@ import GroupBlockEditor from './GroupBlockEditor';
 import NoPeopleOption from './NoPeopleOption';
 import OrderStrip from './OrderStrip';
 import PersonPickerInline from './PersonPickerInline';
-import ScaleCopySheet from './ScaleCopySheet';
 import SchedulingActionToast from './SchedulingActionToast';
-import { copyResultMessage } from './scaleCopyMessage';
 import {
   personOccupiesSlot,
   type EditorGroupAssignment,
@@ -226,8 +223,7 @@ export default function ScaleEditor({
   const [savedMessage, setSavedMessage] = useState('');
   const [publishWarnings, setPublishWarnings] = useState<string[]>([]);
   const [publishOpen, setPublishOpen] = useState(false);
-  const [copyOpen, setCopyOpen] = useState(false);
-  const [copyNotice, setCopyNotice] = useState('');
+  const [dismantleConfirmOpen, setDismantleConfirmOpen] = useState(false);
   const [collaboratorDepartment, setCollaboratorDepartment] =
     useState<SchedulingDepartment | null>(null);
   const departmentMap = useMemo(() => {
@@ -250,6 +246,9 @@ export default function ScaleEditor({
       notes: role.notes,
     }))
   ), [activity.service_roles]);
+  const hasServiceRoles = activityServiceRoles.length > 0
+    || (scale?.service_roles?.length ?? 0) > 0;
+  const isEmptyList = sections.length === 0 && !hasServiceRoles;
 
   const resolvedOrderItems = useMemo<SchedulingOrderItem[]>(() => {
     const teamNames = new Map<number, string>();
@@ -808,7 +807,7 @@ export default function ScaleEditor({
     return payload;
   };
 
-  const save = () => {
+  const runSave = () => {
     setSaving(true);
     setError('');
     setErrorCode('');
@@ -824,9 +823,11 @@ export default function ScaleEditor({
           ),
         });
         setSavedMessage(
-          data.status === 'PUBLISHED'
-            ? t.scheduling.scaleSavedPublished
-            : t.scheduling.scaleSavedDraft,
+          data.exists === false
+            ? t.scheduling.scaleRemovedMessage
+            : data.status === 'PUBLISHED'
+              ? t.scheduling.scaleSavedPublished
+              : t.scheduling.scaleSavedDraft,
         );
         onSaved?.();
       })
@@ -838,8 +839,21 @@ export default function ScaleEditor({
       .finally(() => setSaving(false));
   };
 
+  const save = () => {
+    if (isEmptyList) {
+      setDismantleConfirmOpen(true);
+      return;
+    }
+    runSave();
+  };
+
+  const confirmDismantle = () => {
+    setDismantleConfirmOpen(false);
+    runSave();
+  };
+
   const openPublishConfirm = () => {
-    if (!scale || saving || publishing || isPublished) return;
+    if (!scale || saving || publishing || isPublished || isEmptyList) return;
     setSaving(true);
     setError('');
     setErrorCode('');
@@ -891,18 +905,6 @@ export default function ScaleEditor({
       .finally(() => setPublishing(false));
   };
 
-  const handleCopied = (result: Parameters<
-  typeof copyResultMessage
->[0]) => {
-    setCopyNotice(copyResultMessage(result, {
-      draft: t.scheduling.copySuccessDraft,
-      merge: t.scheduling.copySuccessMerge,
-    }));
-    applyScale(result);
-    setSavedMessage('');
-    onSaved?.();
-  };
-
   const discard = () => {
     setSections(cloneSections(savedSections));
     setOrderItems(savedOrderItems.map((item) => ({ ...item })));
@@ -937,7 +939,7 @@ export default function ScaleEditor({
     }));
 
   const isPublished = scale?.status === 'PUBLISHED';
-  const canPublish = !saving && !publishing && !isPublished;
+  const canPublish = !saving && !publishing && !isPublished && !isEmptyList;
   const dirty = sectionFingerprint(sections) !== baseline
     || orderFingerprint(resolvedOrderItems) !== orderBaseline;
   const editorTitle = isGroupLeader
@@ -1315,14 +1317,6 @@ export default function ScaleEditor({
         </div>
         <Group gap="xs" wrap="wrap">
           <Button
-            variant="subtle"
-            onClick={() => setCopyOpen(true)}
-            leftSection={<IconCopy size={16} aria-hidden="true" />}
-            style={{ minHeight: 48 }}
-          >
-            {t.scheduling.copyFromAnotherActivityAction}
-          </Button>
-          <Button
             component={Link}
             href={backHref ?? `/escalas/atividade/${activity.id}`}
             variant="default"
@@ -1341,16 +1335,6 @@ export default function ScaleEditor({
       ) : null}
 
       <EditorContextBar text={contextText} />
-
-      {copyNotice ? (
-        <div
-          className="sched-context-bar"
-          role="status"
-          data-testid="copy-context-band"
-        >
-          <p>{copyNotice}</p>
-        </div>
-      ) : null}
 
       <OrderStrip
         items={resolvedOrderItems.map((item) => ({
@@ -1530,13 +1514,36 @@ export default function ScaleEditor({
         </Stack>
       </Modal>
 
-      <ScaleCopySheet
-        opened={copyOpen}
-        onClose={() => setCopyOpen(false)}
-        activityId={activity.id}
-        activityDate={activity.date}
-        onCopied={handleCopied}
-      />
+      <Modal
+        opened={dismantleConfirmOpen}
+        onClose={() => setDismantleConfirmOpen(false)}
+        title={t.scheduling.confirmDismantleScaleTitle}
+        classNames={{ content: 'scheduling-surface' }}
+        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {t.scheduling.confirmDismantleScaleDescription}
+          </Text>
+          <Group justify="flex-end" gap="sm">
+            <Button
+              variant="default"
+              onClick={() => setDismantleConfirmOpen(false)}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.cancelAction}
+            </Button>
+            <Button
+              color="red"
+              onClick={confirmDismantle}
+              loading={saving}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.dismantleScaleAction}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       {collaboratorDepartment ? (
         <CollaboratorFormModal

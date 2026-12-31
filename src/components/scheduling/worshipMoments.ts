@@ -98,6 +98,33 @@ export function isLeadershipServiceRole(role: { name: string }): boolean {
   return normalized === 'dirigente' || normalized === 'dirigente do culto';
 }
 
+export interface GroupedServiceRoles {
+  inOrder: SchedulingServiceRoleView[];
+  leadershipOutOfOrder: SchedulingServiceRoleView[];
+  otherOutOfOrder: SchedulingServiceRoleView[];
+}
+
+/**
+ * Agrupa as funções de culto como o detalhe e o cartão da agenda exibem:
+ * as que entram nos Momentos do culto, a liderança fora da ordem (Dirigente)
+ * e as demais funções fora da ordem.
+ */
+export function groupServiceRoles(
+  serviceRoles: SchedulingServiceRoleView[] | undefined,
+): GroupedServiceRoles {
+  const roles = serviceRoles ?? [];
+  const outOfOrder = roles
+    .filter((role) => role.in_worship_order === false)
+    .map((role) => ({ ...role, presentation_order: null }));
+  return {
+    inOrder: roles.filter((role) => role.in_worship_order !== false),
+    leadershipOutOfOrder: outOfOrder.filter(isLeadershipServiceRole),
+    otherOutOfOrder: outOfOrder.filter(
+      (role) => !isLeadershipServiceRole(role),
+    ),
+  };
+}
+
 /**
  * Monta a sequência visual única do culto a partir de `order_items`.
  *

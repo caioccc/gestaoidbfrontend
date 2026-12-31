@@ -20,7 +20,7 @@ import StatusBadge from './StatusBadge';
 import UnitRow from './UnitRow';
 import {
   buildWorshipSequence,
-  isLeadershipServiceRole,
+  groupServiceRoles,
   withoutGroupUnitsForPositions,
 } from './worshipMoments';
 import { resolveActivityStatus } from './statusVisuals';
@@ -131,17 +131,11 @@ export default function ServiceCard({
     .flatMap((department) => department.positions)
     .find((position) => position.required > position.filled);
   const openGroupName = openPosition?.team?.trim() ?? '';
-  const outOfOrderRoles = (activity.service_roles ?? [])
-    .filter((role) => role.in_worship_order === false)
-    .map((role) => ({ ...role, presentation_order: null }));
-  const inOrderServiceRoles = (activity.service_roles ?? [])
-    .filter((role) => role.in_worship_order !== false);
-  const leadershipRoles = outOfOrderRoles.filter(
-    isLeadershipServiceRole,
-  );
-  const otherOutOfOrderRoles = outOfOrderRoles.filter(
-    (role) => !isLeadershipServiceRole(role),
-  );
+  const {
+    inOrder: inOrderServiceRoles,
+    leadershipOutOfOrder: leadershipRoles,
+    otherOutOfOrder: otherOutOfOrderRoles,
+  } = groupServiceRoles(activity.service_roles);
   const unifiedOrder = (activity.order_items?.length ?? 0) > 1;
   const sequence = unifiedOrder
     ? buildWorshipSequence(
@@ -565,6 +559,9 @@ export default function ServiceCard({
               ? { borderBottomWidth: 0, marginBottom: 0 }
               : undefined}
           >
+            <p className="sched-role-title" style={{ margin: 0 }}>
+              {t.scheduling.outsideOrderSubtitle}
+            </p>
             <ServiceRoleList
               roles={leadershipRoles}
               withBorder={false}
@@ -688,15 +685,20 @@ export default function ServiceCard({
                   {t.scheduling.departmentsLabel}
                 </p>
                 {otherOutOfOrderRoles.length > 0 ? (
-                  <div
-                    className="sched-other-roles"
-                    data-testid="worship-other-outside"
-                  >
-                    <ServiceRoleList
-                      roles={otherOutOfOrderRoles}
-                      withBorder={false}
-                    />
-                  </div>
+                  <>
+                    <p className="sched-role-title" style={{ margin: 0 }}>
+                      {t.scheduling.otherServiceRolesSubtitle}
+                    </p>
+                    <div
+                      className="sched-other-roles"
+                      data-testid="worship-other-outside"
+                    >
+                      <ServiceRoleList
+                        roles={otherOutOfOrderRoles}
+                        withBorder={false}
+                      />
+                    </div>
+                  </>
                 ) : null}
                 {sequence.fallbackDepartments.map((entry) => (
                   renderDepartment(entry.department, entry)

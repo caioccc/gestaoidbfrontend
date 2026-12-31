@@ -92,6 +92,9 @@ export default function EscalaDepartamentoPage() {
     null,
   );
   const [copyNotice, setCopyNotice] = useState('');
+  const [copiedActivityId, setCopiedActivityId] = useState<number | null>(
+    null,
+  );
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -445,6 +448,21 @@ export default function EscalaDepartamentoPage() {
                           data-testid="copy-context-band"
                         >
                           <p>{copyNotice}</p>
+                          {copiedActivityId != null ? (
+                            <Link
+                              href={
+                                `/escalas/atividade/${copiedActivityId}`
+                                + `?from=department:${departmentId}`
+                              }
+                              className="sched-btn sched-btn--secondary sched-btn--sm"
+                              style={{
+                                minHeight: 48,
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {t.scheduling.copyOpenActivityAction}
+                            </Link>
+                          ) : null}
                         </div>
                       ) : null}
                       {!denied && department ? (
@@ -526,6 +544,7 @@ export default function EscalaDepartamentoPage() {
                                     : undefined}
                                   onRepeatLast={() => {
                                     setCopyNotice('');
+                                    setCopiedActivityId(null);
                                     setCopyActivity(activity);
                                   }}
                                   onConfirmPerson={
@@ -686,6 +705,7 @@ export default function EscalaDepartamentoPage() {
                     draft: t.scheduling.copySuccessDraft,
                     merge: t.scheduling.copySuccessMerge,
                   }));
+                  setCopiedActivityId(result.activity ?? null);
                   setCopyActivity(null);
                   reload();
                 }}

@@ -179,6 +179,7 @@ export function resolveActivityStatus(
     activity.requires_scale === true
     && departments !== undefined
     && !structured
+    && (activity.service_roles?.length ?? 0) === 0
   ) {
     return 'SCALE_NOT_MOUNTED';
   }
