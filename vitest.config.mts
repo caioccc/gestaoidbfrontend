@@ -18,10 +18,13 @@ export default defineConfig({
         'src/pages/validar.tsx',
         'src/pages/validar/**/*.tsx',
         'src/pages/cartao/**/*.tsx',
+        'src/pages/escalas/**/*.tsx',
         'src/api/cardLinks.ts',
+        'src/api/scheduling.ts',
         'src/components/ShareMemberCardModal.tsx',
         'src/components/NotificationBell.tsx',
         'src/components/cartao/**/*.tsx',
+        'src/components/scheduling/**/*.tsx',
         'src/pages/api/seo/robots.ts',
       ],
       exclude: [

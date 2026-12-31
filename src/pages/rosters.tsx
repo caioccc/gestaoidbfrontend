@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ActionIcon,
   Alert,
@@ -24,7 +25,6 @@ import {
   IconClipboardCheck,
   IconCopy,
   IconDeviceFloppy,
-  IconListCheck,
   IconMusic,
   IconPlus,
   IconTrash,
@@ -122,11 +122,6 @@ export default function RostersPage() {
     return opts;
   });
 
-  const openNew = () => {
-    setEditingRoster(null);
-    setModalOpen(true);
-  };
-
   const openEdit = (r: VolunteerRoster) => {
     setEditingRoster(r);
     setModalOpen(true);
@@ -137,14 +132,6 @@ export default function RostersPage() {
       <Layout>
         <PageHeader title={t.music.rostersTitle} description={t.music.rostersSubtitle}>
           <Group gap="sm">
-            {canManageMusic ? (
-              <Switch
-                label={t.music.myScalesOnly}
-                checked={onlyMine}
-                onChange={(e) => setOnlyMine(e.currentTarget.checked)}
-                size="sm"
-              />
-            ) : null}
             <Select
               value={month}
               onChange={(v) => v && setMonth(v)}
@@ -152,27 +139,35 @@ export default function RostersPage() {
               w={220}
               size="sm"
             />
-            {canManageMusic ? (
-              <>
-                <Button
-                  variant="light"
-                  leftSection={<IconListCheck size={16} />}
-                  onClick={() => setMinistriesOpen(true)}
-                  size="sm"
-                >
-                  {t.music.ministryManage}
-                </Button>
-                <Button
-                  leftSection={<IconPlus size={16} />}
-                  onClick={openNew}
-                  size="sm"
-                >
-                  {t.music.newRoster}
-                </Button>
-              </>
-            ) : null}
           </Group>
         </PageHeader>
+
+        <Alert
+          color="blue"
+          title={t.scheduling.rostersMovedNoticeTitle}
+          mb="md"
+          styles={{ title: { fontWeight: 600 } }}
+        >
+          <Stack gap="xs">
+            <Text size="sm">{t.scheduling.rostersMovedNoticeDescription}</Text>
+            <Group gap="sm" wrap="wrap">
+              <Link
+                href="/escalas"
+                className="sched-btn sched-btn--primary sched-btn--sm"
+                style={{ minHeight: 48, textDecoration: 'none' }}
+              >
+                {t.scheduling.rostersOpenSchedules}
+              </Link>
+              <Link
+                href="/escalas/historico"
+                className="sched-btn sched-btn--secondary sched-btn--sm"
+                style={{ minHeight: 48, textDecoration: 'none' }}
+              >
+                {t.scheduling.rostersOpenHistory}
+              </Link>
+            </Group>
+          </Stack>
+        </Alert>
 
           {loading ? (
             <SkeletonRosterCards count={6} />
@@ -190,10 +185,9 @@ export default function RostersPage() {
               <RosterCard
                 key={r.id}
                 roster={r}
-                canManage={canManageMusic}
+                canManage={false}
                 currentUserId={user?.id ?? 0}
                 onEdit={openEdit}
-                onSetlist={canManageSetlists ? (rr) => setSetlistFor({ roster: rr }) : undefined}
                 onRefresh={load}
               />
             ))}

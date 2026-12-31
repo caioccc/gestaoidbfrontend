@@ -14,6 +14,7 @@
     "test:checkin": "node --experimental-strip-types --test src/utils/eventCheckin.test.mts",
     "test:seo": "node --experimental-strip-types --test src/utils/linkAggregatorSeo.test.mts",
     "test:unit": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test": "npm run test:pix && npm run test:geocode && npm run test:geo && npm run test:gc && npm run test:heatmap && npm run test:checkin && npm run test:seo && npm run test:unit"
   },
   "dependencies": {

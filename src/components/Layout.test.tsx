@@ -96,4 +96,30 @@ describe('visibilidade de menus do Layout', () => {
     expect(visibility.canSeeUsers).toBe(false);
     expect(visibility.canSeeMembers).toBe(true);
   });
+
+  it('membro e liderança veem o módulo de escalas', () => {
+    const church = {
+      id: 7,
+      name: 'Igreja Teste',
+      status: 'ACTIVE' as const,
+      church_type: 'INDEPENDENT' as const,
+    };
+
+    expect(
+      layoutRoleVisibility(session({ role: 'MEMBRO', church }))
+        .canSeeScheduling,
+    ).toBe(true);
+    expect(
+      layoutRoleVisibility(session({ role: 'PASTOR', church }))
+        .canSeeScheduling,
+    ).toBe(true);
+    expect(
+      layoutRoleVisibility(session({ role: 'ADMIN_TECNICO', church }))
+        .canSeeScheduling,
+    ).toBe(true);
+  });
+
+  it('sem sessão não vê o módulo de escalas', () => {
+    expect(layoutRoleVisibility(null).canSeeScheduling).toBe(false);
+  });
 });

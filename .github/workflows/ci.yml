@@ -19,8 +19,8 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Testes unitários (Vitest)
-        run: npm run test:unit
+      - name: Testes unitários (Vitest) com cobertura
+        run: npm run test:coverage
       - name: Testes de utilitários (node --test)
         run: npm test
       - name: Build

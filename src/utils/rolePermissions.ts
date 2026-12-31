@@ -110,6 +110,19 @@ export function layoutRoleVisibility(user: UserSession | null) {
       'INTERCESSAO', 'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'LIDER',
     ),
     canSeeUsers: hasRole('PASTOR', 'ADMIN_TECNICO'),
+    canSeeScheduling: hasRole(
+      'MEMBRO',
+      'PASTOR',
+      'ADMIN_TECNICO',
+      'SECRETARIA',
+      'TESOUREIRO',
+      'INTERCESSAO',
+      'LOUVOR',
+      'MUSICO',
+      'PROFESSOR_EBD',
+      'LIDER_GERAL_GC',
+      'LIDER_GC',
+    ),
     canApproveCongregations: isAdmin || !!user?.can_approve_congregations,
   };
 }
