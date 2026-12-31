@@ -41,7 +41,8 @@ describe('MonthlyScaleImage', () => {
     expect(screen.getByText('IF')).toBeTruthy();
     expect(screen.getAllByText('Culto da Noite Fictício').length)
       .toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Fotografia · Câmera')).toBeTruthy();
+    expect(screen.getByText('Câmera')).toBeTruthy();
+    expect(screen.getByText('Fotografia')).toBeTruthy();
     expect(
       screen.getAllByText('Pessoa Fictícia Confirmada').length,
     ).toBeGreaterThanOrEqual(1);
@@ -53,7 +54,8 @@ describe('MonthlyScaleImage', () => {
     expect(
       screen.getAllByText('Pessoa Fictícia Parcial').length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Vaga em aberto')).toBeTruthy();
+    expect(screen.getAllByText('Vaga aberta').length)
+      .toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('1/1')).toBeNull();
     expect(screen.queryByText(/ vagas/)).toBeNull();
     expect(screen.getByText(/Versão 2/)).toBeTruthy();
@@ -96,7 +98,16 @@ describe('MonthlyScaleImage', () => {
     ).toBeTruthy();
   });
 
-  it('funciona sem logo, sem versículo e com atividade sem escala', () => {
+  it('funciona com logo externa, sem versículo e com vaga aberta', () => {
+    const openPosition = {
+      ...schedulingExportPreviewFixture.activities[0]
+        .departments[0].positions[0],
+      state: 'OPEN' as const,
+      state_label: 'vaga aberta',
+      line: 'Fotografia (Câmera) — vaga aberta',
+      people: [],
+      open_count: 1,
+    };
     renderWithProviders(
       <MonthlyScaleImage
         preview={{
@@ -118,19 +129,27 @@ describe('MonthlyScaleImage', () => {
                   ...schedulingExportPreviewFixture.activities[0].departments[0],
                   id: 2,
                   name: 'Louvor Fictício',
-                  positions: [
-                    {
-                      ...schedulingExportPreviewFixture.activities[0]
-                        .departments[0].positions[0],
-                      state: 'OPEN',
-                      state_label: 'vaga aberta',
-                      line: 'Fotografia (Câmera) — vaga aberta',
-                      people: [],
-                    },
-                  ],
+                  positions: [openPosition],
                 },
               ],
               service_roles: [],
+              worship: {
+                leadership_roles: [],
+                other_out_of_order_roles: [],
+                moments: [],
+                fallback_departments: [
+                  {
+                    department: {
+                      id: 2,
+                      name: 'Louvor Fictício',
+                      color: '#1f4468',
+                    },
+                    positions: [openPosition],
+                    group_assignments: [],
+                    department_assignments: [],
+                  },
+                ],
+              },
             },
           ],
         }}

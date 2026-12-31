@@ -553,17 +553,22 @@ export interface SchedulingPdfColumn {
 }
 
 export interface SchedulingExportPosition {
+  id?: number;
   function: string;
   team: string;
+  team_id?: number | null;
   state: SchedulingPositionDisplayState;
   state_label: string;
   presentation_order?: number | null;
   line: string;
   people: SchedulingPositionPerson[];
+  open_count?: number;
 }
 
 export interface SchedulingExportGroupAssignment {
+  id?: number;
   team: string;
+  team_id?: number | null;
   team_name: string;
   status: SchedulingGroupAssignmentStatus;
   state: SchedulingPositionDisplayState;
@@ -573,6 +578,7 @@ export interface SchedulingExportGroupAssignment {
 }
 
 export interface SchedulingExportDepartmentAssignment {
+  id?: number;
   department: string | number | null;
   department_name: string;
   status: SchedulingDepartmentAssignmentStatus;
@@ -584,6 +590,9 @@ export interface SchedulingExportDepartmentAssignment {
 export interface SchedulingExportDepartment {
   id: number;
   name: string;
+  color?: string | null;
+  status?: SchedulingActivityStatus;
+  status_label?: string;
   positions: SchedulingExportPosition[];
   group_assignments?: SchedulingExportGroupAssignment[];
   department_assignments?: SchedulingExportDepartmentAssignment[];
@@ -591,6 +600,48 @@ export interface SchedulingExportDepartment {
 }
 
 export type SchedulingExportServiceRole = SchedulingServiceRoleView;
+
+export interface SchedulingExportWorshipDepartment {
+  id: number;
+  name: string;
+  color?: string | null;
+}
+
+export interface SchedulingExportWorshipTeamMoment {
+  kind: 'TEAM';
+  key: string;
+  order: number | null;
+  team_id?: number | null;
+  name: string;
+  department: SchedulingExportWorshipDepartment;
+  positions: SchedulingExportPosition[];
+  group_assignments: SchedulingExportGroupAssignment[];
+}
+
+export interface SchedulingExportWorshipRoleMoment {
+  kind: 'SERVICE_ROLE';
+  key: string;
+  order: number | null;
+  role: SchedulingExportServiceRole;
+}
+
+export type SchedulingExportWorshipMoment =
+  | SchedulingExportWorshipTeamMoment
+  | SchedulingExportWorshipRoleMoment;
+
+export interface SchedulingExportFallbackDepartment {
+  department: SchedulingExportWorshipDepartment;
+  positions: SchedulingExportPosition[];
+  group_assignments: SchedulingExportGroupAssignment[];
+  department_assignments: SchedulingExportDepartmentAssignment[];
+}
+
+export interface SchedulingExportWorship {
+  leadership_roles: SchedulingExportServiceRole[];
+  other_out_of_order_roles: SchedulingExportServiceRole[];
+  moments: SchedulingExportWorshipMoment[];
+  fallback_departments: SchedulingExportFallbackDepartment[];
+}
 
 export interface SchedulingExportActivity {
   id: number;
@@ -605,6 +656,7 @@ export interface SchedulingExportActivity {
   status_label: string;
   departments: SchedulingExportDepartment[];
   service_roles: SchedulingExportServiceRole[];
+  worship: SchedulingExportWorship;
   order_items?: SchedulingOrderItem[];
   pending_acknowledgment?: SchedulingPendingAcknowledgment | null;
 }

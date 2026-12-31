@@ -1,10 +1,13 @@
-import React from 'react';
-import { Box, Group, Stack, Text } from '@mantine/core';
+import React, { useEffect, useState } from 'react';
+import { Avatar, Box, Group, Stack, Text } from '@mantine/core';
 import { useLanguage } from '../../i18n';
 import type {
   SchedulingExportActivity,
-  SchedulingExportPreview,
+  SchedulingExportFallbackDepartment,
   SchedulingExportPosition,
+  SchedulingExportPreview,
+  SchedulingExportWorshipMoment,
+  SchedulingExportWorshipTeamMoment,
 } from '../../types/scheduling';
 import {
   formatMonthLabel,
@@ -13,14 +16,102 @@ import {
 } from '../../utils/schedulingFormat';
 import ActivityStatusBadge from './ActivityStatusBadge';
 import ChurchMonogram from './ChurchMonogram';
-import ParticipationStatusIcon from './ParticipationStatusIcon';
+import OrderBadge from './OrderBadge';
 import ServiceRoleList from './ServiceRoleList';
-import { resolveActivityStatus } from './statusVisuals';
+import StatusBadge from './StatusBadge';
+import UnitRow from './UnitRow';
+import { resolveActivityStatus, type StatusKey } from './statusVisuals';
 
 interface ExportPaperProps {
   preview: SchedulingExportPreview;
   compact?: boolean;
   maxActivities?: number;
+}
+
+function unitStatusKey(status: string, state: string): StatusKey {
+  if (status === 'ABSENCE_NOTICED') return 'ABSENCE_NOTICED';
+  if (state === 'CONFIRMED') return 'CONFIRMED';
+  if (state === 'PENDING') return 'PENDING';
+  if (state === 'ASSIGNED') return 'ASSIGNED';
+  return 'OPEN';
+}
+
+function personStatusKey(
+  person: SchedulingExportPosition['people'][number],
+): StatusKey {
+  const state = person.display_state || person.status;
+  if (state === 'CONFIRMED' || state === 'PENDING' || state === 'ASSIGNED') {
+    return state;
+  }
+  return 'ASSIGNED';
+}
+
+function openCountFor(position: SchedulingExportPosition): number {
+  if (typeof position.open_count === 'number') {
+    return Math.max(position.open_count, 0);
+  }
+  return position.state === 'OPEN' ? 1 : 0;
+}
+
+function ExportLogo({
+  preview,
+  compact,
+}: {
+  preview: SchedulingExportPreview;
+  compact: boolean;
+}) {
+  const { t } = useLanguage();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [preview.logo_url]);
+
+  if (!preview.logo_url || failed) {
+    return (
+      <ChurchMonogram
+        name={preview.church_name}
+        size={compact ? 44 : 56}
+      />
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={preview.logo_url}
+      alt={t.scheduling.exportLogoAlt}
+      onError={() => setFailed(true)}
+      style={{
+        maxHeight: compact ? 54 : 64,
+        maxWidth: compact ? 150 : 190,
+        objectFit: 'contain',
+      }}
+    />
+  );
+}
+
+function DepartmentTag({
+  name,
+  color,
+}: {
+  name: string;
+  color?: string | null;
+}) {
+  const deptColor = color || 'var(--primary)';
+  return (
+    <span
+      className="sched-tag sched-dept-tag"
+      style={{ '--dept-color': deptColor } as React.CSSProperties}
+    >
+      <span
+        className="sched-dot"
+        aria-hidden="true"
+        style={{ backgroundColor: deptColor }}
+      />
+      {name}
+    </span>
+  );
 }
 
 function PositionBlock({
@@ -31,47 +122,232 @@ function PositionBlock({
   compact: boolean;
 }) {
   const { t } = useLanguage();
-  const hasPeople = position.people.length > 0;
-  const label = position.team
-    ? `${position.function} · ${position.team}`
-    : position.function;
+  const openCount = openCountFor(position);
 
   return (
-    <Box style={{ marginTop: compact ? 4 : 6 }}>
-      <Text size="sm" fw={600}>
-        {label}
-      </Text>
-      {hasPeople ? (
-        <Stack gap={1} mt={2}>
-          {position.people.map((person, index) => (
-            <Group
-              key={`${person.name}-${index}`}
-              gap={6}
-              wrap="nowrap"
-              align="center"
-            >
-              <ParticipationStatusIcon
-                state={person.display_state}
-                size={13}
+    <div className="sched-slot" style={{ marginTop: compact ? 4 : 6 }}>
+      <div className="sched-slot-head">
+        <span className="sched-slot-role">{position.function}</span>
+      </div>
+      {position.people.map((person, index) => (
+        <div
+          key={`${person.name}-${index}`}
+          className="sched-person-row"
+          data-testid="export-person"
+        >
+          <Avatar
+            size={compact ? 28 : 32}
+            radius="xl"
+            name={person.name}
+            alt=""
+            aria-hidden="true"
+          />
+          <span className="sched-person-name">{person.name}</span>
+          <StatusBadge status={personStatusKey(person)} size="sm" />
+        </div>
+      ))}
+      {Array.from({ length: openCount }).map((_, index) => (
+        <div
+          key={`open-${position.id ?? position.function}-${index}`}
+          className="sched-ph-row"
+          data-testid="export-open-slot"
+        >
+          <span
+            className="sched-ph-avatar"
+            aria-hidden="true"
+            style={compact ? { width: 28, height: 28 } : undefined}
+          />
+          <span className="sched-ph-text">
+            {t.scheduling.positionOpenSlot}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TeamMomentBlock({
+  moment,
+  compact,
+}: {
+  moment: SchedulingExportWorshipTeamMoment;
+  compact: boolean;
+}) {
+  const { department } = moment;
+  const hasPositions = moment.positions.length > 0;
+  const hasGroups = (moment.group_assignments ?? []).length > 0;
+  return (
+    <div
+      className="sched-moment"
+      data-testid="export-moment"
+      data-kind="TEAM"
+    >
+      {hasPositions ? (
+        <div className="sched-slot-group">
+          <div className="sched-grp-row">
+            {moment.order != null ? (
+              <OrderBadge
+                order={moment.order}
+                name={moment.name}
+                size="sm"
               />
-              <Text size="sm">{person.name}</Text>
-              <Text size="xs" style={{ color: '#6b7280' }}>
-                {person.status_label}
-              </Text>
-            </Group>
+            ) : null}
+            <span className="sched-grp-name">{moment.name}</span>
+            <span className="sched-grp-meta">
+              <span aria-hidden="true">·</span>
+              <DepartmentTag
+                name={department.name}
+                color={department.color}
+              />
+            </span>
+          </div>
+          {moment.positions.map((position, index) => (
+            <PositionBlock
+              key={position.id ?? `${position.function}-${index}`}
+              position={position}
+              compact={compact}
+            />
           ))}
-        </Stack>
-      ) : (
-        <Text size="sm" style={{ color: '#6b7280' }}>
-          {t.scheduling.positionOpenSlot}
-        </Text>
-      )}
-      {position.state === 'OPEN' && hasPeople ? (
-        <Text size="xs" style={{ color: '#6b7280' }} mt={2}>
-          {t.scheduling.positionOpenGap}
-        </Text>
+        </div>
       ) : null}
-    </Box>
+      {hasGroups
+        ? (moment.group_assignments ?? []).map((group, index) => (
+          <UnitRow
+            key={group.id ?? `${group.team_name}-${index}`}
+            kind="group"
+            name={group.team_name}
+            departmentName={department.name}
+            departmentColor={department.color || undefined}
+            status={unitStatusKey(group.status, group.state)}
+            order={group.presentation_order}
+          />
+        ))
+        : null}
+    </div>
+  );
+}
+
+function RoleMomentBlock({
+  moment,
+}: {
+  moment: Extract<SchedulingExportWorshipMoment, { kind: 'SERVICE_ROLE' }>;
+}) {
+  const role = moment.role.presentation_order === moment.order
+    ? moment.role
+    : { ...moment.role, presentation_order: moment.order };
+  return (
+    <div
+      className="sched-moment"
+      data-testid="export-moment"
+      data-kind="SERVICE_ROLE"
+    >
+      <ServiceRoleList roles={[role]} withBorder={false} />
+    </div>
+  );
+}
+
+function groupedPositions(positions: SchedulingExportPosition[]) {
+  const groups: Array<{
+    teamName: string;
+    order: number | null;
+    positions: SchedulingExportPosition[];
+  }> = [];
+  const byName = new Map<string, (typeof groups)[number]>();
+  positions.forEach((position) => {
+    const teamName = (position.team ?? '').trim();
+    const key = teamName || '__sem_grupo__';
+    let group = byName.get(key);
+    if (!group) {
+      group = { teamName, order: null, positions: [] };
+      byName.set(key, group);
+      groups.push(group);
+    }
+    if (
+      group.order == null
+      && typeof position.presentation_order === 'number'
+    ) {
+      group.order = position.presentation_order;
+    }
+    group.positions.push(position);
+  });
+  return groups;
+}
+
+function FallbackDepartmentBlock({
+  entry,
+  compact,
+}: {
+  entry: SchedulingExportFallbackDepartment;
+  compact: boolean;
+}) {
+  const { department } = entry;
+  const groups = groupedPositions(entry.positions ?? []);
+  const groupsAssignments = entry.group_assignments ?? [];
+  const departmentAssignments = entry.department_assignments ?? [];
+
+  return (
+    <div
+      className="sched-fallback-dept"
+      data-testid="export-fallback-department"
+    >
+      <div className="sched-dept-head" style={{ marginBottom: 4 }}>
+        <span
+          className="sched-dot"
+          aria-hidden="true"
+          style={{
+            backgroundColor: department.color || 'var(--primary)',
+          }}
+        />
+        <span className="sched-dept-name">{department.name}</span>
+        {departmentAssignments.map((assignment, index) => (
+          <StatusBadge
+            key={assignment.id ?? `${assignment.department}-${index}`}
+            status={unitStatusKey(
+              assignment.status,
+              assignment.state,
+            )}
+            size="sm"
+          />
+        ))}
+      </div>
+      {groups.map((group) => (
+        <div
+          key={group.teamName || '__sem_grupo__'}
+          className="sched-slot-group"
+        >
+          {group.teamName ? (
+            <div className="sched-grp-row">
+              {group.order != null ? (
+                <OrderBadge
+                  order={group.order}
+                  name={group.teamName}
+                  size="sm"
+                />
+              ) : null}
+              <span className="sched-grp-name">{group.teamName}</span>
+            </div>
+          ) : null}
+          {group.positions.map((position, index) => (
+            <PositionBlock
+              key={position.id ?? `${position.function}-${index}`}
+              position={position}
+              compact={compact}
+            />
+          ))}
+        </div>
+      ))}
+      {groupsAssignments.map((group, index) => (
+        <UnitRow
+          key={group.id ?? `${group.team_name}-${index}`}
+          kind="group"
+          name={group.team_name}
+          departmentName={department.name}
+          departmentColor={department.color || undefined}
+          status={unitStatusKey(group.status, group.state)}
+          order={group.presentation_order}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -83,6 +359,11 @@ function ActivityBlock({
   compact: boolean;
 }) {
   const { t, locale } = useLanguage();
+  const { worship } = activity;
+  const hasLeadership = worship.leadership_roles.length > 0;
+  const hasMoments = worship.moments.length > 0;
+  const hasOtherRoles = worship.other_out_of_order_roles.length > 0;
+  const hasFallback = worship.fallback_departments.length > 0;
 
   return (
     <Box
@@ -132,124 +413,87 @@ function ActivityBlock({
             </Text>
           </Box>
         ) : null}
-        {activity.order_items && activity.order_items.length > 0 ? (
-          <Text size="xs" fw={700} style={{ color: '#1f4468' }}>
-            {t.scheduling.worshipOrder}:{' '}
-            {activity.order_items
-              .map((item) => `${item.order}º ${item.name}`)
-              .join(' · ')}
-          </Text>
-        ) : null}
         {!activity.requires_scale ? (
           <Text size="sm" style={{ color: '#6b7280' }}>
             {t.scheduling.statusNoScale}
           </Text>
         ) : (
-          activity.departments.map((department) => (
-            <Box
-              key={`${activity.id}-${department.id}`}
-              style={{
-                borderLeft: '3px solid #0f766e',
-                paddingLeft: 10,
-                marginBottom: compact ? 8 : 10,
-              }}
-            >
-              <Text size="md" fw={700}>
-                {department.name}
-              </Text>
-              {(department.group_order ?? []).length > 0 ? (
-                <Text size="xs" fw={600} style={{ color: '#4b5563' }}>
-                  {t.scheduling.presentationOrder}:{' '}
-                  {(department.group_order ?? [])
-                    .map((group) => `${group.order}º ${group.team_name}`)
-                    .join(' · ')}
-                </Text>
-              ) : null}
-              {department.positions.length > 0 ? (
-                department.positions.map((position, index) => (
-                  <Box key={`${department.id}-${position.function}-${index}`}>
-                    {typeof position.presentation_order === 'number'
-                      && position.team ? (
-                      <Text
-                        size="xs"
-                        fw={700}
-                        style={{ marginTop: compact ? 4 : 6, color: '#1f4468' }}
-                      >
-                        {position.presentation_order}º · {position.team}
-                      </Text>
-                    ) : null}
-                    <PositionBlock
-                      position={position}
-                      compact={compact}
-                    />
-                  </Box>
-                ))
-              ) : null}
-              {(department.department_assignments ?? []).map(
-                (assignment, index) => (
-                  <Text
-                    key={`${department.id}-department-${index}`}
-                    size="sm"
-                    fw={600}
-                    style={{ marginTop: compact ? 4 : 6 }}
-                  >
-                    {assignment.line}
-                  </Text>
-                ),
-              )}
-              {(department.group_assignments ?? []).map((group, index) => (
-                <Text
-                  key={`${department.id}-group-${index}`}
-                  size="sm"
-                  fw={600}
-                  style={{ marginTop: compact ? 4 : 6 }}
-                >
-                  {typeof group.presentation_order === 'number'
-                    ? `${group.presentation_order}º · ${group.line}`
-                    : group.line}
-                </Text>
-              ))}
-              {department.positions.length === 0
-                && (department.group_assignments ?? []).length === 0
-                && (department.department_assignments ?? []).length === 0 ? (
-                  <Text size="sm" style={{ color: '#6b7280' }}>
-                    {t.scheduling.noPositions}
-                  </Text>
-                ) : null}
-            </Box>
-          ))
-        )}
+          <>
+            {hasLeadership ? (
+              <Box
+                className="sched-outside-order"
+                data-testid="export-leadership"
+                style={{ paddingBottom: 4, marginBottom: 0 }}
+              >
+                <p className="sched-role-title" style={{ margin: 0 }}>
+                  {t.scheduling.outsideOrderSubtitle}
+                </p>
+                <ServiceRoleList
+                  roles={worship.leadership_roles}
+                  withBorder={false}
+                />
+              </Box>
+            ) : null}
 
-        {activity.service_roles.length > 0 ? (
-          <Box
-            style={{
-              borderTop: '1px solid #e5e7eb',
-              paddingTop: compact ? 6 : 8,
-            }}
-          >
-            <Text
-              size="xs"
-              fw={700}
-              tt="uppercase"
-              style={{ color: '#6b7280', letterSpacing: 0.4 }}
-            >
-              {t.scheduling.serviceRolesLabel}
-            </Text>
-            <Box
-              style={{
-                marginTop: 4,
-                backgroundColor: '#f9fafb',
-                borderRadius: 8,
-                overflow: 'hidden',
-              }}
-            >
-              <ServiceRoleList
-                roles={activity.service_roles}
-                withBorder={false}
-              />
-            </Box>
-          </Box>
-        ) : null}
+            {hasMoments ? (
+              <Box data-testid="export-moments">
+                <p className="sched-role-title" style={{ margin: '0 0 4px' }}>
+                  {t.scheduling.worshipOrder}
+                </p>
+                <div
+                  className="sched-moment-list"
+                  style={{ gap: compact ? 8 : 10 }}
+                >
+                  {worship.moments.map((moment) => (
+                    moment.kind === 'SERVICE_ROLE' ? (
+                      <RoleMomentBlock
+                        key={moment.key}
+                        moment={moment}
+                      />
+                    ) : (
+                      <TeamMomentBlock
+                        key={moment.key}
+                        moment={moment}
+                        compact={compact}
+                      />
+                    )
+                  ))}
+                </div>
+              </Box>
+            ) : null}
+
+            {hasFallback || hasOtherRoles ? (
+              <Box data-testid="export-fallback">
+                <p className="sched-role-title" style={{ margin: '0 0 4px' }}>
+                  {t.scheduling.departmentsLabel}
+                </p>
+                {hasOtherRoles ? (
+                  <>
+                    <p
+                      className="sched-role-title"
+                      style={{ margin: 0 }}
+                    >
+                      {t.scheduling.otherServiceRolesSubtitle}
+                    </p>
+                    <Box className="sched-other-roles">
+                      <ServiceRoleList
+                        roles={worship.other_out_of_order_roles}
+                        withBorder={false}
+                      />
+                    </Box>
+                  </>
+                ) : null}
+                {worship.fallback_departments.map((entry) => (
+                  <FallbackDepartmentBlock
+                    key={entry.department.id}
+                    entry={entry}
+                    compact={compact}
+                  />
+                ))}
+              </Box>
+            ) : null}
+          </>
+        )}
       </Stack>
     </Box>
   );
@@ -301,22 +545,7 @@ export default function ExportPaper({
       >
         <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
           <Group gap={10} align="center" wrap="nowrap" style={{ minWidth: 0 }}>
-            {preview.logo_url ? (
-              <img
-                src={preview.logo_url}
-                alt={t.scheduling.exportLogoAlt}
-                style={{
-                  maxHeight: compact ? 54 : 64,
-                  maxWidth: compact ? 150 : 190,
-                  objectFit: 'contain',
-                }}
-              />
-            ) : (
-              <ChurchMonogram
-                name={preview.church_name}
-                size={compact ? 44 : 56}
-              />
-            )}
+            <ExportLogo preview={preview} compact={compact} />
             <Stack gap={0} style={{ minWidth: 0 }}>
               <Text
                 size="xs"

@@ -66,14 +66,21 @@ function positionFixture(
 function exportPositionFixture(
   departmentPosition: SchedulingDepartmentPosition,
   line: string,
+  teamId: number | null = null,
 ): SchedulingExportPosition {
   return {
+    id: departmentPosition.id,
     function: departmentPosition.function,
     team: departmentPosition.team,
+    team_id: teamId,
     state: departmentPosition.state,
     state_label: departmentPosition.state_label,
+    presentation_order: null,
     line,
     people: departmentPosition.people,
+    open_count: Math.max(
+      departmentPosition.required - departmentPosition.filled, 0,
+    ),
   };
 }
 
@@ -477,6 +484,80 @@ export const schedulingNoScaleActivityFixture: SchedulingActivity = {
   updated_at: '2026-12-10T21:00:00Z',
 };
 
+const exportCameraPosition = exportPositionFixture(
+  positionFixture(41, 'Fotografia', 'CONFIRMED', [
+    confirmedPerson('Pessoa Fictícia Confirmada'),
+  ], 1, 'Câmera'),
+  'Fotografia (Câmera) — confirmada '
+    + '(Pessoa Fictícia Confirmada)',
+  2,
+);
+
+const exportSupportPosition = exportPositionFixture(
+  positionFixture(42, 'Apoio', 'PENDING', [
+    pendingPerson('Pessoa Fictícia Pendente'),
+  ]),
+  'Apoio — aguardando confirmação '
+    + '(Pessoa Fictícia Pendente)',
+);
+
+const exportOpenPosition = exportPositionFixture(
+  positionFixture(43, 'Portaria', 'OPEN', [
+    pendingPerson('Pessoa Fictícia Parcial'),
+  ], 2),
+  'Portaria — aguardando confirmação '
+    + '(Pessoa Fictícia Parcial); vaga em aberto',
+);
+
+const exportDirigenteRole = {
+  id: 1,
+  name: 'Dirigente do culto',
+  person: 'Departamento · Missões (Pessoa Fictícia 1)',
+  target_type: 'DEPARTMENT' as const,
+  department_name: 'Missões',
+  assigned_member_name: 'Pessoa Fictícia 1',
+  in_worship_order: false,
+  presentation_order: null,
+};
+
+const exportPreletorRole = {
+  id: 2,
+  name: 'Preletor',
+  person: 'Pessoa Visitante Fictícia',
+  target_type: 'MANUAL' as const,
+  is_visitor: true,
+  department_name: '',
+  assigned_member_name: '',
+  in_worship_order: true,
+  presentation_order: 3,
+};
+
+const exportOfertorioRole = {
+  id: 3,
+  name: 'Ofertório',
+  person: 'Transmissão',
+  target_type: 'TEAM' as const,
+  department_name: '',
+  assigned_member_name: '',
+  in_worship_order: true,
+  presentation_order: 2,
+};
+
+const exportDepartment = {
+  id: 1,
+  name: 'Mídia Fictícia',
+  color: '#1f4468',
+  status: 'OPEN_SLOTS' as const,
+  status_label: 'Falta 1 pessoa',
+  positions: [
+    exportCameraPosition,
+    exportSupportPosition,
+    exportOpenPosition,
+  ],
+  group_assignments: [],
+  department_assignments: [],
+};
+
 export const schedulingExportPreviewFixture: SchedulingExportPreview = {
   month: '2026-12',
   scope: { type: 'church', department: null, department_name: null },
@@ -507,64 +588,58 @@ export const schedulingExportPreviewFixture: SchedulingExportPreview = {
       title: 'Culto da Noite Fictício',
       category: 'CULTO',
       requires_scale: true,
-      status: 'PENDING_CONFIRMATION',
-      status_label: 'Aguardando confirmação',
-      departments: [
-        {
-          id: 1,
-          name: 'Mídia Fictícia',
-          positions: [
-            exportPositionFixture(
-              positionFixture(41, 'Fotografia', 'CONFIRMED', [
-                confirmedPerson('Pessoa Fictícia Confirmada'),
-              ], 1, 'Câmera'),
-              'Fotografia (Câmera) — confirmada '
-                + '(Pessoa Fictícia Confirmada)',
-            ),
-            exportPositionFixture(
-              positionFixture(42, 'Apoio', 'PENDING', [
-                pendingPerson('Pessoa Fictícia Pendente'),
-              ]),
-              'Apoio — aguardando confirmação '
-                + '(Pessoa Fictícia Pendente)',
-            ),
-            exportPositionFixture(
-              positionFixture(43, 'Portaria', 'OPEN', [
-                pendingPerson('Pessoa Fictícia Parcial'),
-              ], 2),
-              'Portaria — aguardando confirmação '
-                + '(Pessoa Fictícia Parcial); vaga em aberto',
-            ),
-          ],
-        },
-      ],
+      status: 'OPEN_SLOTS',
+      status_label: 'Falta 1 pessoa',
+      departments: [exportDepartment],
       service_roles: [
-        {
-          id: 1,
-          name: 'Dirigente do culto',
-          person: 'Departamento · Missões (Pessoa Fictícia 1)',
-          target_type: 'DEPARTMENT',
-          department_name: 'Missões',
-          assigned_member_name: 'Pessoa Fictícia 1',
-        },
-        {
-          id: 2,
-          name: 'Preletor',
-          person: 'Pessoa Visitante Fictícia',
-          target_type: 'MANUAL',
-          is_visitor: true,
-          department_name: '',
-          assigned_member_name: '',
-        },
-        {
-          id: 3,
-          name: 'Ofertório',
-          person: 'Transmissão',
-          target_type: 'TEAM',
-          department_name: '',
-          assigned_member_name: '',
-        },
+        exportDirigenteRole,
+        exportPreletorRole,
+        exportOfertorioRole,
       ],
+      worship: {
+        leadership_roles: [exportDirigenteRole],
+        other_out_of_order_roles: [],
+        moments: [
+          {
+            kind: 'TEAM',
+            key: 'TEAM:2:1',
+            order: 1,
+            team_id: 2,
+            name: 'Câmera',
+            department: {
+              id: 1,
+              name: 'Mídia Fictícia',
+              color: '#1f4468',
+            },
+            positions: [exportCameraPosition],
+            group_assignments: [],
+          },
+          {
+            kind: 'SERVICE_ROLE',
+            key: 'SERVICE_ROLE:3',
+            order: 2,
+            role: exportOfertorioRole,
+          },
+          {
+            kind: 'SERVICE_ROLE',
+            key: 'SERVICE_ROLE:2',
+            order: 3,
+            role: exportPreletorRole,
+          },
+        ],
+        fallback_departments: [
+          {
+            department: {
+              id: 1,
+              name: 'Mídia Fictícia',
+              color: '#1f4468',
+            },
+            positions: [exportSupportPosition, exportOpenPosition],
+            group_assignments: [],
+            department_assignments: [],
+          },
+        ],
+      },
     },
   ],
 };

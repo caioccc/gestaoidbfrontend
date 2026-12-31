@@ -79,10 +79,13 @@ describe('ExportSheet', () => {
     expect(
       screen.getAllByText('Culto da Noite Fictício').length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Fotografia · Câmera')).toBeTruthy();
+    expect(screen.getByText('Câmera')).toBeTruthy();
+    expect(screen.getByText('Fotografia')).toBeTruthy();
     expect(
       screen.getAllByText('Pessoa Fictícia Confirmada').length,
     ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Confirmada').length)
+      .toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Apoio')).toBeTruthy();
     expect(
       screen.getAllByText('Pessoa Fictícia Pendente').length,
@@ -91,7 +94,8 @@ describe('ExportSheet', () => {
     expect(
       screen.getAllByText('Pessoa Fictícia Parcial').length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Vaga em aberto')).toBeTruthy();
+    expect(screen.getAllByText('Vaga aberta').length)
+      .toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('1/1')).toBeNull();
     expect(screen.queryByText(/confirmadas/)).toBeNull();
     expect(screen.queryByText(/ vagas/)).toBeNull();
@@ -102,6 +106,41 @@ describe('ExportSheet', () => {
       screen.getByRole('link', { name: /abrir link oficial/i })
         .getAttribute('href'),
     ).toBe('http://localhost:3000/escalas');
+  });
+
+  it('mostra os momentos na ordem única, com badges, sem bloco fixo de funções', async () => {
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    await screen.findAllByText(/Versão 2/);
+    const moments = screen.getAllByTestId('export-moment');
+    expect(moments.map((element) => element.getAttribute('data-kind')))
+      .toEqual(['TEAM', 'SERVICE_ROLE', 'SERVICE_ROLE']);
+    expect(moments[0].textContent).toContain('1º');
+    expect(moments[0].textContent).toContain('Câmera');
+    expect(moments[0].textContent).toContain('Mídia Fictícia');
+    expect(moments[0].textContent).toContain('Fotografia');
+    expect(moments[0].textContent).toContain('Confirmada');
+    expect(moments[1].textContent).toContain('2º');
+    expect(moments[1].textContent).toContain('Ofertório');
+    expect(moments[1].textContent).toContain('Transmissão');
+    expect(moments[2].textContent).toContain('3º');
+    expect(moments[2].textContent).toContain('Preletor');
+    expect(moments[2].textContent).toContain('Visitante');
+    expect(screen.queryByText('Funções de culto')).toBeNull();
+
+    const leadership = screen.getByTestId('export-leadership');
+    expect(leadership.textContent).toContain('Fora da ordem');
+    expect(leadership.textContent).toContain('Dirigente do culto');
+
+    const fallback = screen.getByTestId('export-fallback');
+    expect(fallback.textContent).toContain('Departamentos');
+    expect(fallback.textContent).toContain('Mídia Fictícia');
+    expect(fallback.textContent).toContain('Apoio');
+    expect(fallback.textContent).toContain('Portaria');
+    expect(fallback.textContent).toContain('Aguardando confirmação');
+    expect(fallback.textContent).toContain('Vaga aberta');
   });
 
   it('mostra a ciência ativa na prévia interna sem alterar o status real', async () => {
@@ -359,6 +398,15 @@ describe('ExportSheet', () => {
   });
 
   it('renderiza a prévia mínima sem versículo e com vaga aberta', async () => {
+    const openPosition = {
+      ...schedulingExportPreviewFixture.activities[0]
+        .departments[0].positions[0],
+      state: 'OPEN' as const,
+      state_label: 'vaga aberta',
+      line: 'Fotografia (Câmera) — vaga aberta',
+      people: [],
+      open_count: 1,
+    };
     mocks.exportPreview.mockResolvedValue({
       ...schedulingExportPreviewFixture,
       logo_url: 'https://exemplo.invalid/logo-ficticia.png',
@@ -372,19 +420,27 @@ describe('ExportSheet', () => {
           departments: [
             {
               ...schedulingExportPreviewFixture.activities[0].departments[0],
-              positions: [
-                {
-                  ...schedulingExportPreviewFixture.activities[0]
-                    .departments[0].positions[0],
-                  state: 'OPEN',
-                  state_label: 'vaga aberta',
-                  line: 'Fotografia (Câmera) — vaga aberta',
-                  people: [],
-                },
-              ],
+              positions: [openPosition],
             },
           ],
           service_roles: [],
+          worship: {
+            leadership_roles: [],
+            other_out_of_order_roles: [],
+            moments: [],
+            fallback_departments: [
+              {
+                department: {
+                  id: 1,
+                  name: 'Mídia Fictícia',
+                  color: '#1f4468',
+                },
+                positions: [openPosition],
+                group_assignments: [],
+                department_assignments: [],
+              },
+            ],
+          },
         },
       ],
     });
@@ -396,6 +452,24 @@ describe('ExportSheet', () => {
     expect(await screen.findByText('Vaga aberta')).toBeTruthy();
     expect(screen.getByAltText('Logo da igreja')).toBeTruthy();
     expect(screen.queryByText(/O Senhor é meu pastor/)).toBeNull();
+  });
+
+  it('usa o monograma da igreja quando a logo não carrega', async () => {
+    mocks.exportPreview.mockResolvedValue({
+      ...schedulingExportPreviewFixture,
+      logo_url: 'https://exemplo.invalid/logo-quebrada.png',
+    });
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    const image = await screen.findByAltText('Logo da igreja');
+    fireEvent.error(image);
+
+    await waitFor(() => {
+      expect(screen.queryByAltText('Logo da igreja')).toBeNull();
+    });
+    expect(screen.getByText('IF')).toBeTruthy();
   });
 
   it('mantém a identidade da igreja e não exibe telefone nem motivo', async () => {
