@@ -4,13 +4,11 @@ import {
   ActionIcon,
   Box,
   Button,
-  Card,
   Group,
   Menu,
   Modal,
   SegmentedControl,
   Stack,
-  Table,
   Text,
   TextInput,
   ThemeIcon,
@@ -35,6 +33,7 @@ import MobileItemCard from '../components/MobileItemCard';
 import MaskedTextInput from '../components/MaskedTextInput';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, PAGE_SIZE_OPTIONS } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import FolderCreateModal from '../components/folders/FolderCreateModal';
 import type { FolderPreviewChurch } from '../components/folders/FolderPreview';
 import FolderTrifold, { type TrifoldChurch } from '../components/folders/FolderTrifold';
@@ -310,7 +309,7 @@ export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
   );
 
   return (
-    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'TESOUREIRO', 'SECRETARIA']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'TESOUREIRO', 'SECRETARIA', 'LIDER']}>
       <Layout>
         <PageHeader title={t.folders.title} description={t.folders.subtitle}>
           <Group gap="xs" wrap="nowrap">
@@ -372,12 +371,29 @@ export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
               </div>
             )}
           </Box>
-          {loading ? (
-            <SkeletonResponsiveTable rows={8} columns={5} />
-          ) : folders.length === 0 ? (
-            <Card withBorder p="xl">
+          <ListCard
+            pagination={
+              <ListPagination
+                page={safePage}
+                onPageChange={setPage}
+                pageSize={pageSize}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+                total={total}
+                totalPages={totalPages}
+                rangeStart={rangeStart}
+                rangeEnd={rangeEnd}
+                testId="folders-pagination"
+              />
+            }
+          >
+            {loading ? (
+              <SkeletonResponsiveTable rows={8} columns={5} inCard={false} />
+            ) : folders.length === 0 ? (
               <EmptyState
-                variant="center"
+                variant="panel"
                 icon={<IconFolders size={24} />}
                 title={t.folders.empty}
                 action={
@@ -386,67 +402,66 @@ export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
                   </Button>
                 }
               />
-            </Card>
-          ) : (
-            <Card withBorder p={0}>
-              <Box visibleFrom="lg">
-                <Table striped highlightOnHover>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t.folders.titleLabel}</Table.Th>
-                      <Table.Th>{t.folders.coverTemplate}</Table.Th>
-                      <Table.Th>{t.folders.tipoLabel}</Table.Th>
-                      <Table.Th>{t.folders.reference}</Table.Th>
-                      <Table.Th>{t.common.actions}</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {folders.map((folder) => (
-                      <Table.Tr key={folder.id}>
-                        <Table.Td>
-                          <Group gap="xs" wrap="nowrap">
-                            <ThemeIcon color="teal" variant="light" radius="md">
-                              <IconFolders size={18} />
-                            </ThemeIcon>
-                            <Stack gap={0} style={{ minWidth: 0 }}>
-                              <Text size="sm" fw={600} truncate>
-                                {folder.title || t.folders.defaultTitle}
-                              </Text>
-                              {folder.subtitle && (
-                                <Text size="xs" c="dimmed" truncate>
-                                  {folder.subtitle}
+            ) : (
+              <>
+                <Box visibleFrom="lg">
+                  <ListTable>
+                    <ListTable.Thead>
+                      <ListTable.Tr>
+                        <ListTable.Th>{t.folders.titleLabel}</ListTable.Th>
+                        <ListTable.Th>{t.folders.coverTemplate}</ListTable.Th>
+                        <ListTable.Th>{t.folders.tipoLabel}</ListTable.Th>
+                        <ListTable.Th>{t.folders.reference}</ListTable.Th>
+                        <ListTable.Th>{t.common.actions}</ListTable.Th>
+                      </ListTable.Tr>
+                    </ListTable.Thead>
+                    <ListTable.Tbody>
+                      {folders.map((folder) => (
+                        <ListTable.Tr key={folder.id}>
+                          <ListTable.Td>
+                            <Group gap="xs" wrap="nowrap">
+                              <ThemeIcon color="teal" variant="light" radius="md">
+                                <IconFolders size={18} />
+                              </ThemeIcon>
+                              <Stack gap={0} style={{ minWidth: 0 }}>
+                                <Text size="sm" fw={600} truncate>
+                                  {folder.title || t.folders.defaultTitle}
                                 </Text>
-                              )}
-                              {folder.rows.length > 0 && (
-                                <Text size="xs" c="dimmed">
-                                  {folder.rows.length} {t.folders.agenda}
-                                </Text>
-                              )}
-                            </Stack>
-                          </Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm">{templateLabel(folder.cover_template, t)}</Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm" fw={500}>{t.folders[folder.tipo === 'MENSAL' ? 'mensal' : 'semanal']}</Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                            {formatISODate(folder.reference_start)} — {formatISODate(folder.reference_end)}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td ta="right">
-                          <Group gap={4} justify="flex-end">
-                            {rowActions(folder)}
-                          </Group>
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Box>
-              <Stack hiddenFrom="lg" gap="xs" p="sm">
+                                {folder.subtitle && (
+                                  <Text size="xs" c="dimmed" truncate>
+                                    {folder.subtitle}
+                                  </Text>
+                                )}
+                                {folder.rows.length > 0 && (
+                                  <Text size="xs" c="dimmed">
+                                    {folder.rows.length} {t.folders.agenda}
+                                  </Text>
+                                )}
+                              </Stack>
+                            </Group>
+                          </ListTable.Td>
+                          <ListTable.Td>
+                            <Text size="sm">{templateLabel(folder.cover_template, t)}</Text>
+                          </ListTable.Td>
+                          <ListTable.Td>
+                            <Text size="sm" fw={500}>{t.folders[folder.tipo === 'MENSAL' ? 'mensal' : 'semanal']}</Text>
+                          </ListTable.Td>
+                          <ListTable.Td>
+                            <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+                              {formatISODate(folder.reference_start)} — {formatISODate(folder.reference_end)}
+                            </Text>
+                          </ListTable.Td>
+                          <ListTable.Td ta="right">
+                            <Group gap={4} justify="flex-end">
+                              {rowActions(folder)}
+                            </Group>
+                          </ListTable.Td>
+                        </ListTable.Tr>
+                      ))}
+                    </ListTable.Tbody>
+                  </ListTable>
+                </Box>
+                <Stack hiddenFrom="lg" gap="xs" p="sm">
                 {folders.map((folder) => (
                   <MobileItemCard
                     key={folder.id}
@@ -474,25 +489,11 @@ export default function FoldersPage({ publicAssets = [] }: FoldersPageProps) {
                       )}
                     </Stack>
                   </MobileItemCard>
-                ))}
-              </Stack>
-            </Card>
-          )}
-
-          <ListPagination
-            page={safePage}
-            onPageChange={setPage}
-            pageSize={pageSize}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-            total={total}
-            totalPages={totalPages}
-            rangeStart={rangeStart}
-            rangeEnd={rangeEnd}
-            testId="folders-pagination"
-          />
+                  ))}
+                </Stack>
+              </>
+            )}
+          </ListCard>
         </Box>
 
         <FolderCreateModal

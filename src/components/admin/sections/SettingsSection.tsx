@@ -70,6 +70,7 @@ export default function SettingsSection({
         err,
         firstFieldError(err?.response?.data, [
           'name',
+          'cnpj',
           'logo',
           'state',
           'card_primary_color',

@@ -12,7 +12,6 @@ import {
   Paper,
   Select,
   Stack,
-  Table,
   Text,
   TextInput,
   Textarea,
@@ -42,6 +41,7 @@ import Layout from '../components/Layout';
 import MobileItemCard from '../components/MobileItemCard';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, useServerPagination } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import { RichText } from '../components/RichText';
 import ShareLinkModal from '../components/ShareLinkModal';
 import AtaTemplateModal from '../components/AtaTemplateModal';
@@ -509,13 +509,27 @@ export default function MinutesPage() {
           </Group>
         )}
 
+        <ListCard
+          pagination={
+            <ListPagination
+              page={page}
+              onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={changePageSize}
+              total={total}
+              totalPages={totalPages}
+              rangeStart={rangeStart}
+              rangeEnd={rangeEnd}
+              testId="minutes-pagination"
+            />
+          }
+        >
           {loading ? (
-            <SkeletonResponsiveTable rows={8} columns={6} />
+            <SkeletonResponsiveTable rows={8} columns={6} inCard={false} />
           ) : minutes.length === 0 ? (
-          <Card withBorder p="xl">
             <div data-testid="minutes-empty">
               <EmptyState
-                variant="center"
+                variant="panel"
                 icon={<IconFileText size={24} />}
                 title={hasFilters ? t.minutesPage.filterEmpty : t.minutesPage.empty}
                 action={
@@ -532,107 +546,96 @@ export default function MinutesPage() {
                 }
               />
             </div>
-          </Card>
-        ) : (
-          <Card withBorder p={0}>
-            <Box visibleFrom="lg">
-              <Table striped highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>{t.minutesPage.minuteTitle}</Table.Th>
-                    <Table.Th>{t.minutesPage.meetingDate}</Table.Th>
-                    <Table.Th>{t.minutesPage.meetingType}</Table.Th>
-                    <Table.Th>{t.common.name}</Table.Th>
-                    <Table.Th>{t.minutesPage.pdf}</Table.Th>
-                    <Table.Th ta="right">{t.common.actions}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {minutes.map((m) => (
-                    <Table.Tr key={m.id} data-testid={`minute-row-${m.id}`}>
-                      <Table.Td>
-                        <Text size="sm" fw={500}>
-                          {m.title}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+          ) : (
+            <>
+              <Box visibleFrom="lg">
+                <ListTable>
+                  <ListTable.Thead>
+                    <ListTable.Tr>
+                      <ListTable.Th>{t.minutesPage.minuteTitle}</ListTable.Th>
+                      <ListTable.Th>{t.minutesPage.meetingDate}</ListTable.Th>
+                      <ListTable.Th>{t.minutesPage.meetingType}</ListTable.Th>
+                      <ListTable.Th>{t.common.name}</ListTable.Th>
+                      <ListTable.Th>{t.minutesPage.pdf}</ListTable.Th>
+                      <ListTable.Th ta="right">{t.common.actions}</ListTable.Th>
+                    </ListTable.Tr>
+                  </ListTable.Thead>
+                  <ListTable.Tbody>
+                    {minutes.map((m) => (
+                      <ListTable.Tr key={m.id} data-testid={`minute-row-${m.id}`}>
+                        <ListTable.Td>
+                          <Text size="sm" fw={500}>
+                            {m.title}
+                          </Text>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+                            {formatISODate(m.meeting_date)}
+                          </Text>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm">{m.meeting_type_display}</Text>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          <Text size="sm">{m.recorder || '—'}</Text>
+                        </ListTable.Td>
+                        <ListTable.Td>
+                          {m.pdf_name ? (
+                            <Button
+                              variant="subtle"
+                              size="compact-sm"
+                              leftSection={<IconPdf size={16} />}
+                              onClick={() => downloadPdf(m)}
+                            >
+                              PDF
+                            </Button>
+                          ) : (
+                            <Text size="sm" c="dimmed">
+                              —
+                            </Text>
+                          )}
+                        </ListTable.Td>
+                        <ListTable.Td>{minuteActions(m)}</ListTable.Td>
+                      </ListTable.Tr>
+                    ))}
+                  </ListTable.Tbody>
+                </ListTable>
+              </Box>
+              <Stack hiddenFrom="lg" gap="xs" p="sm">
+                {minutes.map((m) => (
+                  <MobileItemCard
+                    key={m.id}
+                    testId={`minute-mobile-${m.id}`}
+                    media={
+                      <ThemeIcon color="blue" variant="light" radius="md" size="lg">
+                        <IconFileText size={20} />
+                      </ThemeIcon>
+                    }
+                    actions={minuteActions(m)}
+                  >
+                    <Stack gap={4}>
+                      <Text fw={600} truncate>
+                        {m.title}
+                      </Text>
+                      <Group gap={4} wrap="nowrap" align="center">
+                        <Badge variant="light" size="sm">
+                          {m.meeting_type_display}
+                        </Badge>
+                        <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
                           {formatISODate(m.meeting_date)}
                         </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm">{m.meeting_type_display}</Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm">{m.recorder || '—'}</Text>
-                      </Table.Td>
-                      <Table.Td>
-                        {m.pdf_name ? (
-                          <Button
-                            variant="subtle"
-                            size="compact-sm"
-                            leftSection={<IconPdf size={16} />}
-                            onClick={() => downloadPdf(m)}
-                          >
-                            PDF
-                          </Button>
-                        ) : (
-                          <Text size="sm" c="dimmed">
-                            —
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>{minuteActions(m)}</Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Box>
-            <Stack hiddenFrom="lg" gap="xs" p="sm">
-              {minutes.map((m) => (
-                <MobileItemCard
-                  key={m.id}
-                  testId={`minute-mobile-${m.id}`}
-                  media={
-                    <ThemeIcon color="blue" variant="light" radius="md" size="lg">
-                      <IconFileText size={20} />
-                    </ThemeIcon>
-                  }
-                  actions={minuteActions(m)}
-                >
-                  <Stack gap={4}>
-                    <Text fw={600} truncate>
-                      {m.title}
-                    </Text>
-                    <Group gap={4} wrap="nowrap" align="center">
-                      <Badge variant="light" size="sm">
-                        {m.meeting_type_display}
-                      </Badge>
-                      <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-                        {formatISODate(m.meeting_date)}
+                      </Group>
+                      <Text size="xs" c="dimmed" truncate>
+                        {m.recorder || '—'}
                       </Text>
-                    </Group>
-                    <Text size="xs" c="dimmed" truncate>
-                      {m.recorder || '—'}
-                    </Text>
-                  </Stack>
-                </MobileItemCard>
-              ))}
-            </Stack>
-          </Card>
-        )}
+                    </Stack>
+                  </MobileItemCard>
+                ))}
+              </Stack>
+            </>
+          )}
+        </ListCard>
 
-        <ListPagination
-          page={page}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={changePageSize}
-          total={total}
-          totalPages={totalPages}
-          rangeStart={rangeStart}
-          rangeEnd={rangeEnd}
-          testId="minutes-pagination"
-        />
 
         <Modal
           opened={filterOpen}

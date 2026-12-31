@@ -5,7 +5,6 @@ import {
   Badge,
   Box,
   Button,
-  Card,
   FileInput,
   Grid,
   Group,
@@ -13,7 +12,6 @@ import {
   Modal,
   Select,
   Stack,
-  Table,
   Tabs,
   Text,
   TextInput,
@@ -45,6 +43,7 @@ import Layout from '../components/Layout';
 import MobileItemCard from '../components/MobileItemCard';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, useServerPagination } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import { accountsApi } from '../api/accounts';
 import { useLanguage } from '../i18n';
 import { toISO, toSentenceCase, toUpperCamelWords, maskPhone } from '../utils/format';
@@ -280,8 +279,8 @@ function ItemsTab() {
   const rows = items.map((item) => {
     const loan = item.current_loan;
     return (
-      <Table.Tr key={item.id} data-testid={`item-row-${item.id}`}>
-        <Table.Td>
+      <ListTable.Tr key={item.id} data-testid={`item-row-${item.id}`}>
+        <ListTable.Td>
           <Group gap="sm" wrap="nowrap">
             <ThemeIcon size="sm" radius="xl" color="teal" variant="light">
               <IconTruckReturn size={14} />
@@ -310,14 +309,14 @@ function ItemsTab() {
               </Button>
             )}
           </Group>
-        </Table.Td>
-        <Table.Td>
+        </ListTable.Td>
+        <ListTable.Td>
           <Text size="sm" lineClamp={2}>
             {item.description || '—'}
           </Text>
-        </Table.Td>
-        <Table.Td>{item.location_name || '—'}</Table.Td>
-        <Table.Td>
+        </ListTable.Td>
+        <ListTable.Td>{item.location_name || '—'}</ListTable.Td>
+        <ListTable.Td>
           {loan ? (
             <Badge size="sm" variant="light" color="red">
               {t.inventoryPage.loanedUntil
@@ -329,8 +328,8 @@ function ItemsTab() {
               {t.inventoryPage.available}
             </Badge>
           )}
-        </Table.Td>
-        <Table.Td style={{ textAlign: 'right' }}>
+        </ListTable.Td>
+        <ListTable.Td style={{ textAlign: 'right' }}>
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <Button
               size="xs"
@@ -352,8 +351,8 @@ function ItemsTab() {
               {t.common.delete}
             </Button>
           </Group>
-        </Table.Td>
-      </Table.Tr>
+        </ListTable.Td>
+      </ListTable.Tr>
     );
   });
 
@@ -378,12 +377,26 @@ function ItemsTab() {
           </Button>
         </Group>
       </Group>
-      <Card withBorder shadow="sm" p={0}>
+      <ListCard
+        pagination={
+          <ListPagination
+            page={page}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={changePageSize}
+            total={total}
+            totalPages={totalPages}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            testId="inventory-items-pagination"
+          />
+        }
+      >
           {loading ? (
             <SkeletonResponsiveTable rows={7} columns={5} inCard={false} />
           ) : items.length === 0 ? (
           <EmptyState
-            variant="center"
+            variant="panel"
             color="teal"
             icon={<IconBuildingWarehouse size={24} />}
             title={t.inventoryPage.itemsEmpty}
@@ -391,18 +404,18 @@ function ItemsTab() {
         ) : (
           <>
             <Box visibleFrom="lg">
-              <Table striped highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>{t.inventoryPage.itemName}</Table.Th>
-                    <Table.Th>{t.inventoryPage.itemDescription}</Table.Th>
-                    <Table.Th>{t.inventoryPage.itemLocation}</Table.Th>
-                    <Table.Th>{t.inventoryPage.itemStatus}</Table.Th>
-                    <Table.Th style={{ textAlign: 'right' }}>{t.common.actions}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>{rows}</Table.Tbody>
-              </Table>
+              <ListTable>
+                <ListTable.Thead>
+                  <ListTable.Tr>
+                    <ListTable.Th>{t.inventoryPage.itemName}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.itemDescription}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.itemLocation}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.itemStatus}</ListTable.Th>
+                    <ListTable.Th style={{ textAlign: 'right' }}>{t.common.actions}</ListTable.Th>
+                  </ListTable.Tr>
+                </ListTable.Thead>
+                <ListTable.Tbody>{rows}</ListTable.Tbody>
+              </ListTable>
             </Box>
             <Stack hiddenFrom="lg" gap="xs" p="sm">
               {items.map((item) => {
@@ -470,19 +483,7 @@ function ItemsTab() {
             </Stack>
           </>
         )}
-      </Card>
-
-      <ListPagination
-        page={page}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={changePageSize}
-        total={total}
-        totalPages={totalPages}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        testId="inventory-items-pagination"
-      />
+      </ListCard>
 
       <Modal
         opened={opened}
@@ -734,19 +735,19 @@ function LocationsTab() {
   );
 
   const rows = locations.map((loc) => (
-    <Table.Tr key={loc.id} data-testid={`location-row-${loc.id}`}>
-      <Table.Td>
+    <ListTable.Tr key={loc.id} data-testid={`location-row-${loc.id}`}>
+      <ListTable.Td>
         <Group gap="sm" wrap="nowrap">
           <ThemeIcon size="sm" radius="xl" color="teal" variant="light">
             <IconBuildingWarehouse size={14} />
           </ThemeIcon>
           <Text fw={600}>{loc.name}</Text>
         </Group>
-      </Table.Td>
-      <Table.Td style={{ textAlign: 'right' }}>
+      </ListTable.Td>
+      <ListTable.Td style={{ textAlign: 'right' }}>
         {locationActions(loc)}
-      </Table.Td>
-    </Table.Tr>
+      </ListTable.Td>
+    </ListTable.Tr>
   ));
 
   return (
@@ -760,12 +761,26 @@ function LocationsTab() {
           {t.inventoryPage.addLocation}
         </Button>
       </Group>
-      <Card withBorder shadow="sm" p={0}>
+      <ListCard
+        pagination={
+          <ListPagination
+            page={page}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={changePageSize}
+            total={total}
+            totalPages={totalPages}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            testId="inventory-locations-pagination"
+          />
+        }
+      >
           {loading ? (
             <SkeletonResponsiveTable rows={6} columns={2} inCard={false} />
           ) : locations.length === 0 ? (
           <EmptyState
-            variant="center"
+            variant="panel"
             color="teal"
             icon={<IconBuildingWarehouse size={24} />}
             title={t.inventoryPage.locationsEmpty}
@@ -773,15 +788,15 @@ function LocationsTab() {
         ) : (
           <>
             <Box visibleFrom="lg">
-              <Table striped highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>{t.inventoryPage.locationName}</Table.Th>
-                    <Table.Th style={{ textAlign: 'right' }}>{t.common.actions}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>{rows}</Table.Tbody>
-              </Table>
+              <ListTable>
+                <ListTable.Thead>
+                  <ListTable.Tr>
+                    <ListTable.Th>{t.inventoryPage.locationName}</ListTable.Th>
+                    <ListTable.Th style={{ textAlign: 'right' }}>{t.common.actions}</ListTable.Th>
+                  </ListTable.Tr>
+                </ListTable.Thead>
+                <ListTable.Tbody>{rows}</ListTable.Tbody>
+              </ListTable>
             </Box>
             <Stack hiddenFrom="lg" gap="xs" p="sm">
               {locations.map((loc) => (
@@ -805,19 +820,7 @@ function LocationsTab() {
             </Stack>
           </>
         )}
-      </Card>
-
-      <ListPagination
-        page={page}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={changePageSize}
-        total={total}
-        totalPages={totalPages}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        testId="inventory-locations-pagination"
-      />
+      </ListCard>
 
       <Modal
         opened={opened}
@@ -1213,12 +1216,12 @@ function LoansTab() {
           : 'var(--mantine-color-red-0)'
       : undefined;
     return (
-      <Table.Tr
+      <ListTable.Tr
         key={loan.id}
         data-testid={`loan-row-${loan.id}`}
         style={{ background: rowBackground }}
       >
-        <Table.Td>
+        <ListTable.Td>
           <Group gap="sm" wrap="nowrap">
             <ThemeIcon size="sm" radius="xl" color={overdue ? 'red' : 'teal'} variant="light">
               <IconTruckReturn size={14} />
@@ -1234,8 +1237,8 @@ function LoansTab() {
               )}
             </div>
           </Group>
-        </Table.Td>
-        <Table.Td>
+        </ListTable.Td>
+        <ListTable.Td>
           <Text fw={500} c={open ? 'red' : undefined}>
             {loan.borrower_display}
           </Text>
@@ -1245,14 +1248,14 @@ function LoansTab() {
             </Text>
           )}
           {loanWhatsAppButtons(loan)}
-        </Table.Td>
-        <Table.Td>{formatISODate(loan.borrowed_at)}</Table.Td>
-        <Table.Td>
+        </ListTable.Td>
+        <ListTable.Td>{formatISODate(loan.borrowed_at)}</ListTable.Td>
+        <ListTable.Td>
           <Text fw={500} c={overdue ? 'red' : open ? 'orange' : undefined}>
             {formatISODate(loan.expected_return)}
           </Text>
-        </Table.Td>
-        <Table.Td>
+        </ListTable.Td>
+        <ListTable.Td>
           {open ? (
             overdue ? (
               <Badge size="sm" variant="filled" color="red">
@@ -1275,9 +1278,9 @@ function LoansTab() {
               {t.inventoryPage.statusReturned}
             </Badge>
           )}
-        </Table.Td>
-        <Table.Td style={{ textAlign: 'right' }}>{loanActions(loan)}</Table.Td>
-      </Table.Tr>
+        </ListTable.Td>
+        <ListTable.Td style={{ textAlign: 'right' }}>{loanActions(loan)}</ListTable.Td>
+      </ListTable.Tr>
     );
   });
 
@@ -1321,12 +1324,26 @@ function LoansTab() {
         </Text>
       </Stack>
 
-      <Card withBorder shadow="sm" p={0}>
+      <ListCard
+        pagination={
+          <ListPagination
+            page={page}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={changePageSize}
+            total={total}
+            totalPages={totalPages}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            testId="inventory-loans-pagination"
+          />
+        }
+      >
           {loading ? (
             <SkeletonResponsiveTable rows={7} columns={6} inCard={false} />
           ) : loanRows.length === 0 ? (
           <EmptyState
-            variant="center"
+            variant="panel"
             color="teal"
             icon={<IconTruckReturn size={24} />}
             title={t.inventoryPage.loansEmpty}
@@ -1334,19 +1351,19 @@ function LoansTab() {
         ) : (
           <>
             <Box visibleFrom="lg">
-              <Table striped highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>{t.inventoryPage.loanItem}</Table.Th>
-                    <Table.Th>{t.inventoryPage.loanBorrower}</Table.Th>
-                    <Table.Th>{t.inventoryPage.borrowedAt}</Table.Th>
-                    <Table.Th>{t.inventoryPage.expectedReturn}</Table.Th>
-                    <Table.Th>{t.inventoryPage.itemStatus}</Table.Th>
-                    <Table.Th style={{ textAlign: 'right' }}>{t.common.actions}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>{loanRows}</Table.Tbody>
-              </Table>
+              <ListTable>
+                <ListTable.Thead>
+                  <ListTable.Tr>
+                    <ListTable.Th>{t.inventoryPage.loanItem}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.loanBorrower}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.borrowedAt}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.expectedReturn}</ListTable.Th>
+                    <ListTable.Th>{t.inventoryPage.itemStatus}</ListTable.Th>
+                    <ListTable.Th style={{ textAlign: 'right' }}>{t.common.actions}</ListTable.Th>
+                  </ListTable.Tr>
+                </ListTable.Thead>
+                <ListTable.Tbody>{loanRows}</ListTable.Tbody>
+              </ListTable>
             </Box>
             <Stack hiddenFrom="lg" gap="xs" p="sm">
               {loans.map((loan) => {
@@ -1446,19 +1463,7 @@ function LoansTab() {
             </Stack>
           </>
         )}
-      </Card>
-
-      <ListPagination
-        page={page}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={changePageSize}
-        total={total}
-        totalPages={totalPages}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        testId="inventory-loans-pagination"
-      />
+      </ListCard>
 
       <Modal
         opened={opened}
@@ -1636,7 +1641,7 @@ export default function InventoryPage() {
   };
 
   return (
-    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO']}>
+    <AuthGuard roles={['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER']}>
       <Layout>
         <PageHeader title={t.inventoryPage.title} description={t.inventoryPage.subtitle}>
           <Tabs value={tab} onChange={handleTabChange} variant="default">

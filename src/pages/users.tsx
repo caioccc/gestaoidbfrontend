@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import {
   Box,
-  Card,
   Group,
   Text,
   Stack,
@@ -13,7 +13,6 @@ import {
   TextInput,
   PasswordInput,
   Select,
-  Table,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import {
@@ -22,6 +21,7 @@ import {
   IconTrash,
   IconRefresh,
   IconBuildingChurch,
+  IconShieldLock,
 } from '@tabler/icons-react';
 import PageHeader from '../components/PageHeader';
 import EmptyState from '../components/EmptyState';
@@ -30,10 +30,11 @@ import Layout from '../components/Layout';
 import MobileItemCard from '../components/MobileItemCard';
 import { SkeletonResponsiveTable } from '../components/LoadingSkeleton';
 import { ListPagination, useListPagination } from '../components/ListPagination';
+import { ListCard, ListTable } from '../components/lists';
 import { useLanguage } from '../i18n';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { accountsApi } from '../api/accounts';
-import { ChurchMembership, Role } from '../types';
+import { ChurchMembership, Member, Role } from '../types';
 import { toUpperCamelWords, isValidEmail } from '../utils/format';
 import {
   ROLE_LABELS,
@@ -47,6 +48,7 @@ interface AddUserForm {
   email: string;
   name: string;
   role: Role;
+  member: string | null;
   password: string;
   password2: string;
 }
@@ -55,6 +57,7 @@ const isStrongPassword = (v: string) =>
   v.length >= 8 && /\d/.test(v) && /[^A-Za-z0-9]/.test(v);
 
 export default function UsersPage() {
+  const router = useRouter();
   const { t } = useLanguage();
   const fb = useFeedback();
   const { user } = useAuth();
@@ -109,6 +112,7 @@ export default function UsersPage() {
       email: '',
       name: '',
       role: defaultRole,
+      member: null,
       password: '',
       password2: '',
     },
@@ -117,8 +121,46 @@ export default function UsersPage() {
       password: (v) => (isStrongPassword(v) ? null : t.usersPage.passwordError),
       password2: (v, values) =>
         v === values.password ? null : t.usersPage.passwordMismatch,
+      member: (v, values) =>
+        values.role === 'PROFESSOR_EBD' && !v
+          ? t.usersPage.memberRequired
+          : null,
     },
   });
+
+  const [members, setMembers] = useState<Member[]>([]);
+  useEffect(() => {
+    if (!churchId || !canManageUsers) {
+      setMembers([]);
+      return;
+    }
+    let active = true;
+    accountsApi
+      .churchMembers(churchId)
+      .then((list) => active && setMembers(list))
+      .catch((err) => {
+        if (active) {
+          setMembers([]);
+          fb.fromError(err, t.usersPage.membersLoadError);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [canManageUsers, churchId, fb, t.usersPage.membersLoadError]);
+
+  const memberOptionsFor = (userId?: number) =>
+    members
+      .filter((member) => !member.user || member.user === userId)
+      .map((member) => ({
+        value: String(member.id),
+        label: member.name,
+      }));
+  const userIdForEmail = (email: string) =>
+    users.find(
+      (membership) =>
+        membership.user_email.toLowerCase() === email.trim().toLowerCase(),
+    )?.user_id;
 
   const handleAdd = async () => {
     if (!churchId) return;
@@ -130,6 +172,7 @@ export default function UsersPage() {
         email: form.values.email.trim(),
         name: toUpperCamelWords(form.values.name),
         role: form.values.role,
+        member: form.values.member ? Number(form.values.member) : undefined,
         password: form.values.password,
         password2: form.values.password2,
       });
@@ -143,6 +186,7 @@ export default function UsersPage() {
         data?.email?.[0] ||
         data?.password?.[0] ||
         data?.password2?.[0] ||
+        data?.member?.[0] ||
         data?.detail;
       fb.error(msg || t.overview);
     } finally {
@@ -150,11 +194,30 @@ export default function UsersPage() {
     }
   };
 
+  const handleMemberChange = async (
+    membershipId: number,
+    memberId: string | null,
+  ) => {
+    if (!churchId || !canManageUsers || membershipId === user?.id) return;
+    setSavingRoleId(membershipId);
+    try {
+      await accountsApi.updateChurchUser(churchId, membershipId, {
+        member: memberId ? Number(memberId) : null,
+      });
+      fb.success(t.usersPage.memberUpdated);
+      load();
+    } catch (err) {
+      fb.fromError(err);
+    } finally {
+      setSavingRoleId(null);
+    }
+  };
+
   const handleRoleChange = async (membershipId: number, role: Role) => {
     if (!churchId || !canManageUsers || membershipId === user?.id) return;
     setSavingRoleId(membershipId);
     try {
-        await accountsApi.updateChurchUserRole(churchId, membershipId, role);
+        await accountsApi.updateChurchUser(churchId, membershipId, { role });
         fb.success(t.usersPage.roleUpdated);
         load();
       } catch (err) {
@@ -213,24 +276,59 @@ export default function UsersPage() {
     />
   );
 
-  const deleteAction = (u: ChurchMembership) =>
-    canManageUsers && canRemoveMembership(u) ? (
-      <Button
-        size="xs"
-        variant="subtle"
-        color="red"
-        leftSection={<IconTrash size={14} />}
-        disabled={u.user_id === user?.id}
-        onClick={() => setToRemove(u)}
-        data-testid={`user-remove-${u.id}`}
-      >
-        {t.common.delete}
-      </Button>
-    ) : null;
+  const memberSelect = (u: ChurchMembership) => (
+    <Select
+      size="xs"
+      searchable
+      clearable={u.role !== 'PROFESSOR_EBD'}
+      maxDropdownHeight={320}
+      value={u.member_id ? String(u.member_id) : null}
+      data={memberOptionsFor(u.user_id)}
+      placeholder={t.usersPage.memberPlaceholder}
+      disabled={
+        !canManageUsers ||
+        !canChangeMembership(u) ||
+        u.user_id === user?.id ||
+        savingRoleId === u.id
+      }
+      onChange={(v) => handleMemberChange(u.id, v)}
+      data-testid={`user-member-${u.id}`}
+      w={240}
+    />
+  );
+
+  const deleteAction = (u: ChurchMembership) => (
+    <Group gap={4} wrap="nowrap">
+      {canManageUsers && canChangeMembership(u) && (
+        <Button
+          size="xs"
+          variant="subtle"
+          leftSection={<IconShieldLock size={14} />}
+          onClick={() => router.push(`/users/permissions?membershipId=${u.id}&churchId=${churchId}`)}
+          data-testid={`user-permissions-${u.id}`}
+        >
+          Permissões
+        </Button>
+      )}
+      {canManageUsers && canRemoveMembership(u) ? (
+        <Button
+          size="xs"
+          variant="subtle"
+          color="red"
+          leftSection={<IconTrash size={14} />}
+          disabled={u.user_id === user?.id}
+          onClick={() => setToRemove(u)}
+          data-testid={`user-remove-${u.id}`}
+        >
+          {t.common.delete}
+        </Button>
+      ) : null}
+    </Group>
+  );
 
   const rows = pagination.pageItems.map((u) => (
-    <Table.Tr key={u.id} data-testid={`user-row-${u.id}`}>
-      <Table.Td>
+    <ListTable.Tr key={u.id} data-testid={`user-row-${u.id}`}>
+      <ListTable.Td>
         <Text fw={600}>
           {u.user_name}
           {u.user_id === user?.id && (
@@ -239,11 +337,12 @@ export default function UsersPage() {
             </Badge>
           )}
         </Text>
-      </Table.Td>
-      <Table.Td>{u.user_email}</Table.Td>
-      <Table.Td>{roleSelect(u)}</Table.Td>
-      <Table.Td>{deleteAction(u)}</Table.Td>
-    </Table.Tr>
+      </ListTable.Td>
+      <ListTable.Td>{u.user_email}</ListTable.Td>
+      <ListTable.Td>{roleSelect(u)}</ListTable.Td>
+      <ListTable.Td>{memberSelect(u)}</ListTable.Td>
+      <ListTable.Td>{deleteAction(u)}</ListTable.Td>
+    </ListTable.Tr>
   ));
 
   const mobileCards = pagination.pageItems.map((u) => (
@@ -270,6 +369,7 @@ export default function UsersPage() {
           {u.user_email}
         </Text>
         {roleSelect(u)}
+        {memberSelect(u)}
       </Stack>
     </MobileItemCard>
   ));
@@ -302,10 +402,24 @@ export default function UsersPage() {
           </Group>
         </PageHeader>
 
-        <Card withBorder shadow="sm" p={0}>
-            {loading ? (
-              <SkeletonResponsiveTable rows={10} columns={4} breakpoint="sm" inCard={false} />
-            ) : users.length === 0 ? (
+        <ListCard
+          pagination={
+            <ListPagination
+              page={pagination.page}
+              onPageChange={pagination.setPage}
+              pageSize={pagination.pageSize}
+              onPageSizeChange={pagination.changePageSize}
+              total={pagination.total}
+              totalPages={pagination.totalPages}
+              rangeStart={pagination.rangeStart}
+              rangeEnd={pagination.rangeEnd}
+              testId="users-pagination"
+            />
+          }
+        >
+          {loading ? (
+            <SkeletonResponsiveTable rows={10} columns={5} breakpoint="sm" inCard={false} />
+          ) : users.length === 0 ? (
             <EmptyState
               variant="center"
               icon={<IconUserShield size={24} />}
@@ -314,36 +428,25 @@ export default function UsersPage() {
           ) : (
             <>
               <Box visibleFrom="sm">
-                <Table striped highlightOnHover>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t.common.name}</Table.Th>
-                      <Table.Th>{t.email}</Table.Th>
-                      <Table.Th>{t.usersPage.userRole}</Table.Th>
-                      <Table.Th>{t.common.actions}</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>{rows}</Table.Tbody>
-                </Table>
+                <ListTable>
+                  <ListTable.Thead>
+                    <ListTable.Tr>
+                      <ListTable.Th>{t.common.name}</ListTable.Th>
+                      <ListTable.Th>{t.email}</ListTable.Th>
+                      <ListTable.Th>{t.usersPage.userRole}</ListTable.Th>
+                      <ListTable.Th>{t.usersPage.memberAssociation}</ListTable.Th>
+                      <ListTable.Th>{t.common.actions}</ListTable.Th>
+                    </ListTable.Tr>
+                  </ListTable.Thead>
+                  <ListTable.Tbody>{rows}</ListTable.Tbody>
+                </ListTable>
               </Box>
               <Stack hiddenFrom="sm" gap="xs" p="sm">
                 {mobileCards}
               </Stack>
             </>
           )}
-        </Card>
-
-        <ListPagination
-          page={pagination.page}
-          onPageChange={pagination.setPage}
-          pageSize={pagination.pageSize}
-          onPageSizeChange={pagination.changePageSize}
-          total={pagination.total}
-          totalPages={pagination.totalPages}
-          rangeStart={pagination.rangeStart}
-          rangeEnd={pagination.rangeEnd}
-          testId="users-pagination"
-        />
+        </ListCard>
 
         <Modal
           opened={opened}
@@ -372,6 +475,19 @@ export default function UsersPage() {
                 data-testid="user-role-new"
                 {...form.getInputProps('role')}
               />
+              {(form.values.role === 'PROFESSOR_EBD' || form.values.role === 'PROFESSOR_CFO') && (
+                <Select
+                  label={t.usersPage.memberAssociation}
+                  placeholder={t.usersPage.memberPlaceholder}
+                  required={form.values.role === 'PROFESSOR_EBD'}
+                  clearable
+                  searchable
+                  data={memberOptionsFor(userIdForEmail(form.values.email))}
+                  nothingFoundMessage={t.usersPage.noMembersAvailable}
+                  data-testid="user-member-new"
+                  {...form.getInputProps('member')}
+                />
+              )}
               <PasswordInput
                 label={t.password}
                 description={t.usersPage.passwordHint}

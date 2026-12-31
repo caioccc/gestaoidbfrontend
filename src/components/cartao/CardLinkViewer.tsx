@@ -6,6 +6,7 @@ import {
   Group,
   Paper,
   Stack,
+  Switch,
   Text,
   Title,
 } from '@mantine/core';
@@ -176,6 +177,7 @@ export default function CardLinkViewer({
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [photoStates, setPhotoStates] = useState<Record<number, PhotoState>>({});
   const [retryNonce, setRetryNonce] = useState(0);
+  const [rectangular, setRectangular] = useState(false);
   const pairRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const cardHasPhoto = (index: number): boolean =>
@@ -245,6 +247,7 @@ export default function CardLinkViewer({
     card_theme: church.card_theme,
   };
   const churchContact: ChurchContact = {
+    cnpj: church.cnpj,
     pastor_name: '',
     phone: church.phone,
     street: church.street,
@@ -313,6 +316,14 @@ export default function CardLinkViewer({
           )}
         </Stack>
 
+        <Switch
+          label={t.memberCard.rectangular}
+          description={t.memberCard.rectangularHint}
+          checked={rectangular}
+          onChange={(event) => setRectangular(event.currentTarget.checked)}
+          data-testid="public-card-rectangular"
+        />
+
         {payload.cards.length > 1 && (
           <Stack gap="xs" align="center">
             <Button
@@ -374,6 +385,7 @@ export default function CardLinkViewer({
                     config={config}
                     churchContact={churchContact}
                     qrHash={card.member.qr_hash}
+                    rectangular={rectangular}
                   />
                 </ScaledMemberCard>
                 <Group gap="xs" justify="center">
@@ -479,14 +491,15 @@ export default function CardLinkViewer({
                   aria-hidden
                 >
                   <MemberCardPair
-                    ref={(node) => {
-                      pairRefs.current[index] = node;
+                    ref={(el) => {
+                      pairRefs.current[index] = el;
                     }}
                     member={member}
                     churchName={church.name}
                     config={config}
                     churchContact={churchContact}
                     qrHash={card.member.qr_hash}
+                    rectangular={rectangular}
                   />
                 </div>
               </Stack>

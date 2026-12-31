@@ -78,6 +78,7 @@ PrayerRequestPreferredPeriod,
   SundaySchoolMonthlyReport,
   SundaySchoolSession,
   SundaySchoolSessionPayload,
+  SundaySchoolSummary,
   SundaySchoolWhatsAppRow,
 } from '../types';
 import type {
@@ -169,8 +170,14 @@ export interface AddChurchUserPayload {
   email: string;
   name?: string;
   role: Role;
+  member?: number | null;
   password: string;
   password2: string;
+}
+
+export interface UpdateChurchUserPayload {
+  role?: Role;
+  member?: number | null;
 }
 
 export interface CreateChurchPayload {
@@ -355,13 +362,31 @@ export const accountsApi = {
   addChurchUser: (churchId: number, payload: AddChurchUserPayload): Promise<ChurchMembership> =>
     apiClient.post(`/api/accounts/churches/${churchId}/users/`, payload).then((r) => r.data),
 
-  updateChurchUserRole: (churchId: number, membershipId: number, role: Role): Promise<ChurchMembership> =>
+  updateChurchUser: (
+    churchId: number,
+    membershipId: number,
+    payload: UpdateChurchUserPayload,
+  ): Promise<ChurchMembership> =>
     apiClient
-      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/`, { role })
+      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/`, payload)
       .then((r) => r.data),
 
   removeChurchUser: (churchId: number, membershipId: number): Promise<void> =>
     apiClient.delete(`/api/accounts/churches/${churchId}/users/${membershipId}/`).then((r) => r.data),
+
+  getUserPermissions: (churchId: number, membershipId: number): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .get(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`)
+      .then((r) => r.data),
+
+  updateUserPermissions: (
+    churchId: number,
+    membershipId: number,
+    overrides: { code: string; allowed: boolean }[],
+  ): Promise<import('../types').MembershipPermissionsResponse> =>
+    apiClient
+      .patch(`/api/accounts/churches/${churchId}/users/${membershipId}/permissions/`, { overrides })
+      .then((r) => r.data),
 
   pendingCongregations: (): Promise<PendingChurch[]> =>
     apiClient.get('/api/accounts/pending-congregations/').then((r) => r.data),
@@ -386,6 +411,9 @@ export const accountsApi = {
 
   member: (id: number): Promise<Member> =>
     apiClient.get(`/api/accounts/members/${id}/`).then((r) => r.data),
+
+  churchMembers: (churchId: number): Promise<Member[]> =>
+    apiClient.get(`/api/accounts/churches/${churchId}/members/`).then((r) => r.data),
 
     membersPage: (params?: MemberListParams): Promise<MemberListResponse> =>
       apiClient
@@ -577,8 +605,13 @@ export const accountsApi = {
       .post(`/api/accounts/public/churches/${slug}/visitantes/`, payload)
       .then((r) => r.data),
 
-  sundaySchoolClasses: (): Promise<SundaySchoolClass[]> =>
-    apiClient.get('/api/accounts/sunday-school/classes/').then((r) => r.data),
+  sundaySchoolClasses: (params?: { year?: number; month?: number }): Promise<SundaySchoolClass[]> =>
+    apiClient.get('/api/accounts/sunday-school/classes/', { params }).then((r) => r.data),
+
+  sundaySchoolSummary: (params?: { year?: number; month?: number }): Promise<SundaySchoolSummary> =>
+    apiClient
+      .get('/api/accounts/sunday-school/classes/summary/', { params })
+      .then((r) => r.data),
 
   createSundaySchoolClass: (payload: SundaySchoolClassPayload): Promise<SundaySchoolClass> =>
     apiClient.post('/api/accounts/sunday-school/classes/', payload).then((r) => r.data),
@@ -630,8 +663,16 @@ export const accountsApi = {
       })
       .then((r) => r.data),
 
+  sundaySchoolSessions: (params?: { class_id?: number; year?: number; month?: number }): Promise<SundaySchoolSession[]> =>
+    apiClient
+      .get('/api/accounts/sunday-school/sessions/', { params })
+      .then((r) => r.data),
+
   saveSundaySchoolSession: (payload: SundaySchoolSessionPayload): Promise<SundaySchoolSession> =>
     apiClient.post('/api/accounts/sunday-school/sessions/', payload).then((r) => r.data),
+
+  deleteSundaySchoolSession: (id: number): Promise<void> =>
+    apiClient.delete(`/api/accounts/sunday-school/sessions/${id}/`).then(() => undefined),
 
   prepareSundaySchoolWhatsApp: (
     classId: number,
@@ -737,9 +778,6 @@ export const accountsApi = {
       .get(`/api/accounts/members/${id}/declaration/`, { responseType: 'blob' })
       .then((r) => r.data),
 
-  churchMembers: (churchId: number): Promise<Member[]> =>
-    apiClient.get(`/api/accounts/churches/${churchId}/members/`).then((r) => r.data),
-
   createChurchMember: (churchId: number, payload: Partial<Member>): Promise<Member> =>
     apiClient.post(`/api/accounts/churches/${churchId}/members/`, payload).then((r) => r.data),
 
@@ -752,10 +790,10 @@ export const accountsApi = {
   churchMinistryAreas: (churchId: number): Promise<MinistryArea[]> =>
     apiClient.get(`/api/accounts/churches/${churchId}/ministry-areas/`).then((r) => r.data),
 
-  createChurchMinistryArea: (churchId: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  createChurchMinistryArea: (churchId: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.post(`/api/accounts/churches/${churchId}/ministry-areas/`, payload).then((r) => r.data),
 
-  updateChurchMinistryArea: (churchId: number, id: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  updateChurchMinistryArea: (churchId: number, id: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.patch(`/api/accounts/churches/${churchId}/ministry-areas/${id}/`, payload).then((r) => r.data),
 
   deleteChurchMinistryArea: (churchId: number, id: number): Promise<void> =>
@@ -764,10 +802,10 @@ export const accountsApi = {
   ministryAreas: (): Promise<MinistryArea[]> =>
     apiClient.get('/api/accounts/ministry-areas/').then((r) => r.data),
 
-  createMinistryArea: (payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  createMinistryArea: (payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.post('/api/accounts/ministry-areas/', payload).then((r) => r.data),
 
-  updateMinistryArea: (id: number, payload: Partial<MinistryArea>): Promise<MinistryArea> =>
+  updateMinistryArea: (id: number, payload: Partial<MinistryArea> | FormData): Promise<MinistryArea> =>
     apiClient.patch(`/api/accounts/ministry-areas/${id}/`, payload).then((r) => r.data),
 
   deleteMinistryArea: (id: number): Promise<void> =>
@@ -1025,6 +1063,14 @@ export const accountsApi = {
       .get('/api/accounts/member-submissions/', {
         params: { ...(params || {}), paginate: 1 },
       })
+      .then((r) => r.data),
+
+  updateMemberSubmission: (
+    id: number,
+    payload: Record<string, unknown>,
+  ): Promise<MemberSubmission> =>
+    apiClient
+      .patch(`/api/accounts/member-submissions/${id}/`, { data: payload })
       .then((r) => r.data),
 
   reviewMemberSubmission: (

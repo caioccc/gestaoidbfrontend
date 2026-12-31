@@ -14,7 +14,6 @@ import {
   Select,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   TextInput,
   Tooltip,
@@ -53,6 +52,7 @@ import FilterDrawer from '../components/FilterDrawer';
 import MobileListToolbar from '../components/MobileListToolbar';
 import SongChordStatusBadge, { chordStatusMeta, isChordReady } from '../components/SongChordStatusBadge';
 import { SkeletonSongGallery, SkeletonSongListRow, SkeletonTableCells } from '../components/LoadingSkeleton';
+import { ListTable } from '../components/lists';
 import { useLanguage } from '../i18n';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { musicApi } from '../api/music';
@@ -619,27 +619,27 @@ function SongTableView({
 
   return (
     <Paper withBorder style={{ overflow: 'hidden' }}>
-      <Table.ScrollContainer minWidth={800}>
-        <Table highlightOnHover verticalSpacing="sm">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th />
-              <Table.Th>{t.music.songTitleLabel}</Table.Th>
-              <Table.Th>{t.music.songArtistLabel}</Table.Th>
-              <Table.Th>{t.music.churchKeyLabel}</Table.Th>
-              <Table.Th>{t.music.bpmLabel}</Table.Th>
-              <Table.Th>{t.music.playedByBand}</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
+      <ListTable.ScrollContainer minWidth={800}>
+        <ListTable>
+          <ListTable.Thead>
+            <ListTable.Tr>
+              <ListTable.Th />
+              <ListTable.Th>{t.music.songTitleLabel}</ListTable.Th>
+              <ListTable.Th>{t.music.songArtistLabel}</ListTable.Th>
+              <ListTable.Th>{t.music.churchKeyLabel}</ListTable.Th>
+              <ListTable.Th>{t.music.bpmLabel}</ListTable.Th>
+              <ListTable.Th>{t.music.playedByBand}</ListTable.Th>
+              <ListTable.Th />
+            </ListTable.Tr>
+          </ListTable.Thead>
+          <ListTable.Tbody>
             {songs.map((song) => (
-              <Table.Tr
+              <ListTable.Tr
                 key={song.id}
                 style={{ cursor: 'pointer' }}
                 onClick={() => onOpen(song)}
               >
-                <Table.Td w={48}>
+                <ListTable.Td w={48}>
                   {song.thumbnail_url ? (
                     <Box
                       style={{
@@ -660,8 +660,8 @@ function SongTableView({
                   ) : (
                     <IconMusic size={24} style={{ color: 'var(--mantine-color-dimmed)' }} />
                   )}
-                </Table.Td>
-                <Table.Td>
+                </ListTable.Td>
+                <ListTable.Td>
                   <Group gap={6}>
                     <Text fw={600} size="sm">{song.title}</Text>
                     {song.created_by === userId ? (
@@ -684,19 +684,19 @@ function SongTableView({
                       {t.music.createdByLabel}: {song.created_by_name}
                     </Text>
                   ) : null}
-                </Table.Td>
-                <Table.Td>
+                </ListTable.Td>
+                <ListTable.Td>
                   <Text size="sm">{song.artist}</Text>
-                </Table.Td>
-                <Table.Td>
+                </ListTable.Td>
+                <ListTable.Td>
                   {song.church_key ? (
                     <Badge variant="light" color="violet">{formatMusicalKey(song.church_key)}</Badge>
                   ) : null}
-                </Table.Td>
-                <Table.Td>
+                </ListTable.Td>
+                <ListTable.Td>
                   <Text size="sm">{song.bpm ?? '—'}</Text>
-                </Table.Td>
-                <Table.Td>
+                </ListTable.Td>
+                <ListTable.Td>
                   {song.band_stats.length === 0 ? (
                     <Text size="sm" c="dimmed">—</Text>
                   ) : (
@@ -715,8 +715,8 @@ function SongTableView({
                       ))}
                     </Stack>
                   )}
-                </Table.Td>
-                <Table.Td w={110}>
+                </ListTable.Td>
+                <ListTable.Td w={110}>
                   <SongTableActions
                     song={song}
                     onPlay={onPlay}
@@ -724,12 +724,12 @@ function SongTableView({
                     onDelete={onDelete}
                     onToggleHighlight={onToggleHighlight}
                   />
-                </Table.Td>
-              </Table.Tr>
+                </ListTable.Td>
+              </ListTable.Tr>
             ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
+          </ListTable.Tbody>
+        </ListTable>
+      </ListTable.ScrollContainer>
     </Paper>
   );
 }
@@ -1164,9 +1164,9 @@ export default function SongsPage() {
             </Stack>
           ) : (
             <Paper withBorder style={{ overflow: 'hidden' }}>
-              <Table.ScrollContainer minWidth={800}>
+              <ListTable.ScrollContainer minWidth={800}>
                 <SkeletonTableCells rows={pageSize} columns={7} />
-              </Table.ScrollContainer>
+              </ListTable.ScrollContainer>
             </Paper>
           )
         ) : songs.length === 0 ? (

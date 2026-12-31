@@ -32,7 +32,7 @@ import { listPublicMediaEntries } from '../server/publicMedia';
 import type { PublicMediaEntry } from '../server/publicMedia';
 import type { MediaAsset } from '../types';
 
-const ACCESS_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO'];
+const ACCESS_ROLES = ['PASTOR', 'ADMIN_TECNICO', 'SECRETARIA', 'TESOUREIRO', 'LIDER'];
 
 function isConflict(err: unknown): boolean {
   return (

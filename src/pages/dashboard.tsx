@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Group, Select } from '@mantine/core';
+import { Button, Group, Select } from '@mantine/core';
+import { IconCalendarEvent } from '@tabler/icons-react';
 import { useRouter } from 'next/router';
 import PageHeader from '../components/PageHeader';
 import { MonthYearPicker } from '../components/MonthYearPicker';
@@ -12,6 +13,7 @@ import GCDashboard from '../components/dashboard/GCDashboard';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useLanguage } from '../i18n';
+import { isCfoLeaderRestricted, isCfoProfessorRestricted } from '../utils/cfoRoleScope';
 
 const FIRST_YEAR = 2022;
 
@@ -42,7 +44,7 @@ export default function DashboardPage() {
   const { t } = useLanguage();
   const router = useRouter();
   const { user, isLoading } = useAuth();
-  const { isAdmin, role } = useRoleHelpers(user);
+  const { isAdmin, role, cfoOnly } = useRoleHelpers(user);
   const isMobile = useIsMobile();
 
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
@@ -54,11 +56,15 @@ export default function DashboardPage() {
   const view = useMemo(() => resolveView(isAdmin, role ?? null), [isAdmin, role]);
 
   const staffWithoutChurch = !!user?.is_staff && !user.church;
+  const redirectToCfo =
+    cfoOnly || isCfoProfessorRestricted(user) || isCfoLeaderRestricted(user);
 
   useEffect(() => {
     if (isLoading) return;
     if (staffWithoutChurch) {
       router.replace('/admin/churches');
+    } else if (user?.role === 'PROFESSOR_CFO' || redirectToCfo) {
+      router.replace('/cfo');
     } else if (
       user?.role === 'MUSICO' ||
       user?.role === 'LOUVOR' ||
@@ -68,13 +74,20 @@ export default function DashboardPage() {
       router.replace('/calendar');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoading, user, staffWithoutChurch]);
+  }, [isLoading, user, staffWithoutChurch, redirectToCfo]);
 
   useEffect(() => {
     setHour(new Date().getHours());
   }, []);
 
-  if (staffWithoutChurch || isLoading) return null;
+  if (
+    staffWithoutChurch ||
+    isLoading ||
+    user?.role === 'PROFESSOR_CFO' ||
+    redirectToCfo
+  ) {
+    return null;
+  }
 
   // O MEMBRO não é operação da secretaria: `secretary-actions` responde só a
   // PASTOR/SECRETARIA (403), então ele recebe um resumo dos próprios visitantes.
@@ -97,17 +110,26 @@ export default function DashboardPage() {
       <>
         <PageHeader
           title={greeting || t.dashboard.title}
-          description={`Acompanhamento dos Grupos de Crescimento • ${competence}`}
+          description={role === 'LIDER_GC' ? 'Seu Grupo de Crescimento' : `Acompanhamento dos Grupos de Crescimento • ${competence}`}
         >
-          <MonthYearPicker
-            data-testid="dashboard-period"
-            label={isMobile ? undefined : `${t.common.month}/${t.dashboard.yearLabel}`}
-            year={year}
-            month={month}
-            onChange={(nextYear, nextMonth) => { setYear(nextYear); setMonth(nextMonth); }}
-            size={isMobile ? 'sm' : 'md'}
-            w={isMobile ? 170 : 210}
-          />
+          {role === 'LIDER_GC' ? (
+            <Button
+              leftSection={<IconCalendarEvent size={16} />}
+              onClick={() => router.push('/growth-groups?tab=checkin&open=new')}
+            >
+              Registrar Encontro
+            </Button>
+          ) : (
+            <MonthYearPicker
+              data-testid="dashboard-period"
+              label={isMobile ? undefined : `${t.common.month}/${t.dashboard.yearLabel}`}
+              year={year}
+              month={month}
+              onChange={(nextYear, nextMonth) => { setYear(nextYear); setMonth(nextMonth); }}
+              size={isMobile ? 'sm' : 'md'}
+              w={isMobile ? 170 : 210}
+            />
+          )}
         </PageHeader>
         <GCDashboard year={year} month={month} />
       </>
