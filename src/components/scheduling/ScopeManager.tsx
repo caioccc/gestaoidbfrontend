@@ -86,10 +86,35 @@ export default function ScopeManager() {
   personQueryRef.current = personQuery;
   const debouncedQuery = useDebouncedValue(personQuery);
 
+  const [addOpen, setAddOpen] = useState(false);
   const [granting, setGranting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [formFeedback, setFormFeedback] = useState<Feedback | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
   const [removing, setRemoving] = useState(false);
+
+  const resetForm = useCallback(() => {
+    setTargetValue(null);
+    setRole('LEADER');
+    setSelectedUser(null);
+    setPersonQuery('');
+    setPersonResults([]);
+    setPersonSearched(false);
+    setPersonLoading(false);
+    setFormFeedback(null);
+  }, []);
+
+  const openAddModal = () => {
+    resetForm();
+    setFeedback(null);
+    setAddOpen(true);
+  };
+
+  const closeAddModal = () => {
+    if (granting) return;
+    setAddOpen(false);
+    resetForm();
+  };
 
   const loadRoles = useCallback(async () => {
     const deptRoles = await schedulingApi.listDepartmentRoles();
@@ -140,7 +165,7 @@ export default function ScopeManager() {
   }, [personQuery]);
 
   useEffect(() => {
-    if (selectedUser) return undefined;
+    if (!addOpen || selectedUser) return undefined;
     const term = debouncedQuery.trim();
     if (!term) return undefined;
     // Descarta o termo intermediário se a pessoa continuou digitando.
@@ -165,7 +190,7 @@ export default function ScopeManager() {
     return () => {
       active = false;
     };
-  }, [debouncedQuery, selectedUser]);
+  }, [addOpen, debouncedQuery, selectedUser]);
 
   const roleLabels: Record<SchedulingScopeRole, string> = useMemo(() => ({
     LEADER: t.scheduling.scopesRoleLeader,
@@ -220,25 +245,28 @@ export default function ScopeManager() {
     setPersonResults([]);
     setPersonSearched(false);
     setPersonLoading(false);
-    setFeedback(null);
+    setFormFeedback(null);
   };
 
   const handleGrant = async () => {
     if (granting) return;
-    setFeedback(null);
+    setFormFeedback(null);
     if (!parsedTarget || !selectedUser) {
-      setFeedback({
+      setFormFeedback({
         tone: 'error',
         message: t.scheduling.scopesValidationError,
       });
       return;
     }
     if (isSelf) {
-      setFeedback({ tone: 'error', message: t.scheduling.scopesSelfError });
+      setFormFeedback({
+        tone: 'error',
+        message: t.scheduling.scopesSelfError,
+      });
       return;
     }
     if (duplicateRole) {
-      setFeedback({ tone: 'error', message: duplicateMessage });
+      setFormFeedback({ tone: 'error', message: duplicateMessage });
       return;
     }
     setGranting(true);
@@ -250,11 +278,11 @@ export default function ScopeManager() {
       });
       await loadRoles();
       setFeedback({ tone: 'success', message: t.scheduling.scopesGranted });
-      setTargetValue(null);
-      setSelectedUser(null);
+      setAddOpen(false);
+      resetForm();
     } catch (error) {
       const detail = toSchedulingApiError(error).detail;
-      setFeedback({
+      setFormFeedback({
         tone: 'error',
         message: detail || t.scheduling.errorGeneric,
       });
@@ -418,7 +446,7 @@ export default function ScopeManager() {
                           <span className="sched-org-team-name">
                             {team.name}
                           </span>
-                          <span className="sched-org-leaders sched-org-team-leaders">
+                          <span className="sched-org-team-leaders">
                             {(team.leaders ?? []).map((leader) => (
                               <span
                                 key={leader.id}
@@ -457,10 +485,31 @@ export default function ScopeManager() {
     >
       <div className="sched-card-body">
         <Stack gap="sm">
-          <div>
-            <h2 className="sched-card-title">{t.scheduling.scopesSection}</h2>
-            <p className="sched-meta">{t.scheduling.scopesHint}</p>
+          <div className="sched-scope-head">
+            <div>
+              <h2 className="sched-card-title">{t.scheduling.scopesSection}</h2>
+              <p className="sched-meta">{t.scheduling.scopesHint}</p>
+            </div>
+            {!loading && !loadError ? (
+              <Button
+                className="sched-scope-add"
+                leftSection={<IconUserPlus size={16} aria-hidden="true" />}
+                onClick={openAddModal}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.scopesGrantAction}
+              </Button>
+            ) : null}
           </div>
+
+          {feedback ? (
+            <Alert
+              color={feedback.tone === 'success' ? 'teal' : 'red'}
+              role={feedback.tone === 'success' ? 'status' : 'alert'}
+            >
+              {feedback.message}
+            </Alert>
+          ) : null}
 
           {loading ? (
             <Stack align="center" py="md" gap="sm" role="status">
@@ -487,158 +536,190 @@ export default function ScopeManager() {
             </Alert>
           ) : null}
 
-          {!loading && !loadError ? (
-            <>
-              <div className="sched-field-row">
-                <Select
-                  label={t.scheduling.scopesTargetLabel}
-                  data={targetData}
-                  value={targetValue}
-                  onChange={(value) => {
-                    setTargetValue(value);
-                    setFeedback(null);
-                  }}
-                  placeholder={t.scheduling.scopesTargetPlaceholder}
-                  searchable
-                  clearable
-                  nothingFoundMessage={t.scheduling.searchNoResults}
-                  size="md"
-                  classNames={{
-                    label: 'sched-field-label',
-                    input: 'sched-input',
-                  }}
-                  comboboxProps={{ withinPortal: true }}
-                />
-                <Select
-                  label={t.scheduling.scopesRoleLabel}
-                  data={roleData}
-                  value={role}
-                  onChange={(value) => {
-                    if (value) {
-                      setRole(value as SchedulingScopeRole);
-                      setFeedback(null);
-                    }
-                  }}
-                  searchable
-                  allowDeselect={false}
-                  nothingFoundMessage={t.scheduling.searchNoResults}
-                  size="md"
-                  classNames={{
-                    label: 'sched-field-label',
-                    input: 'sched-input',
-                  }}
-                  comboboxProps={{ withinPortal: true }}
-                />
-              </div>
+          {!loading && !loadError ? renderLeadershipMap() : null}
+        </Stack>
+      </div>
 
-              {selectedUser ? (
-                <div className="sched-scope-person">
-                  <span className="sched-field-label">
-                    {t.scheduling.scopesUserLabel}
-                  </span>
-                  <div className="sched-person-selected">
+      <Modal
+        opened={addOpen}
+        onClose={closeAddModal}
+        title={(
+          <span className="sched-modal-title-text">
+            {t.scheduling.scopesGrantAction}
+          </span>
+        )}
+        size="lg"
+        centered
+        closeOnClickOutside={!granting}
+        closeOnEscape={!granting}
+        classNames={{
+          content: 'scheduling-surface sched-modal-content',
+          header: 'sched-modal-header',
+          title: 'sched-modal-title',
+          body: 'sched-modal-body',
+          close: 'sched-modal-close',
+        }}
+        closeButtonProps={{ 'aria-label': t.scheduling.scopesRemoveCancel }}
+      >
+        <div className="sched-modal-stack">
+          <div className="sched-field-row">
+            <Select
+              label={t.scheduling.scopesTargetLabel}
+              data={targetData}
+              value={targetValue}
+              onChange={(value) => {
+                setTargetValue(value);
+                setFormFeedback(null);
+              }}
+              placeholder={t.scheduling.scopesTargetPlaceholder}
+              searchable
+              clearable
+              nothingFoundMessage={t.scheduling.searchNoResults}
+              size="md"
+              classNames={{
+                label: 'sched-field-label',
+                input: 'sched-input',
+              }}
+              comboboxProps={{ withinPortal: true }}
+            />
+            <Select
+              label={t.scheduling.scopesRoleLabel}
+              data={roleData}
+              value={role}
+              onChange={(value) => {
+                if (value) {
+                  setRole(value as SchedulingScopeRole);
+                  setFormFeedback(null);
+                }
+              }}
+              searchable
+              allowDeselect={false}
+              nothingFoundMessage={t.scheduling.searchNoResults}
+              size="md"
+              classNames={{
+                label: 'sched-field-label',
+                input: 'sched-input',
+              }}
+              comboboxProps={{ withinPortal: true }}
+            />
+          </div>
+
+          {selectedUser ? (
+            <div className="sched-scope-person">
+              <span className="sched-field-label">
+                {t.scheduling.scopesUserLabel}
+              </span>
+              <div className="sched-person-selected">
+                <Avatar
+                  size={40}
+                  radius="xl"
+                  src={selectedUser.photo_url || undefined}
+                  name={selectedUser.name}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <span>{selectedUser.name}</span>
+                <button
+                  type="button"
+                  className="sched-picker-link"
+                  onClick={() => {
+                    setSelectedUser(null);
+                    setFormFeedback(null);
+                  }}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.scopesChangePersonAction}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="sched-scope-person">
+              <LiveSearchField
+                label={t.scheduling.scopesUserLabel}
+                value={personQuery}
+                onChange={(value) => {
+                  setPersonQuery(value);
+                  setFormFeedback(null);
+                }}
+                placeholder={t.scheduling.searchDirectoryPlaceholder}
+                resultCount={personSearched
+                  ? personResults.length
+                  : undefined}
+                emptyText={t.scheduling.searchNoResults}
+                busy={personLoading}
+                results={personResults.map((person) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    className="sched-pick-chip sched-scope-pick"
+                    onClick={() => pickPerson(person)}
+                    style={{ minHeight: 48 }}
+                  >
                     <Avatar
                       size={40}
                       radius="xl"
-                      src={selectedUser.photo_url || undefined}
-                      name={selectedUser.name}
+                      src={person.photo_url || undefined}
+                      name={person.name}
                       alt=""
                       aria-hidden="true"
                     />
-                    <span>{selectedUser.name}</span>
-                    <button
-                      type="button"
-                      className="sched-picker-link"
-                      onClick={() => {
-                        setSelectedUser(null);
-                        setFeedback(null);
-                      }}
-                      style={{ minHeight: 48 }}
-                    >
-                      {t.scheduling.scopesChangePersonAction}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="sched-scope-person">
-                  <LiveSearchField
-                    label={t.scheduling.scopesUserLabel}
-                    value={personQuery}
-                    onChange={(value) => {
-                      setPersonQuery(value);
-                      setFeedback(null);
-                    }}
-                    placeholder={t.scheduling.searchDirectoryPlaceholder}
-                    resultCount={personSearched
-                      ? personResults.length
-                      : undefined}
-                    emptyText={t.scheduling.searchNoResults}
-                    busy={personLoading}
-                    results={personResults.map((person) => (
-                      <button
-                        key={person.id}
-                        type="button"
-                        className="sched-pick-chip sched-scope-pick"
-                        onClick={() => pickPerson(person)}
-                        style={{ minHeight: 48 }}
-                      >
-                        <Avatar
-                          size={40}
-                          radius="xl"
-                          src={person.photo_url || undefined}
-                          name={person.name}
-                          alt=""
-                          aria-hidden="true"
-                        />
-                        <span>{person.name}</span>
-                      </button>
-                    ))}
-                  />
-                  <p className="sched-meta" style={{ margin: 0 }}>
-                    {t.scheduling.scopesUserHint}
-                  </p>
-                </div>
-              )}
+                    <span>{person.name}</span>
+                  </button>
+                ))}
+              />
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {t.scheduling.scopesUserHint}
+              </p>
+            </div>
+          )}
 
-              {isSelf ? (
-                <Alert color="yellow" role="alert">
-                  {t.scheduling.scopesSelfError}
-                </Alert>
-              ) : null}
-              {!isSelf && duplicateRole ? (
-                <Alert color="yellow" role="alert">
-                  {duplicateMessage}
-                </Alert>
-              ) : null}
-
-              {feedback ? (
-                <Alert
-                  color={feedback.tone === 'success' ? 'teal' : 'red'}
-                  role={feedback.tone === 'success' ? 'status' : 'alert'}
-                >
-                  {feedback.message}
-                </Alert>
-              ) : null}
-
-              <div>
-                <Button
-                  leftSection={<IconUserPlus size={16} aria-hidden="true" />}
-                  loading={granting}
-                  disabled={isSelf || duplicateRole}
-                  onClick={handleGrant}
-                  style={{ minHeight: 48 }}
-                >
-                  {granting
-                    ? t.scheduling.scopesGranting
-                    : t.scheduling.scopesGrantAction}
-                </Button>
-              </div>
-
-              {renderLeadershipMap()}
-            </>
+          {isSelf ? (
+            <Alert color="yellow" role="alert">
+              {t.scheduling.scopesSelfError}
+            </Alert>
           ) : null}
-        </Stack>
-      </div>
+          {!isSelf && duplicateRole ? (
+            <Alert color="yellow" role="alert">
+              {duplicateMessage}
+            </Alert>
+          ) : null}
+
+          {formFeedback ? (
+            <Alert color="red" role="alert">
+              {formFeedback.message}
+            </Alert>
+          ) : null}
+
+          <div className="sched-modal-foot">
+            <button
+              type="button"
+              className="sched-btn sched-btn--secondary"
+              onClick={closeAddModal}
+              disabled={granting}
+              style={{ minHeight: 48 }}
+            >
+              {t.scheduling.scopesRemoveCancel}
+            </button>
+            <button
+              type="button"
+              className="sched-btn sched-btn--primary"
+              onClick={handleGrant}
+              disabled={isSelf || duplicateRole || granting}
+              style={{
+                minHeight: 48,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <IconUserPlus size={16} aria-hidden="true" />
+              {granting
+                ? t.scheduling.scopesGranting
+                : t.scheduling.scopesGrantAction}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         opened={removeTarget !== null}

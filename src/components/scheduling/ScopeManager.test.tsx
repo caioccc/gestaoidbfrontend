@@ -92,12 +92,26 @@ async function chooseOption(label: string, optionName: string, search?: string) 
   fireEvent.click(option as HTMLElement);
 }
 
+async function openAddModal() {
+  fireEvent.click(screen.getByRole('button', { name: 'Adicionar acesso' }));
+  return screen.findByRole('dialog');
+}
+
+function addSubmit(dialog: HTMLElement) {
+  return within(dialog).getByRole('button', { name: 'Adicionar acesso' });
+}
+
 async function searchAndPickPerson(name: string, query = 'Pessoa') {
   fireEvent.change(screen.getByLabelText('Pessoa'), {
     target: { value: query },
   });
   const result = await screen.findByRole('button', { name });
   fireEvent.click(result);
+}
+
+async function waitForList() {
+  expect((await screen.findAllByText('Pessoa Líder Fictícia')).length)
+    .toBeGreaterThanOrEqual(1);
 }
 
 describe('ScopeManager', () => {
@@ -172,10 +186,11 @@ describe('ScopeManager', () => {
 
   it('busca a pessoa cadastrada ao digitar, com foto e sem enumerar vazio', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
     expect(apiMocks.searchScopeUsers).not.toHaveBeenCalled();
-    expect(screen.getByText('Somente pessoas cadastradas na igreja.'))
+    expect(within(dialog).getByText('Somente pessoas cadastradas na igreja.'))
       .toBeTruthy();
     fireEvent.change(screen.getByLabelText('Pessoa'), {
       target: { value: 'Líder' },
@@ -200,7 +215,8 @@ describe('ScopeManager', () => {
 
   it('permite pesquisar no alvo e no papel antes de escolher', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    await openAddModal();
 
     await chooseOption('Departamento', 'Louvor Fictício', 'Louvor');
     await chooseOption('Papel', 'Coordenador(a)', 'Coord');
@@ -216,18 +232,17 @@ describe('ScopeManager', () => {
     ).toBe('Coordenador(a)');
   });
 
-  it('concede escopo de departamento com poucos passos e recarrega a lista', async () => {
+  it('concede escopo de departamento pelo modal e recarrega a lista', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
     await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await chooseOption('Papel', 'Coordenador(a)', 'Coord');
     await searchAndPickPerson('Pessoa Líder Fictícia');
 
-    expect((await screen.findAllByText('Pessoa Líder Fictícia')).length)
-      .toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('button', { name: 'Trocar' })).toBeTruthy();
-    const submit = screen.getByRole('button', { name: /conceder escopo/i });
+    expect(within(dialog).getByRole('button', { name: 'Trocar' })).toBeTruthy();
+    const submit = addSubmit(dialog);
     expect(hasMinimumTouchTarget(submit)).toBe(true);
     fireEvent.click(submit);
 
@@ -239,12 +254,16 @@ describe('ScopeManager', () => {
       });
     });
     expect(await screen.findByText('Escopo concedido.')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
     expect(apiMocks.listDepartmentRoles).toHaveBeenCalledTimes(2);
   });
 
   it('não oferece setores na busca de alvo nem na lista', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    await openAddModal();
 
     const target = screen.getByRole('combobox', { name: 'Departamento' });
     fireEvent.click(target);
@@ -268,12 +287,13 @@ describe('ScopeManager', () => {
 
   it('valida os campos obrigatórios antes de chamar a API', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
-    fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
+    fireEvent.click(addSubmit(dialog));
 
     expect(
-      await screen.findByText(
+      await within(dialog).findByText(
         /Escolha o departamento, a pessoa e o papel/i,
       ),
     ).toBeTruthy();
@@ -282,37 +302,35 @@ describe('ScopeManager', () => {
 
   it('impede alterar o próprio escopo na interface', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
     await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await searchAndPickPerson('Gestão Fictícia', 'Gestão');
 
     expect(
-      await screen.findByText(/Você não pode alterar o seu próprio escopo/i),
+      await within(dialog).findByText(
+        /Você não pode alterar o seu próprio escopo/i,
+      ),
     ).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: /conceder escopo/i }) as
-        HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((addSubmit(dialog) as HTMLButtonElement).disabled).toBe(true);
     expect(apiMocks.createDepartmentRole).not.toHaveBeenCalled();
   });
 
   it('avisa antes do envio quando a pessoa já tem aquele papel no alvo', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
     await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await searchAndPickPerson('Pessoa Líder Fictícia');
 
     expect(
-      await screen.findByText(
+      await within(dialog).findByText(
         'Esta pessoa já tem este papel neste departamento.',
       ),
     ).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: /conceder escopo/i }) as
-        HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((addSubmit(dialog) as HTMLButtonElement).disabled).toBe(true);
     expect(apiMocks.createDepartmentRole).not.toHaveBeenCalled();
   });
 
@@ -351,23 +369,26 @@ describe('ScopeManager', () => {
       detail: 'Você não tem permissão para alterar este escopo.',
     });
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    const dialog = await openAddModal();
 
     await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await chooseOption('Papel', 'Secretariado', 'Secret');
     await searchAndPickPerson('Pessoa Coordenadora Fictícia', 'Coordenadora');
-    fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
+    fireEvent.click(addSubmit(dialog));
 
     expect(
       await screen.findByText(
         'Você não tem permissão para alterar este escopo.',
       ),
     ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('mantém rótulos acessíveis nos campos e ações', async () => {
     renderWithProviders(<ScopeManager />);
-    await screen.findAllByText('Pessoa Líder Fictícia');
+    await waitForList();
+    await openAddModal();
 
     for (const label of ['Departamento', 'Papel']) {
       expect(screen.getByRole('combobox', { name: label })).toBeTruthy();
@@ -378,11 +399,38 @@ describe('ScopeManager', () => {
     });
   });
 
+  it('abre o formulário em modal e limpa os campos ao fechar', async () => {
+    renderWithProviders(<ScopeManager />);
+    await waitForList();
+
+    expect(screen.queryByRole('combobox', { name: 'Departamento' })).toBeNull();
+    const dialog = await openAddModal();
+    await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
+    expect((within(dialog).getByRole('combobox', {
+      name: 'Departamento',
+    }) as HTMLInputElement).value).toBe('Mídia Fictícia');
+
+    const footer = dialog.querySelector('.sched-modal-foot') as HTMLElement;
+    fireEvent.click(within(footer).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    const reopened = await openAddModal();
+    expect((within(reopened).getByRole('combobox', {
+      name: 'Departamento',
+    }) as HTMLInputElement).value).toBe('');
+  });
+
   it('integra os departamentos e grupos à lista, com remoção e atalho para a Estrutura', async () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
     expect(screen.queryByRole('region', { name: 'Organograma' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Departamento' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Adicionar acesso' }),
+    ).toBeTruthy();
     const section = screen.getByRole('region', {
       name: 'Lideranças e escopos',
     });

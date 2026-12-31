@@ -3338,6 +3338,24 @@ main:has(.scheduling-surface) {
   flex: 0 0 auto;
 }
 
+.sched-scope-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sched-scope-head > div:first-child {
+  min-width: 0;
+}
+
+@media (max-width: 47.99em) {
+  .sched-scope-add {
+    width: 100%;
+  }
+}
+
 .sched-scope-person {
   display: flex;
   flex-direction: column;
