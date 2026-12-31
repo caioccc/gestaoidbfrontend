@@ -262,7 +262,11 @@ export interface SchedulingDepartment {
   sector?: number | null;
   ministry_areas?: number[];
   can_manage?: boolean;
-  leaders?: Array<{ id: number; name: string }>;
+  leaders?: Array<{
+    id: number;
+    name: string;
+    member_id?: number | null;
+  }>;
   managed_team_ids?: number[];
   teams?: SchedulingTeam[];
   functions?: SchedulingDepartmentFunction[];

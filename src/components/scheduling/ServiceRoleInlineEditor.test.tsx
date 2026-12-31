@@ -23,10 +23,12 @@ import ServiceRoleInlineEditor from './ServiceRoleInlineEditor';
 
 function Harness({
   initial,
+  departments = [schedulingDepartmentDetailFixture],
   onDone = vi.fn(),
   onRemove = vi.fn(),
 }: {
   initial: ServiceRoleDraft;
+  departments?: typeof schedulingDepartmentDetailFixture[];
   onDone?: () => void;
   onRemove?: () => void;
 }) {
@@ -36,7 +38,7 @@ function Harness({
       <ServiceRoleInlineEditor
         role={role}
         activityId={101}
-        departments={[schedulingDepartmentDetailFixture]}
+        departments={departments}
         idPrefix="role-test"
         onChange={(updater) => setRole(updater)}
         onRemove={onRemove}
@@ -218,6 +220,64 @@ describe('ServiceRoleInlineEditor', () => {
     });
     expect(draftState().notes).toBe('palavra no ofertório');
     expect(screen.getByText('Visitante')).toBeTruthy();
+  });
+
+  it('traz as lideranças do departamento por padrão ao escolher o departamento', async () => {
+    const departmentWithLeaders = {
+      ...schedulingDepartmentDetailFixture,
+      leaders: [
+        { id: 9, name: 'Liderança Fictícia Um', member_id: 91 },
+        { id: 10, name: 'Liderança Fictícia Dois', member_id: 92 },
+        { id: 11, name: 'Liderança Sem Cadastro', member_id: null },
+      ],
+    };
+    renderWithProviders(
+      <Harness
+        departments={[departmentWithLeaders]}
+        initial={createServiceRoleDraft({
+          name: 'Dirigente',
+          targetType: 'DEPARTMENT',
+        })}
+      />,
+    );
+
+    const departmentSelect = screen.getByRole('combobox', {
+      name: 'Departamento',
+    });
+    fireEvent.click(departmentSelect);
+    fireEvent.click(await screen.findByText('Mídia Fictícia'));
+
+    expect(draftState()).toMatchObject({
+      targetType: 'DEPARTMENT',
+      departmentId: 1,
+      people: [
+        {
+          memberId: 91,
+          memberName: 'Liderança Fictícia Um',
+          isVisitor: false,
+        },
+        {
+          memberId: 92,
+          memberName: 'Liderança Fictícia Dois',
+          isVisitor: false,
+        },
+        {
+          memberId: null,
+          manualName: 'Liderança Sem Cadastro',
+          isVisitor: true,
+        },
+      ],
+    });
+    const field = screen.getByTestId('service-role-people-field');
+    expect(within(field).getByText('Liderança Fictícia Um')).toBeTruthy();
+    expect(within(field).getByText('Liderança Fictícia Dois')).toBeTruthy();
+    expect(within(field).getByText('Liderança Sem Cadastro')).toBeTruthy();
+
+    fireEvent.click(within(field).getByRole('button', {
+      name: 'Remover Liderança Fictícia Um',
+    }));
+    expect(draftState().people.map((person) => person.memberName))
+      .toEqual(['Liderança Fictícia Dois', '']);
   });
 
   it('alterna Entra na ordem do culto, alvo e ações', async () => {

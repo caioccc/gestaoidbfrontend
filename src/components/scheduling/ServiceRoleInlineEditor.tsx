@@ -10,7 +10,10 @@ import { IconTrash } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import type { SchedulingDepartment } from '../../types/scheduling';
 import ServiceRolePeopleField from './ServiceRolePeopleField';
-import type { ServiceRoleDraft } from './serviceRoleDrafts';
+import {
+  createServiceRolePersonDraft,
+  type ServiceRoleDraft,
+} from './serviceRoleDrafts';
 
 interface ServiceRoleInlineEditorProps {
   role: ServiceRoleDraft;
@@ -247,12 +250,26 @@ export default function ServiceRoleInlineEditor({
               const department = departments.find(
                 (item) => String(item.id) === value,
               );
+              const leaderPeople = (department?.leaders ?? [])
+                .filter((leader) => (leader.name || '').trim())
+                .map((leader) => (
+                  leader.member_id != null
+                    ? createServiceRolePersonDraft({
+                      memberId: leader.member_id,
+                      memberName: leader.name,
+                      isVisitor: false,
+                    })
+                    : createServiceRolePersonDraft({
+                      manualName: leader.name,
+                      isVisitor: true,
+                    })
+                ));
               onChange((current) => ({
                 ...current,
                 targetType: 'DEPARTMENT',
                 departmentId: department?.id ?? null,
                 departmentName: department?.name ?? '',
-                people: [],
+                people: leaderPeople,
               }));
             }}
             searchable
