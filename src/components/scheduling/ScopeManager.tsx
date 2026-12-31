@@ -13,6 +13,7 @@ import {
 } from '@mantine/core';
 import {
   IconArrowRight,
+  IconHeartHandshake,
   IconRefresh,
   IconTrash,
   IconUserPlus,
@@ -463,6 +464,10 @@ export default function ScopeManager() {
                 <IconArrowRight size={15} aria-hidden="true" />
               </Link>
 
+              <span className="sched-org-section-label">
+                <IconHeartHandshake size={15} aria-hidden="true" />
+                {t.scheduling.departmentLeadershipLabel}
+              </span>
               {renderRoleList('department', entries)}
 
               {teamsWithLeaders.length > 0 ? (
@@ -509,6 +514,10 @@ export default function ScopeManager() {
                 {sector.name}
               </span>
             </div>
+            <span className="sched-org-section-label">
+              <IconHeartHandshake size={15} aria-hidden="true" />
+              {t.scheduling.departmentLeadershipLabel}
+            </span>
             {renderRoleList(
               'sector',
               sectorRoles.filter((entry) => entry.sector === sector.id),
@@ -714,7 +723,11 @@ export default function ScopeManager() {
         onClose={() => setRemoveTarget(null)}
         title={(
           <span className="sched-modal-title-text">
-            {t.scheduling.scopesRemoveTitle}
+            {removeTarget
+              ? t.scheduling.scopesRemoveTitleNamed.replace(
+                '{user}', removeTarget.userName,
+              )
+              : t.scheduling.scopesRemoveTitle}
           </span>
         )}
         size="md"
@@ -731,9 +744,9 @@ export default function ScopeManager() {
         {removeTarget ? (
           <div className="sched-modal-stack">
             <p className="sched-modal-text">
-              {t.scheduling.scopesRemoveDescription.replace(
-                '{target}', removeTarget.targetName,
-              )}
+              {t.scheduling.scopesRemoveDescription
+                .replace('{role}', removeTarget.roleLabel)
+                .replace('{target}', removeTarget.targetName)}
             </p>
             <div className="sched-modal-foot">
               <button

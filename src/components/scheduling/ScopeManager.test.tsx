@@ -347,7 +347,12 @@ describe('ScopeManager', () => {
       }),
     );
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/Remover escopo\?/i)).toBeTruthy();
+    expect(within(dialog).getByText(
+      'Remover escopo de Pessoa Líder Fictícia?',
+    )).toBeTruthy();
+    expect(within(dialog).getByText(
+      'O papel de Líder em Mídia Fictícia será removido.',
+    )).toBeTruthy();
     expect(apiMocks.deleteDepartmentRole).not.toHaveBeenCalled();
 
     fireEvent.click(
@@ -405,6 +410,7 @@ describe('ScopeManager', () => {
     const mediaCard = within(section).getByRole('article', {
       name: 'Mídia Fictícia',
     });
+    expect(within(mediaCard).getByText('Liderança')).toBeTruthy();
     expect(within(mediaCard).getAllByText('Pessoa Líder Fictícia').length)
       .toBeGreaterThanOrEqual(1);
     expect(within(mediaCard).getByText('Câmera')).toBeTruthy();

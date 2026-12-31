@@ -3510,6 +3510,17 @@ main:has(.scheduling-surface) {
   flex: 0 0 auto;
 }
 
+.sched-org-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-family: var(--font-body, 'Public Sans', system-ui, sans-serif);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
 .sched-org-teams {
   list-style: none;
   margin: 2px 0 0;
@@ -3522,10 +3533,10 @@ main:has(.scheduling-surface) {
 
 .sched-org-team {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 5px 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 0;
   min-width: 0;
 }
 
