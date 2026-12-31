@@ -3458,7 +3458,7 @@ main:has(.scheduling-surface) {
 .sched-org-dept-body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px 20px;
+  gap: 8px 0;
   align-items: start;
 }
 
@@ -3474,6 +3474,27 @@ main:has(.scheduling-surface) {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  padding-right: 20px;
+}
+
+.sched-org-col + .sched-org-col {
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+  padding-right: 0;
+}
+
+@media (max-width: 47.99em) {
+  .sched-org-col {
+    padding-right: 0;
+  }
+
+  .sched-org-col + .sched-org-col {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    margin-top: 6px;
+    padding-top: 8px;
+    padding-left: 0;
+  }
 }
 
 .sched-org-dept-card {
