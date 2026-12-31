@@ -2586,7 +2586,7 @@ main:has(.scheduling-surface) {
 .sched-function-person {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   flex-wrap: wrap;
   width: 100%;
