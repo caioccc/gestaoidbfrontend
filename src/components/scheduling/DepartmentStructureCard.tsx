@@ -563,6 +563,7 @@ export default function DepartmentStructureCard({
       id: String(person.id),
       name: person.name || person.manual_name || '',
       teamName: person.team_name ?? '',
+      photoUrl: person.photo_url ?? null,
     }));
     return (
       <Stack key={item.id} gap={0}>

@@ -19,6 +19,8 @@ interface LiveSearchFieldProps {
   autoFocus?: boolean;
   id?: string;
   className?: string;
+  /** Indica busca em andamento sem esconder os resultados já exibidos. */
+  busy?: boolean;
 }
 
 /**
@@ -38,6 +40,7 @@ export default function LiveSearchField({
   autoFocus = false,
   id,
   className,
+  busy = false,
 }: LiveSearchFieldProps) {
   const { t } = useLanguage();
   const generatedId = useId();
@@ -58,7 +61,10 @@ export default function LiveSearchField({
   }
 
   return (
-    <div className={`sched-live-search${className ? ` ${className}` : ''}`}>
+    <div
+      className={`sched-live-search${className ? ` ${className}` : ''}`}
+      aria-busy={busy || undefined}
+    >
       <TextInput
         id={inputId}
         label={label}

@@ -112,6 +112,7 @@ interface CollaboratorRow {
   name: string;
   teamName: string;
   teamId: number | null;
+  photoUrl: string | null;
   functionIds: Set<number>;
 }
 
@@ -625,6 +626,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
             id: String(participation.collaborator),
             participationId: participation.id,
             name: participation.collaborator_name,
+            photoUrl: participation.collaborator_photo ?? null,
             status: participation.status,
             replacesName: participation.replaces_name || undefined,
           })),
@@ -1258,6 +1260,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           id: person.id,
           name: person.name,
           teamName: person.teamName,
+          photoUrl: person.photoUrl ?? null,
           status: 'PENDING',
           replacesId: targetInactive?.id,
           replacesName: targetInactive?.name,
@@ -1827,6 +1830,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         name: collaborator.name,
         teamName: collaborator.team_name ?? '',
         teamId: collaborator.team ?? null,
+        photoUrl: collaborator.photo_url ?? null,
         functionIds: new Set(
           (collaborator.functions ?? [])
             .filter((link) => link.is_active !== false)
@@ -1842,7 +1846,11 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         ? rowsWithoutSelected.filter((row) => row.teamId === block.team)
         : rowsWithoutSelected;
       const options = (picker.showAll ? rowsWithoutSelected : blockRows)
-        .map(({ id, name, teamName }) => ({ id, name, teamName }));
+        .map(({
+          id, name, teamName, photoUrl,
+        }) => ({
+          id, name, teamName, photoUrl,
+        }));
       return (
         <PersonPickerInline
           title={block.team != null

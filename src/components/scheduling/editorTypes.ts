@@ -9,6 +9,7 @@ export interface EditorPerson {
   participationId?: number;
   name: string;
   teamName?: string;
+  photoUrl?: string | null;
   status?: SchedulingParticipationStatus;
   replacesId?: string;
   replacesName?: string;
@@ -45,6 +46,7 @@ export interface EditorPickerOption {
   id: string;
   name: string;
   teamName?: string;
+  photoUrl?: string | null;
 }
 
 /**

@@ -171,7 +171,7 @@ export default function ServiceRoleList({
                       src={person.photoUrl ?? undefined}
                       name={person.name}
                       alt=""
-                      size={28}
+                      size={40}
                       radius="xl"
                       aria-hidden="true"
                       data-testid={people.length === 1

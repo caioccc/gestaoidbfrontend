@@ -201,6 +201,45 @@ describe('DepartmentImportModal', () => {
     });
   });
 
+  it('mostra a foto das pessoas na lista da importação', async () => {
+    const photo = 'data:image/png;base64,foto-importacao';
+    apiMocks.previewImport.mockResolvedValue({
+      active_members: 2,
+      with_account: 1,
+      without_account: 1,
+      already_linked: 0,
+      suggested: [
+        {
+          member_id: 42,
+          name: 'Pessoa Com Foto',
+          has_account: true,
+          suggested_function: 10,
+          photo_url: photo,
+        },
+        {
+          member_id: 43,
+          name: 'Pessoa Sem Foto',
+          has_account: false,
+          suggested_function: null,
+          photo_url: null,
+        },
+      ],
+    });
+    renderWithProviders(
+      <DepartmentImportModal
+        opened
+        onClose={vi.fn()}
+        departmentId={1}
+        functions={schedulingDepartmentDetailFixture.functions}
+        teams={schedulingDepartmentDetailFixture.teams}
+      />,
+    );
+
+    expect(await screen.findByText('Pessoa Com Foto')).toBeTruthy();
+    const row = screen.getByText('Pessoa Com Foto').closest('label');
+    expect(row?.querySelector('img')?.getAttribute('src')).toBe(photo);
+  });
+
   it('filtra pelo nome e vincula a seleção ao grupo escolhido', async () => {
     apiMocks.commitImport.mockResolvedValue({ created: 1, skipped: 0 });
     renderWithProviders(

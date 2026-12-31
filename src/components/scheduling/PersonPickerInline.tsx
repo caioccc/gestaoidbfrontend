@@ -64,7 +64,9 @@ export default function PersonPickerInline({
               onClick={() => onPick(person)}
             >
               <span className="sched-avatar sched-avatar--xs" aria-hidden="true">
-                {initials(person.name)}
+                {person.photoUrl ? (
+                  <img src={person.photoUrl} alt="" />
+                ) : initials(person.name)}
               </span>
               <span>{person.name}</span>
             </button>

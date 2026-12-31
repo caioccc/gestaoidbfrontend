@@ -258,6 +258,7 @@ export default function ServiceRoleInlineEditor({
                       memberId: leader.member_id,
                       memberName: leader.name,
                       isVisitor: false,
+                      photoUrl: leader.photo_url ?? null,
                     })
                     : createServiceRolePersonDraft({
                       manualName: leader.name,

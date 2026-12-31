@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { TextInput } from '@mantine/core';
+import React, { useEffect, useRef, useState } from 'react';
+import { Avatar, TextInput } from '@mantine/core';
 import { schedulingApi } from '../../api/scheduling';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLanguage } from '../../i18n';
 import type { SchedulingServiceRolePerson } from '../../types/scheduling';
 import LiveSearchField from './LiveSearchField';
@@ -13,6 +14,7 @@ interface PersonOrManualFieldProps {
   selectedId: number | null;
   selectedName: string;
   selectedIsVisitor?: boolean;
+  selectedPhotoUrl?: string | null;
   onSelect: (person: SchedulingServiceRolePerson | null) => void;
   manualName: string;
   onManualNameChange: (value: string) => void;
@@ -37,6 +39,7 @@ export default function PersonOrManualField({
   selectedId,
   selectedName,
   selectedIsVisitor = false,
+  selectedPhotoUrl = null,
   onSelect,
   manualName,
   onManualNameChange,
@@ -52,27 +55,34 @@ export default function PersonOrManualField({
   const [results, setResults] = useState<SchedulingServiceRolePerson[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const debouncedQuery = useDebouncedValue(query);
 
   useEffect(() => {
-    const term = query.trim();
-    if (!term) {
+    if (!query.trim()) {
       setResults([]);
       setSearched(false);
       setLoading(false);
-      return undefined;
     }
+  }, [query]);
+
+  useEffect(() => {
+    const term = debouncedQuery.trim();
+    if (!term) return undefined;
+    // Descarta o termo intermediário se a pessoa continuou digitando.
+    if (queryRef.current.trim() !== term) return undefined;
     let active = true;
     setLoading(true);
-    setSearched(false);
     schedulingApi
       .searchServiceRolePeople(activityId, term)
       .then((data) => {
-        if (!active) return;
+        if (!active || queryRef.current.trim() !== term) return;
         setResults(Array.isArray(data) ? data : []);
         setSearched(true);
       })
       .catch(() => {
-        if (!active) return;
+        if (!active || queryRef.current.trim() !== term) return;
         setResults([]);
         setSearched(true);
       })
@@ -82,7 +92,7 @@ export default function PersonOrManualField({
     return () => {
       active = false;
     };
-  }, [activityId, query]);
+  }, [activityId, debouncedQuery]);
 
   if (mode === 'manual') {
     return (
@@ -128,6 +138,14 @@ export default function PersonOrManualField({
     <div className="sched-person-registry-field">
       {selectedId != null && selectedName.trim() ? (
         <div className="sched-person-selected" data-testid="selected-person">
+          <Avatar
+            size={40}
+            radius="xl"
+            src={selectedPhotoUrl || undefined}
+            name={selectedName}
+            alt=""
+            aria-hidden="true"
+          />
           <span>{selectedName}</span>
           {selectedIsVisitor ? (
             <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
@@ -154,30 +172,36 @@ export default function PersonOrManualField({
         resultCount={searched ? results.length : undefined}
         emptyText={t.scheduling.searchNoResults}
         autoFocus={autoFocus}
-        results={loading ? (
-          <span className="sched-meta">{t.scheduling.loading}</span>
-        ) : (
-          results.map((person) => (
-            <button
-              key={person.id}
-              type="button"
-              className="sched-pick-chip"
-              onClick={() => {
-                onSelect(person);
-                setQuery('');
-                setResults([]);
-                setSearched(false);
-              }}
-            >
-              <span>{person.name}</span>
-              {person.is_visitor ? (
-                <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
-                  {t.scheduling.visitorTag}
-                </span>
-              ) : null}
-            </button>
-          ))
-        )}
+        busy={loading}
+        results={results.map((person) => (
+          <button
+            key={person.id}
+            type="button"
+            className="sched-pick-chip"
+            onClick={() => {
+              onSelect(person);
+              setQuery('');
+              setResults([]);
+              setSearched(false);
+              setLoading(false);
+            }}
+          >
+            <Avatar
+              size={40}
+              radius="xl"
+              src={person.photo_url || undefined}
+              name={person.name}
+              alt=""
+              aria-hidden="true"
+            />
+            <span>{person.name}</span>
+            {person.is_visitor ? (
+              <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
+                {t.scheduling.visitorTag}
+              </span>
+            ) : null}
+          </button>
+        ))}
       />
       <button
         type="button"

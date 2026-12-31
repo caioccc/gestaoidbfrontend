@@ -1,6 +1,19 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingDepartmentDetailFixture } from '../../test/schedulingFixtures';
 
@@ -43,6 +56,10 @@ describe('CollaboratorFormModal', () => {
     });
     apiMocks.createCollaborator.mockResolvedValue({ id: 9 });
     apiMocks.updateCollaborator.mockResolvedValue({ id: 7 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('busca pessoa na igreja e vincula a pessoa revisada', async () => {
@@ -182,6 +199,120 @@ describe('CollaboratorFormModal', () => {
     expect(within(identity).getByText('Cadastro manual')).toBeTruthy();
     expect(within(identity).getByTestId('collaborator-edit-avatar'))
       .toBeTruthy();
+  });
+
+  it('mostra foto nos resultados da busca e na pessoa selecionada', async () => {
+    const photo = 'data:image/png;base64,foto-directory';
+    apiMocks.searchCandidates.mockResolvedValue({
+      collaborators: [],
+      directory: [{
+        member_id: 43,
+        name: 'Pessoa do Diretório',
+        has_account: false,
+        status: 'ACTIVE',
+        area: 'Louvor',
+        already_linked: false,
+        photo_url: photo,
+      }],
+    });
+    renderWithProviders(
+      <CollaboratorFormModal
+        opened
+        onClose={vi.fn()}
+        department={schedulingDepartmentDetailFixture}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Pessoa' },
+    });
+    const result = await screen.findByRole('button', {
+      name: /Pessoa do Diretório/i,
+    });
+    expect(result.querySelector('img')?.getAttribute('src')).toBe(photo);
+    fireEvent.click(result);
+    const selected = screen.getByTestId('collaborator-selected-member');
+    expect(selected.querySelector('img')?.getAttribute('src')).toBe(photo);
+    expect(within(selected).getByText(/Pessoa do Diretório/)).toBeTruthy();
+  });
+
+  it('aguarda o fim da digitação e mantém resultados enquanto digita', async () => {
+    vi.useFakeTimers();
+    let resolveSecond: ((value: unknown) => void) | undefined;
+    apiMocks.searchCandidates.mockResolvedValueOnce({
+      collaborators: [],
+      directory: [{
+        member_id: 43,
+        name: 'Pessoa Primeira Busca',
+        has_account: false,
+        status: 'ACTIVE',
+        area: 'Louvor',
+        already_linked: false,
+        photo_url: null,
+      }],
+    });
+    renderWithProviders(
+      <CollaboratorFormModal
+        opened
+        onClose={vi.fn()}
+        department={schedulingDepartmentDetailFixture}
+        onSaved={vi.fn()}
+      />,
+    );
+    const input = screen.getByPlaceholderText('Digite o nome');
+
+    fireEvent.change(input, { target: { value: 'P' } });
+    fireEvent.change(input, { target: { value: 'Pe' } });
+    fireEvent.change(input, { target: { value: 'Pes' } });
+    expect(apiMocks.searchCandidates).not.toHaveBeenCalled();
+    expect(screen.queryByText('Nenhum resultado encontrado.')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(apiMocks.searchCandidates).toHaveBeenCalledTimes(1);
+    expect(apiMocks.searchCandidates).toHaveBeenCalledWith(1, 'Pes');
+    expect(screen.getByRole('button', { name: /Pessoa Primeira Busca/i }))
+      .toBeTruthy();
+    expect(screen.getByText('1 resultado')).toBeTruthy();
+
+    apiMocks.searchCandidates.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSecond = resolve; }),
+    );
+    fireEvent.change(input, { target: { value: 'Pess' } });
+    expect(screen.getByRole('button', { name: /Pessoa Primeira Busca/i }))
+      .toBeTruthy();
+    expect(screen.getByText('1 resultado')).toBeTruthy();
+    expect(screen.queryByText('Carregando...')).toBeNull();
+    expect(screen.queryByText('Nenhum resultado encontrado.')).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(apiMocks.searchCandidates).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: /Pessoa Primeira Busca/i }))
+      .toBeTruthy();
+    expect(screen.queryByText('Nenhum resultado encontrado.')).toBeNull();
+
+    await act(async () => {
+      resolveSecond?.({
+        collaborators: [],
+        directory: [{
+          member_id: 44,
+          name: 'Pessoa Segunda Busca',
+          has_account: false,
+          status: 'ACTIVE',
+          area: 'Louvor',
+          already_linked: false,
+          photo_url: null,
+        }],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: /Pessoa Segunda Busca/i }))
+      .toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Pessoa Primeira Busca/i }))
+      .toBeNull();
   });
 
   it('permite o cadastro manual excepcional com nome e telefone', async () => {

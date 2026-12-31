@@ -80,7 +80,9 @@ export default function VacancyRow({
           {position.collaborators.map((person) => (
             <li key={person.id} className="sched-person-row">
               <span className="sched-avatar" aria-hidden="true">
-                {initials(person.name)}
+                {person.photoUrl ? (
+                  <img src={person.photoUrl} alt="" />
+                ) : initials(person.name)}
               </span>
               <span className="sched-person-info">
                 <span className="sched-person-name">{person.name}</span>

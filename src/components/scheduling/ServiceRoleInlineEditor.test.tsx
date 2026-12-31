@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingDepartmentDetailFixture } from '../../test/schedulingFixtures';
 import type { ServiceRoleDraft } from './serviceRoleDrafts';
@@ -57,6 +63,10 @@ describe('ServiceRoleInlineEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiMocks.searchServiceRolePeople.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('adiciona pessoa manual como visitante e volta ao cadastro em Pessoa', async () => {
@@ -226,7 +236,12 @@ describe('ServiceRoleInlineEditor', () => {
     const departmentWithLeaders = {
       ...schedulingDepartmentDetailFixture,
       leaders: [
-        { id: 9, name: 'Liderança Fictícia Um', member_id: 91 },
+        {
+          id: 9,
+          name: 'Liderança Fictícia Um',
+          member_id: 91,
+          photo_url: 'data:image/png;base64,lider-um',
+        },
         { id: 10, name: 'Liderança Fictícia Dois', member_id: 92 },
         { id: 11, name: 'Liderança Sem Cadastro', member_id: null },
       ],
@@ -272,12 +287,140 @@ describe('ServiceRoleInlineEditor', () => {
     expect(within(field).getByText('Liderança Fictícia Um')).toBeTruthy();
     expect(within(field).getByText('Liderança Fictícia Dois')).toBeTruthy();
     expect(within(field).getByText('Liderança Sem Cadastro')).toBeTruthy();
+    expect(draftState().people[0].photoUrl)
+      .toBe('data:image/png;base64,lider-um');
+    expect(field.querySelector('img')?.getAttribute('src'))
+      .toBe('data:image/png;base64,lider-um');
 
     fireEvent.click(within(field).getByRole('button', {
       name: 'Remover Liderança Fictícia Um',
     }));
     expect(draftState().people.map((person) => person.memberName))
       .toEqual(['Liderança Fictícia Dois', '']);
+  });
+
+  it('mostra a foto nas pessoas selecionadas e nos resultados da busca', async () => {
+    const photo = 'data:image/png;base64,foto-pessoa';
+    apiMocks.searchServiceRolePeople.mockResolvedValue([{
+      id: 80,
+      name: 'Pessoa Com Foto',
+      photo_url: photo,
+      is_visitor: false,
+    }]);
+    renderWithProviders(
+      <Harness initial={createServiceRoleDraft({
+        name: 'Preletor',
+        targetType: 'MEMBER',
+      })} />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Buscar pessoa da igreja'), {
+      target: { value: 'foto' },
+    });
+    const result = await screen.findByRole('button', {
+      name: 'Pessoa Com Foto',
+    });
+    expect(result.querySelector('img')?.getAttribute('src')).toBe(photo);
+    fireEvent.click(result);
+    expect(draftState().people[0].photoUrl).toBe(photo);
+    const field = screen.getByTestId('service-role-people-field');
+    expect(field.querySelector('img')?.getAttribute('src')).toBe(photo);
+  });
+
+  it('aguarda o fim da digitação e mantém os resultados enquanto digita', async () => {
+    vi.useFakeTimers();
+    let resolveSecond: ((value: unknown) => void) | undefined;
+    apiMocks.searchServiceRolePeople.mockResolvedValueOnce([{
+      id: 70,
+      name: 'Pessoa Resultado Um',
+      photo_url: null,
+      is_visitor: false,
+    }]);
+    renderWithProviders(
+      <Harness initial={createServiceRoleDraft({
+        name: 'Preletor',
+        targetType: 'MEMBER',
+      })} />,
+    );
+    const input = screen.getByLabelText('Buscar pessoa da igreja');
+
+    fireEvent.change(input, { target: { value: 'p' } });
+    fireEvent.change(input, { target: { value: 'pe' } });
+    fireEvent.change(input, { target: { value: 'ped' } });
+    expect(apiMocks.searchServiceRolePeople).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(apiMocks.searchServiceRolePeople).toHaveBeenCalledTimes(1);
+    expect(apiMocks.searchServiceRolePeople)
+      .toHaveBeenCalledWith(101, 'ped');
+    expect(screen.getByRole('button', { name: 'Pessoa Resultado Um' }))
+      .toBeTruthy();
+    expect(screen.getByText('1 resultado')).toBeTruthy();
+
+    apiMocks.searchServiceRolePeople.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSecond = resolve; }),
+    );
+    fireEvent.change(input, { target: { value: 'pedr' } });
+    expect(screen.getByRole('button', { name: 'Pessoa Resultado Um' }))
+      .toBeTruthy();
+    expect(screen.getByText('1 resultado')).toBeTruthy();
+    expect(screen.queryByText('Carregando...')).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(apiMocks.searchServiceRolePeople).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Pessoa Resultado Um' }))
+      .toBeTruthy();
+    expect(screen.queryByText('Nenhum resultado encontrado.')).toBeNull();
+
+    await act(async () => {
+      resolveSecond?.([{
+        id: 71,
+        name: 'Pessoa Resultado Dois',
+        photo_url: null,
+        is_visitor: false,
+      }]);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: 'Pessoa Resultado Dois' }))
+      .toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pessoa Resultado Um' }))
+      .toBeNull();
+  });
+
+  it('ignora resposta atrasada de uma busca já substituída', async () => {
+    vi.useFakeTimers();
+    let resolveOld: ((value: unknown) => void) | undefined;
+    apiMocks.searchServiceRolePeople.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveOld = resolve; }),
+    );
+    renderWithProviders(
+      <Harness initial={createServiceRoleDraft({
+        name: 'Preletor',
+        targetType: 'MEMBER',
+      })} />,
+    );
+    const input = screen.getByLabelText('Buscar pessoa da igreja');
+    fireEvent.change(input, { target: { value: 'an' } });
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(apiMocks.searchServiceRolePeople).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(input, { target: { value: 'ana' } });
+    await act(async () => {
+      resolveOld?.([{
+        id: 72,
+        name: 'Pessoa Resposta Antiga',
+        photo_url: null,
+        is_visitor: false,
+      }]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('button', { name: 'Pessoa Resposta Antiga' }))
+      .toBeNull();
   });
 
   it('alterna Entra na ordem do culto, alvo e ações', async () => {

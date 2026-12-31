@@ -266,6 +266,7 @@ export interface SchedulingDepartment {
     id: number;
     name: string;
     member_id?: number | null;
+    photo_url?: string | null;
   }>;
   managed_team_ids?: number[];
   teams?: SchedulingTeam[];
@@ -909,6 +910,7 @@ export interface SchedulingImportRow {
   area?: string;
   already_linked?: boolean;
   suggested_function: number | null;
+  photo_url?: string | null;
 }
 
 export interface SchedulingImportPreview {
@@ -957,6 +959,7 @@ export interface SchedulingCandidateMember {
   status: string;
   area?: string;
   already_linked: boolean;
+  photo_url?: string | null;
 }
 
 export interface SchedulingCandidates {

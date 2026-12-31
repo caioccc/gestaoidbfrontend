@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Avatar } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import type { SchedulingServiceRolePerson } from '../../types/scheduling';
@@ -84,6 +85,14 @@ export default function ServiceRolePeopleField({
             return (
               <li key={person.key} className="sched-role-person-item">
                 <span className="sched-role-person-name">
+                  <Avatar
+                    size={40}
+                    radius="xl"
+                    src={person.photoUrl || undefined}
+                    name={name}
+                    alt=""
+                    aria-hidden="true"
+                  />
                   <span>{name}</span>
                   {person.isVisitor ? (
                     <span className="sched-tag sched-tag--soft sched-role-visitor-tag">

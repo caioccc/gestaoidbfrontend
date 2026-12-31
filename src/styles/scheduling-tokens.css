@@ -985,21 +985,29 @@ main:has(.scheduling-surface) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--surface-inset);
   color: var(--ink-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   border: 1px solid var(--line);
   flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.sched-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .sched-avatar--xs {
-  width: 22px;
-  height: 22px;
-  font-size: 9.5px;
+  width: 32px;
+  height: 32px;
+  font-size: 10.5px;
 }
 
 .sched-avatar--brand {

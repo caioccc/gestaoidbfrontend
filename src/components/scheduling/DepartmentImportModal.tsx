@@ -318,8 +318,9 @@ export default function DepartmentImportModal({
                       label={
                         <Group gap={8} wrap="nowrap" align="center">
                           <Avatar
-                            size={32}
+                            size={40}
                             radius="xl"
+                            src={member.photo_url || undefined}
                             name={member.name}
                             alt=""
                             aria-hidden="true"

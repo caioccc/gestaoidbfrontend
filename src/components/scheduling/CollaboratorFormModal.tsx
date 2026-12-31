@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
   Badge,
   Button,
-  Divider,
   Group,
   Modal,
   SegmentedControl,
@@ -13,8 +12,8 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
-import { IconUserPlus } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import FunctionChips from './FunctionChips';
 import LiveSearchField from './LiveSearchField';
 import { useLanguage } from '../../i18n';
@@ -54,10 +53,19 @@ export default function CollaboratorFormModal({
   const [mode, setMode] = useState<'member' | 'manual'>('member');
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
   const [results, setResults] = useState<SchedulingCandidateMember[]>([]);
   const [selectedMember, setSelectedMember] = useState<
-    { id: number; name: string; has_account: boolean } | null
+    {
+      id: number;
+      name: string;
+      has_account: boolean;
+      photo_url?: string | null;
+    } | null
   >(null);
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const debouncedSearch = useDebouncedValue(search);
   const [manualName, setManualName] = useState('');
   const [manualPhone, setManualPhone] = useState('');
   const [teamId, setTeamId] = useState<string | null>(null);
@@ -124,6 +132,8 @@ export default function CollaboratorFormModal({
     setError('');
     setSaved(false);
     setResults([]);
+    setSearching(false);
+    setSearched(false);
     setSearch('');
     setManualName('');
     setManualPhone('');
@@ -153,6 +163,7 @@ export default function CollaboratorFormModal({
             id: collaborator.member,
             name: collaborator.name ?? '',
             has_account: Boolean(collaborator.has_account),
+            photo_url: collaborator.photo_url ?? null,
           }
           : null,
       );
@@ -178,34 +189,47 @@ export default function CollaboratorFormModal({
   };
 
   useEffect(() => {
-    if (!opened || editing || mode !== 'member') return undefined;
-    const term = search.trim();
-    if (!term) {
+    if (!search.trim()) {
       setResults([]);
       setSearching(false);
-      return undefined;
+      setSearched(false);
     }
+  }, [search]);
+
+  useEffect(() => {
+    if (!opened || editing || mode !== 'member') return undefined;
+    const term = debouncedSearch.trim();
+    if (!term) return undefined;
+    // Descarta o termo intermediário se a pessoa continuou digitando.
+    if (searchRef.current.trim() !== term) return undefined;
     let active = true;
     setSearching(true);
     setError('');
-    const timer = window.setTimeout(() => {
-      schedulingApi
-        .searchCandidates(department.id, term)
-        .then((data) => {
-          if (active) setResults(data.directory);
-        })
-        .catch(() => {
-          if (active) setError(t.scheduling.collaboratorSaveError);
-        })
-        .finally(() => {
-          if (active) setSearching(false);
-        });
-    }, 180);
+    schedulingApi
+      .searchCandidates(department.id, term)
+      .then((data) => {
+        if (!active || searchRef.current.trim() !== term) return;
+        setResults(data.directory);
+        setSearched(true);
+      })
+      .catch(() => {
+        if (!active || searchRef.current.trim() !== term) return;
+        setError(t.scheduling.collaboratorSaveError);
+      })
+      .finally(() => {
+        if (active) setSearching(false);
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
     };
-  }, [opened, editing, mode, search, department.id, t.scheduling.collaboratorSaveError]);
+  }, [
+    opened,
+    editing,
+    mode,
+    debouncedSearch,
+    department.id,
+    t.scheduling.collaboratorSaveError,
+  ]);
 
   const save = () => {
     setSaving(true);
@@ -337,14 +361,11 @@ export default function CollaboratorFormModal({
               placeholder={t.scheduling.searchPersonPlaceholder}
               value={search}
               onChange={setSearch}
-              resultCount={search.trim() ? results.length : undefined}
-              results={searching ? (
-                <Text size="sm" c="dimmed">{t.scheduling.loading}</Text>
-              ) : results.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                  {t.scheduling.addFromDirectoryEmpty}
-                </Text>
-              ) : (
+              resultCount={
+                searched && search.trim() ? results.length : undefined
+              }
+              busy={searching}
+              results={(
                 <Stack gap="xs">
                   {results.map((member) => (
                     <Button
@@ -355,11 +376,21 @@ export default function CollaboratorFormModal({
                           : 'default'
                       }
                       justify="space-between"
-                      leftSection={<IconUserPlus size={16} aria-hidden="true" />}
+                      leftSection={(
+                        <Avatar
+                          size={40}
+                          radius="xl"
+                          src={member.photo_url || undefined}
+                          name={member.name}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                      )}
                       onClick={() => setSelectedMember({
                         id: member.member_id,
                         name: member.name,
                         has_account: member.has_account,
+                        photo_url: member.photo_url ?? null,
                       })}
                       style={{ minHeight: 48 }}
                     >
@@ -379,11 +410,28 @@ export default function CollaboratorFormModal({
               )}
             />
             {selectedMember ? (
-              <Divider
-                label={`${t.scheduling.collaboratorName}: ${
-                  selectedMember.name
-                }`}
-              />
+              <Group
+                gap="xs"
+                align="center"
+                wrap="nowrap"
+                data-testid="collaborator-selected-member"
+                style={{
+                  borderTop: '1px solid var(--mantine-color-default-border)',
+                  paddingTop: 8,
+                }}
+              >
+                <Avatar
+                  size={40}
+                  radius="xl"
+                  src={selectedMember.photo_url || undefined}
+                  name={selectedMember.name}
+                  alt=""
+                  aria-hidden="true"
+                />
+                <Text size="sm">
+                  {t.scheduling.collaboratorName}: {selectedMember.name}
+                </Text>
+              </Group>
             ) : null}
           </Stack>
         ) : null}
