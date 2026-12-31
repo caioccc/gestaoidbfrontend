@@ -3238,3 +3238,212 @@ main:has(.scheduling-surface) {
 .sched-reason-empty {
   color: var(--muted);
 }
+
+/* Sub-abas locais (Departamento e Configurações) — mesmo padrão no mobile. */
+.scheduling-subtabs [role="tablist"] {
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.scheduling-subtabs [role="tab"] {
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.scheduling-subtabs [role="tab"]:hover {
+  color: var(--ink);
+  background-color: transparent;
+}
+
+.scheduling-subtabs [role="tab"][data-active] {
+  background-color: transparent;
+  color: var(--primary);
+  font-weight: 600;
+  border-bottom: 2px solid var(--primary);
+}
+
+@media (max-width: 47.99em) {
+  .scheduling-subtabs [role="tablist"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+  }
+
+  .scheduling-subtabs [role="tab"] {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    scroll-snap-align: start;
+  }
+}
+
+/* Configurações da igreja e escopos */
+.sched-settings-card .sched-card-body {
+  padding-top: 16px;
+}
+
+.sched-scope-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.sched-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.sched-scope-row + .sched-scope-row {
+  border-top: 1px solid var(--line);
+}
+
+.sched-scope-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.sched-scope-row-name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sched-scope-row-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sched-scope-row .sched-btn {
+  flex: 0 0 auto;
+}
+
+.sched-scope-person {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.sched-scope-person .sched-live-search,
+.sched-scope-person .sched-person-selected {
+  width: 100%;
+}
+
+.sched-scope-person .sched-person-selected {
+  justify-content: flex-start;
+}
+
+.sched-scope-pick {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: 12px;
+  padding: 6px 10px 6px 6px;
+  white-space: normal;
+}
+
+@media (max-width: 47.99em) {
+  .sched-scope-row {
+    flex-wrap: wrap;
+  }
+
+  .sched-scope-row-main {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .sched-scope-row .sched-btn {
+    margin-left: auto;
+  }
+}
+
+/* Lideranças da Estrutura: cartões iguais, sem hierarquia visual */
+.sched-orgchart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sched-org-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.sched-org-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.sched-org-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-org-kicker {
+  font-family: var(--font-body, 'Public Sans', system-ui, sans-serif);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.sched-org-leaders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.sched-org-leader {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sched-org-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

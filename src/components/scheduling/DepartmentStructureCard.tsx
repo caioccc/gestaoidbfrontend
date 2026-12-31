@@ -1109,14 +1109,14 @@ export default function DepartmentStructureCard({
         withBorder
         radius="md"
         padding="md"
-        aria-label={t.scheduling.departmentLeadershipLabel}
+        aria-label={t.scheduling.orgChartTitle}
       >
         <Stack gap="sm">
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Group gap={6} align="center">
               <IconStar size={16} aria-hidden="true" />
               <Text component="h3" fw={700} size="md">
-                {t.scheduling.departmentLeadershipLabel}
+                {t.scheduling.orgChartTitle}
               </Text>
             </Group>
             {canManageScopes ? (
@@ -1129,29 +1129,87 @@ export default function DepartmentStructureCard({
               </Link>
             ) : null}
           </Group>
-          {departmentLeaders.length > 0 ? (
-            <Group gap="md" wrap="wrap">
-              {departmentLeaders.map((leader) => (
-                <Group key={leader.id} gap={8} wrap="nowrap" align="center">
-                  <Avatar
-                    size={32}
-                    radius="xl"
-                    src={leader.photo_url || undefined}
-                    name={leader.name}
-                    alt=""
-                    aria-hidden="true"
-                  />
-                  <Text size="sm" fw={600}>
-                    {leader.name}
+          <div className="sched-orgchart">
+            <p className="sched-meta" style={{ margin: 0 }}>
+              {t.scheduling.orgChartNote}
+            </p>
+            <ul
+              className="sched-org-grid"
+              aria-label={t.scheduling.orgChartTitle}
+            >
+              <li className="sched-org-card">
+                <span className="sched-org-kicker">
+                  {t.scheduling.orgChartDepartmentLabel}
+                </span>
+                {departmentLeaders.length > 0 ? (
+                  <div className="sched-org-leaders">
+                    {departmentLeaders.map((leader) => (
+                      <span key={leader.id} className="sched-org-leader">
+                        <Avatar
+                          size={32}
+                          radius="xl"
+                          src={leader.photo_url || undefined}
+                          name={leader.name}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                        {leader.name}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    {t.scheduling.groupLeadershipNone}
                   </Text>
-                </Group>
-              ))}
-            </Group>
-          ) : (
-            <Text size="sm" c="dimmed">
-              {t.scheduling.groupLeadershipNone}
-            </Text>
-          )}
+                )}
+              </li>
+              {activeTeams.map((team) => {
+                const teamLeaders = team.leaders ?? [];
+                return (
+                  <li key={team.id} className="sched-org-card">
+                    <div className="sched-org-card-head">
+                      <span className="sched-org-group-name">
+                        <IconUsers size={14} aria-hidden="true" />
+                        {team.name}
+                      </span>
+                      {canManageDepartment ? (
+                        <button
+                          type="button"
+                          className="sched-btn sched-btn--ghost sched-btn--sm"
+                          aria-label={t.scheduling.editGroupNamedAria
+                            .replace('{name}', team.name)}
+                          onClick={() => openEditGroup(team)}
+                          style={{ minHeight: 48 }}
+                        >
+                          {t.scheduling.editGroupAction}
+                        </button>
+                      ) : null}
+                    </div>
+                    {teamLeaders.length > 0 ? (
+                      <div className="sched-org-leaders">
+                        {teamLeaders.map((leader) => (
+                          <span key={leader.id} className="sched-org-leader">
+                            <Avatar
+                              size={24}
+                              radius="xl"
+                              name={leader.name}
+                              alt=""
+                              aria-hidden="true"
+                            />
+                            {leader.name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <Text size="xs" c="dimmed">
+                        {t.scheduling.groupLeadershipNone}
+                      </Text>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </Stack>
       </Card>
 

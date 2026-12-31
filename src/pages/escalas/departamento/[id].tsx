@@ -421,46 +421,6 @@ export default function EscalaDepartamentoPage() {
                   keepMounted={false}
                   className="scheduling-subtabs"
                 >
-                  <style>{`
-                    .scheduling-subtabs [role="tablist"] {
-                      border-bottom: 1px solid var(--mantine-color-default-border);
-                      gap: 2px;
-                      flex-wrap: wrap;
-                    }
-                    .scheduling-subtabs [role="tab"] {
-                      min-height: 48px;
-                      padding: 8px 12px;
-                      border-radius: 0;
-                      border-bottom: 2px solid transparent;
-                      color: var(--mantine-color-dimmed);
-                      font-weight: 400;
-                    }
-                    .scheduling-subtabs [role="tab"]:hover {
-                      color: var(--mantine-color-text);
-                      background-color: transparent;
-                    }
-                    .scheduling-subtabs [role="tab"][data-active] {
-                      background-color: transparent;
-                      color: var(--mantine-primary-color-filled);
-                      font-weight: 600;
-                      border-bottom: 2px solid var(--mantine-primary-color-filled);
-                    }
-                    @media (max-width: 47.99em) {
-                      .scheduling-subtabs [role="tablist"] {
-                        flex-wrap: nowrap;
-                        overflow-x: auto;
-                        -webkit-overflow-scrolling: touch;
-                        padding-bottom: 2px;
-                        scrollbar-width: thin;
-                        scroll-snap-type: x proximity;
-                      }
-                      .scheduling-subtabs [role="tab"] {
-                        flex: 0 0 auto;
-                        padding: 8px 10px;
-                        scroll-snap-align: start;
-                      }
-                    }
-                  `}</style>
                   <Tabs.List aria-label={t.scheduling.departmentTabsLabel}>
                     {tabs.map((item) => (
                       <Tabs.Tab key={item.value} value={item.value}>

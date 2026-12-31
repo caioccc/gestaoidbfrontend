@@ -6,6 +6,7 @@ import {
   Loader,
   Stack,
   Switch,
+  Tabs,
   Text,
 } from '@mantine/core';
 import {
@@ -93,6 +94,7 @@ export default function ConfiguracoesEscalasPage() {
   const { t } = useLanguage();
   const labels = useMemo(() => columnLabels(t), [t]);
 
+  const [tab, setTab] = useState<'church' | 'scopes'>('church');
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -241,11 +243,28 @@ export default function ConfiguracoesEscalasPage() {
             ) : null}
 
             {!loading && !denied && !loadError ? (
-              <>
-                <section
-                  className="sched-card"
-                  aria-label={t.scheduling.settingsChurchSection}
-                >
+              <Tabs
+                value={tab}
+                onChange={(value) => setTab(
+                  (value as 'church' | 'scopes') ?? 'church',
+                )}
+                keepMounted={false}
+                className="scheduling-subtabs"
+              >
+                <Tabs.List aria-label={t.scheduling.settingsTabsLabel}>
+                  <Tabs.Tab value="church">
+                    {t.scheduling.churchTab}
+                  </Tabs.Tab>
+                  <Tabs.Tab value="scopes">
+                    {t.scheduling.scopesSection}
+                  </Tabs.Tab>
+                </Tabs.List>
+
+                <Tabs.Panel value="church" pt="md">
+                  <section
+                    className="sched-card sched-settings-card"
+                    aria-label={t.scheduling.settingsChurchSection}
+                  >
                   <div className="sched-card-body">
                     <Stack gap="md">
                       <div>
@@ -468,10 +487,13 @@ export default function ConfiguracoesEscalasPage() {
                       </div>
                     </Stack>
                   </div>
-                </section>
+                  </section>
+                </Tabs.Panel>
 
-                <ScopeManager />
-              </>
+                <Tabs.Panel value="scopes" pt="md">
+                  <ScopeManager />
+                </Tabs.Panel>
+              </Tabs>
             ) : null}
           </Stack>
         </Container>

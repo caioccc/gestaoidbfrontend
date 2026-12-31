@@ -861,6 +861,7 @@ export type SchedulingScopeRole =
 export interface SchedulingScopeUser {
   id: number;
   name: string;
+  photo_url?: string | null;
 }
 
 export interface SchedulingDepartmentRoleEntry {
@@ -869,6 +870,7 @@ export interface SchedulingDepartmentRoleEntry {
   department_name: string;
   user: number;
   user_name: string;
+  user_photo_url?: string | null;
   role: SchedulingScopeRole;
   role_label: string;
   is_active: boolean;
@@ -880,6 +882,7 @@ export interface SchedulingSectorRoleEntry {
   sector_name: string;
   user: number;
   user_name: string;
+  user_photo_url?: string | null;
   role: SchedulingScopeRole;
   role_label: string;
   is_active: boolean;

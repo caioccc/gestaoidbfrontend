@@ -1,5 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Loader, Modal, Stack, Text } from '@mantine/core';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Loader,
+  Modal,
+  Select,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { IconRefresh, IconTrash, IconUserPlus } from '@tabler/icons-react';
 import {
   schedulingApi,
@@ -7,6 +17,7 @@ import {
   toSchedulingApiError,
 } from '../../api/scheduling';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLanguage } from '../../i18n';
 import type {
   SchedulingDepartment,
@@ -16,6 +27,7 @@ import type {
   SchedulingSector,
   SchedulingSectorRoleEntry,
 } from '../../types/scheduling';
+import LiveSearchField from './LiveSearchField';
 
 type ScopeType = 'department' | 'sector';
 
@@ -38,9 +50,11 @@ const ROLE_OPTIONS: SchedulingScopeRole[] = [
 ];
 
 /**
- * Concede e remove escopos de departamento/setor para pessoas da igreja.
- * A autorização é do backend; a tela impede alterar o próprio escopo e
- * nunca exibe dados de outra igreja (as listas vêm do escopo ativo).
+ * Concede e remove escopos de departamento/setor para pessoas cadastradas
+ * da igreja. Todos os campos são pesquisáveis ao digitar: o alvo
+ * (departamento ou setor), a pessoa (busca no cadastro, com foto, sem nome
+ * manual) e o papel. A gestão e a autorização são do backend; a tela impede
+ * alterar o próprio escopo e nunca exibe dados de outra igreja.
  */
 export default function ScopeManager() {
   const { t } = useLanguage();
@@ -49,7 +63,6 @@ export default function ScopeManager() {
 
   const [departments, setDepartments] = useState<SchedulingDepartment[]>([]);
   const [sectors, setSectors] = useState<SchedulingSector[]>([]);
-  const [users, setUsers] = useState<SchedulingScopeUser[]>([]);
   const [departmentRoles, setDepartmentRoles] = useState<
     SchedulingDepartmentRoleEntry[]
   >([]);
@@ -60,10 +73,19 @@ export default function ScopeManager() {
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [scopeType, setScopeType] = useState<ScopeType>('department');
-  const [targetId, setTargetId] = useState('');
-  const [userId, setUserId] = useState('');
+  const [targetValue, setTargetValue] = useState<string | null>(null);
   const [role, setRole] = useState<SchedulingScopeRole>('LEADER');
+  const [selectedUser, setSelectedUser] = useState<SchedulingScopeUser | null>(
+    null,
+  );
+  const [personQuery, setPersonQuery] = useState('');
+  const [personResults, setPersonResults] = useState<SchedulingScopeUser[]>([]);
+  const [personSearched, setPersonSearched] = useState(false);
+  const [personLoading, setPersonLoading] = useState(false);
+  const personQueryRef = useRef(personQuery);
+  personQueryRef.current = personQuery;
+  const debouncedQuery = useDebouncedValue(personQuery);
+
   const [granting, setGranting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
@@ -87,15 +109,13 @@ export default function ScopeManager() {
       schedulingApi.listSectors(),
       schedulingApi.listDepartmentRoles(),
       schedulingApi.listSectorRoles(),
-      schedulingApi.listScopeUsers(),
     ])
-      .then(([deptList, sectorList, deptRoles, sectorRolesData, userList]) => {
+      .then(([deptList, sectorList, deptRoles, sectorRolesData]) => {
         if (!active) return;
         setDepartments(schedulingListItems(deptList) ?? []);
         setSectors(schedulingListItems(sectorList) ?? []);
         setDepartmentRoles(schedulingListItems(deptRoles) ?? []);
         setSectorRoles(schedulingListItems(sectorRolesData) ?? []);
-        setUsers(userList ?? []);
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -108,21 +128,133 @@ export default function ScopeManager() {
     };
   }, [reloadKey]);
 
+  useEffect(() => {
+    if (!personQuery.trim()) {
+      setPersonResults([]);
+      setPersonSearched(false);
+      setPersonLoading(false);
+    }
+  }, [personQuery]);
+
+  useEffect(() => {
+    if (selectedUser) return undefined;
+    const term = debouncedQuery.trim();
+    if (!term) return undefined;
+    // Descarta o termo intermediário se a pessoa continuou digitando.
+    if (personQueryRef.current.trim() !== term) return undefined;
+    let active = true;
+    setPersonLoading(true);
+    schedulingApi
+      .searchScopeUsers(term)
+      .then((data) => {
+        if (!active || personQueryRef.current.trim() !== term) return;
+        setPersonResults(Array.isArray(data) ? data : []);
+        setPersonSearched(true);
+      })
+      .catch(() => {
+        if (!active || personQueryRef.current.trim() !== term) return;
+        setPersonResults([]);
+        setPersonSearched(true);
+      })
+      .finally(() => {
+        if (active) setPersonLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [debouncedQuery, selectedUser]);
+
   const roleLabels: Record<SchedulingScopeRole, string> = useMemo(() => ({
     LEADER: t.scheduling.scopesRoleLeader,
     COORDINATOR: t.scheduling.scopesRoleCoordinator,
     SECRETARIAT: t.scheduling.scopesRoleSecretariat,
   }), [t]);
 
-  const isSelf = Boolean(
-    currentUserId !== null && userId !== ''
-    && Number(userId) === currentUserId,
+  const targetData = useMemo(() => {
+    const groups: Array<{
+      group: string;
+      items: Array<{ value: string; label: string }>;
+    }> = [];
+    if (departments.length > 0) {
+      groups.push({
+        group: t.scheduling.scopesTargetGroupDepartments,
+        items: departments.map((department) => ({
+          value: `department:${department.id}`,
+          label: department.name,
+        })),
+      });
+    }
+    if (sectors.length > 0) {
+      groups.push({
+        group: t.scheduling.scopesTargetGroupSectors,
+        items: sectors.map((sector) => ({
+          value: `sector:${sector.id}`,
+          label: sector.name,
+        })),
+      });
+    }
+    return groups;
+  }, [departments, sectors, t]);
+
+  const roleData = useMemo(
+    () => ROLE_OPTIONS.map((option) => ({
+      value: option,
+      label: roleLabels[option],
+    })),
+    [roleLabels],
   );
+
+  const parsedTarget = useMemo(() => {
+    if (!targetValue || !targetValue.includes(':')) return null;
+    const [kind, rawId] = targetValue.split(':');
+    const id = Number(rawId);
+    if ((kind !== 'department' && kind !== 'sector') || !Number.isFinite(id)) {
+      return null;
+    }
+    return { type: kind as ScopeType, id };
+  }, [targetValue]);
+
+  const isSelf = Boolean(
+    selectedUser !== null
+    && currentUserId !== null
+    && selectedUser.id === currentUserId,
+  );
+
+  const duplicateRole = useMemo(() => {
+    if (!selectedUser || !parsedTarget) return false;
+    if (parsedTarget.type === 'department') {
+      return departmentRoles.some((entry) => (
+        entry.department === parsedTarget.id
+        && entry.user === selectedUser.id
+        && entry.role === role
+      ));
+    }
+    return sectorRoles.some((entry) => (
+      entry.sector === parsedTarget.id
+      && entry.user === selectedUser.id
+      && entry.role === role
+    ));
+  }, [departmentRoles, parsedTarget, role, sectorRoles, selectedUser]);
+
+  const duplicateMessage = duplicateRole && parsedTarget
+    ? (parsedTarget.type === 'department'
+      ? t.scheduling.scopesDuplicateDepartment
+      : t.scheduling.scopesDuplicateSector)
+    : '';
+
+  const pickPerson = (person: SchedulingScopeUser) => {
+    setSelectedUser(person);
+    setPersonQuery('');
+    setPersonResults([]);
+    setPersonSearched(false);
+    setPersonLoading(false);
+    setFeedback(null);
+  };
 
   const handleGrant = async () => {
     if (granting) return;
     setFeedback(null);
-    if (!targetId || !userId) {
+    if (!parsedTarget || !selectedUser) {
       setFeedback({
         tone: 'error',
         message: t.scheduling.scopesValidationError,
@@ -133,25 +265,29 @@ export default function ScopeManager() {
       setFeedback({ tone: 'error', message: t.scheduling.scopesSelfError });
       return;
     }
+    if (duplicateRole) {
+      setFeedback({ tone: 'error', message: duplicateMessage });
+      return;
+    }
     setGranting(true);
     try {
-      if (scopeType === 'department') {
+      if (parsedTarget.type === 'department') {
         await schedulingApi.createDepartmentRole({
-          department: Number(targetId),
-          user: Number(userId),
+          department: parsedTarget.id,
+          user: selectedUser.id,
           role,
         });
       } else {
         await schedulingApi.createSectorRole({
-          sector: Number(targetId),
-          user: Number(userId),
+          sector: parsedTarget.id,
+          user: selectedUser.id,
           role,
         });
       }
       await loadRoles();
       setFeedback({ tone: 'success', message: t.scheduling.scopesGranted });
-      setTargetId('');
-      setUserId('');
+      setTargetValue(null);
+      setSelectedUser(null);
     } catch (error) {
       const detail = toSchedulingApiError(error).detail;
       setFeedback({
@@ -187,91 +323,86 @@ export default function ScopeManager() {
     }
   };
 
-  const targetLabel = scopeType === 'department'
-    ? t.scheduling.scopesDepartmentLabel
-    : t.scheduling.scopesSectorLabel;
-  const targetOptions = scopeType === 'department' ? departments : sectors;
+  const rows = useMemo(() => {
+    const departmentRows = departmentRoles.map((entry) => ({
+      key: `department-${entry.id}`,
+      type: 'department' as const,
+      id: entry.id,
+      targetName: entry.department_name,
+      userName: entry.user_name,
+      photoUrl: entry.user_photo_url ?? null,
+      roleLabel: entry.role_label || roleLabels[entry.role],
+      isActive: entry.is_active,
+    }));
+    const sectorRows = sectorRoles.map((entry) => ({
+      key: `sector-${entry.id}`,
+      type: 'sector' as const,
+      id: entry.id,
+      targetName: entry.sector_name,
+      userName: entry.user_name,
+      photoUrl: entry.user_photo_url ?? null,
+      roleLabel: entry.role_label || roleLabels[entry.role],
+      isActive: entry.is_active,
+    }));
+    return [...departmentRows, ...sectorRows].sort((first, second) => (
+      first.targetName.localeCompare(second.targetName)
+      || first.userName.localeCompare(second.userName)
+      || first.type.localeCompare(second.type)
+    ));
+  }, [departmentRoles, roleLabels, sectorRoles]);
 
   const renderRoles = () => {
-    const rows = [
-      ...departmentRoles.map((entry) => ({
-        key: `department-${entry.id}`,
-        type: 'department' as const,
-        id: entry.id,
-        targetName: entry.department_name,
-        userName: entry.user_name,
-        roleLabel: entry.role_label || roleLabels[entry.role],
-        isActive: entry.is_active,
-      })),
-      ...sectorRoles.map((entry) => ({
-        key: `sector-${entry.id}`,
-        type: 'sector' as const,
-        id: entry.id,
-        targetName: entry.sector_name,
-        userName: entry.user_name,
-        roleLabel: entry.role_label || roleLabels[entry.role],
-        isActive: entry.is_active,
-      })),
-    ];
     if (rows.length === 0) {
       return (
         <Text size="sm" c="dimmed">{t.scheduling.scopesEmpty}</Text>
       );
     }
     return (
-      <ul className="sched-notices-list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+      <ul className="sched-scope-list">
         {rows.map((row) => (
-          <li key={row.key}>
-            <div className="sched-card">
-              <div className="sched-card-body">
-                <div className="sched-card-head">
-                  <div className="sched-ac-titles">
-                    <h3 className="sched-card-title">{row.userName}</h3>
-                    <p className="sched-meta" style={{ marginTop: 0 }}>
-                      {row.type === 'department'
-                        ? t.scheduling.scopesTypeDepartment
-                        : t.scheduling.scopesTypeSector}
-                      {' · '}
-                      {row.targetName}
-                      {' · '}
-                      {row.roleLabel}
-                    </p>
-                  </div>
-                </div>
-                <div
-                  className="sched-head-actions"
-                  style={{ marginTop: 8 }}
-                >
-                  <Badge
-                    color={row.isActive ? 'teal' : 'gray'}
-                    variant="light"
-                  >
-                    {row.isActive
-                      ? t.scheduling.scopesActive
-                      : t.scheduling.scopesInactive}
-                  </Badge>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    className="sched-action-ghost sched-action-ghost--bad"
-                    color="red"
-                    leftSection={<IconTrash size={14} aria-hidden="true" />}
-                    aria-label={t.scheduling.scopesRemoveAria
-                      .replace('{user}', row.userName)
-                      .replace('{target}', row.targetName)}
-                    onClick={() => setRemoveTarget({
-                      type: row.type,
-                      id: row.id,
-                      userName: row.userName,
-                      targetName: row.targetName,
-                    })}
-                    style={{ minHeight: 48 }}
-                  >
-                    {t.scheduling.scopesRemoveAction}
-                  </Button>
-                </div>
-              </div>
+          <li key={row.key} className="sched-scope-row">
+            <Avatar
+              size={32}
+              radius="xl"
+              src={row.photoUrl || undefined}
+              name={row.userName}
+              alt=""
+              aria-hidden="true"
+            />
+            <div className="sched-scope-row-main">
+              <span className="sched-scope-row-name">{row.userName}</span>
+              <span className="sched-scope-row-meta">
+                {row.type === 'department'
+                  ? t.scheduling.scopesTypeDepartment
+                  : t.scheduling.scopesTypeSector}
+                {' · '}
+                {row.targetName}
+                {' · '}
+                {row.roleLabel}
+              </span>
             </div>
+            <Badge color={row.isActive ? 'teal' : 'gray'} variant="light">
+              {row.isActive
+                ? t.scheduling.scopesActive
+                : t.scheduling.scopesInactive}
+            </Badge>
+            <button
+              type="button"
+              className="sched-btn sched-btn--danger-ghost sched-btn--sm"
+              aria-label={t.scheduling.scopesRemoveAria
+                .replace('{user}', row.userName)
+                .replace('{target}', row.targetName)}
+              onClick={() => setRemoveTarget({
+                type: row.type,
+                id: row.id,
+                userName: row.userName,
+                targetName: row.targetName,
+              })}
+              style={{ minHeight: 48 }}
+            >
+              <IconTrash size={14} aria-hidden="true" />
+              {t.scheduling.scopesRemoveAction}
+            </button>
           </li>
         ))}
       </ul>
@@ -280,9 +411,8 @@ export default function ScopeManager() {
 
   return (
     <section
-      className="sched-card"
+      className="sched-card sched-settings-card"
       aria-label={t.scheduling.scopesSection}
-      style={{ marginTop: 16 }}
     >
       <div className="sched-card-body">
         <Stack gap="sm">
@@ -319,114 +449,124 @@ export default function ScopeManager() {
           {!loading && !loadError ? (
             <>
               <div className="sched-field-row">
-                <div>
-                  <label
-                    className="sched-field-label"
-                    htmlFor="scope-type"
-                  >
-                    {t.scheduling.scopesTypeLabel}
-                  </label>
-                  <select
-                    id="scope-type"
-                    className="sched-input"
-                    value={scopeType}
-                    onChange={(event) => {
-                      setScopeType(event.target.value as ScopeType);
-                      setTargetId('');
+                <Select
+                  label={t.scheduling.scopesTargetLabel}
+                  data={targetData}
+                  value={targetValue}
+                  onChange={(value) => {
+                    setTargetValue(value);
+                    setFeedback(null);
+                  }}
+                  placeholder={t.scheduling.scopesTargetPlaceholder}
+                  searchable
+                  clearable
+                  nothingFoundMessage={t.scheduling.searchNoResults}
+                  size="md"
+                  classNames={{
+                    label: 'sched-field-label',
+                    input: 'sched-input',
+                  }}
+                  comboboxProps={{ withinPortal: true }}
+                />
+                <Select
+                  label={t.scheduling.scopesRoleLabel}
+                  data={roleData}
+                  value={role}
+                  onChange={(value) => {
+                    if (value) {
+                      setRole(value as SchedulingScopeRole);
                       setFeedback(null);
-                    }}
-                    style={{ minHeight: 48, width: '100%' }}
-                  >
-                    <option value="department">
-                      {t.scheduling.scopesTypeDepartment}
-                    </option>
-                    <option value="sector">
-                      {t.scheduling.scopesTypeSector}
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    className="sched-field-label"
-                    htmlFor="scope-target"
-                  >
-                    {targetLabel}
-                  </label>
-                  <select
-                    id="scope-target"
-                    className="sched-input"
-                    value={targetId}
-                    onChange={(event) => {
-                      setTargetId(event.target.value);
-                      setFeedback(null);
-                    }}
-                    style={{ minHeight: 48, width: '100%' }}
-                  >
-                    <option value="">—</option>
-                    {targetOptions.map((option) => (
-                      <option key={option.id} value={String(option.id)}>
-                        {option.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    }
+                  }}
+                  searchable
+                  allowDeselect={false}
+                  nothingFoundMessage={t.scheduling.searchNoResults}
+                  size="md"
+                  classNames={{
+                    label: 'sched-field-label',
+                    input: 'sched-input',
+                  }}
+                  comboboxProps={{ withinPortal: true }}
+                />
               </div>
 
-              <div className="sched-field-row">
-                <div>
-                  <label
-                    className="sched-field-label"
-                    htmlFor="scope-user"
-                  >
+              {selectedUser ? (
+                <div className="sched-scope-person">
+                  <span className="sched-field-label">
                     {t.scheduling.scopesUserLabel}
-                  </label>
-                  <select
-                    id="scope-user"
-                    className="sched-input"
-                    value={userId}
-                    onChange={(event) => {
-                      setUserId(event.target.value);
+                  </span>
+                  <div className="sched-person-selected">
+                    <Avatar
+                      size={40}
+                      radius="xl"
+                      src={selectedUser.photo_url || undefined}
+                      name={selectedUser.name}
+                      alt=""
+                      aria-hidden="true"
+                    />
+                    <span>{selectedUser.name}</span>
+                    <button
+                      type="button"
+                      className="sched-picker-link"
+                      onClick={() => {
+                        setSelectedUser(null);
+                        setFeedback(null);
+                      }}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.scopesChangePersonAction}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="sched-scope-person">
+                  <LiveSearchField
+                    label={t.scheduling.scopesUserLabel}
+                    value={personQuery}
+                    onChange={(value) => {
+                      setPersonQuery(value);
                       setFeedback(null);
                     }}
-                    style={{ minHeight: 48, width: '100%' }}
-                  >
-                    <option value="">—</option>
-                    {users.map((option) => (
-                      <option key={option.id} value={String(option.id)}>
-                        {option.name}
-                      </option>
+                    placeholder={t.scheduling.searchDirectoryPlaceholder}
+                    resultCount={personSearched
+                      ? personResults.length
+                      : undefined}
+                    emptyText={t.scheduling.searchNoResults}
+                    busy={personLoading}
+                    results={personResults.map((person) => (
+                      <button
+                        key={person.id}
+                        type="button"
+                        className="sched-pick-chip sched-scope-pick"
+                        onClick={() => pickPerson(person)}
+                        style={{ minHeight: 48 }}
+                      >
+                        <Avatar
+                          size={40}
+                          radius="xl"
+                          src={person.photo_url || undefined}
+                          name={person.name}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                        <span>{person.name}</span>
+                      </button>
                     ))}
-                  </select>
+                  />
+                  <p className="sched-meta" style={{ margin: 0 }}>
+                    {t.scheduling.scopesUserHint}
+                  </p>
                 </div>
-                <div>
-                  <label
-                    className="sched-field-label"
-                    htmlFor="scope-role"
-                  >
-                    {t.scheduling.scopesRoleLabel}
-                  </label>
-                  <select
-                    id="scope-role"
-                    className="sched-input"
-                    value={role}
-                    onChange={(event) => {
-                      setRole(event.target.value as SchedulingScopeRole);
-                      setFeedback(null);
-                    }}
-                    style={{ minHeight: 48, width: '100%' }}
-                  >
-                    {ROLE_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {roleLabels[option]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+              )}
 
               {isSelf ? (
                 <Alert color="yellow" role="alert">
                   {t.scheduling.scopesSelfError}
+                </Alert>
+              ) : null}
+              {!isSelf && duplicateRole ? (
+                <Alert color="yellow" role="alert">
+                  {duplicateMessage}
                 </Alert>
               ) : null}
 
@@ -443,7 +583,7 @@ export default function ScopeManager() {
                 <Button
                   leftSection={<IconUserPlus size={16} aria-hidden="true" />}
                   loading={granting}
-                  disabled={isSelf}
+                  disabled={isSelf || duplicateRole}
                   onClick={handleGrant}
                   style={{ minHeight: 48 }}
                 >

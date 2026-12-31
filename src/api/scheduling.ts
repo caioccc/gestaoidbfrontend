@@ -466,8 +466,8 @@ export const schedulingApi = {
     ),
   deleteSectorRole: (id: number) =>
     remove<void>(`${BASE}/sector-roles/${id}/`),
-  listScopeUsers: () =>
-    get<SchedulingScopeUser[]>(`${BASE}/scope-users/`),
+  searchScopeUsers: (search: string) =>
+    get<SchedulingScopeUser[]>(`${BASE}/scope-users/`, { search }),
 
   listLegacy: (params?: { month?: string; department?: number }) =>
     get<SchedulingList<SchedulingLegacyScale>>(`${BASE}/legacy/`, params),
