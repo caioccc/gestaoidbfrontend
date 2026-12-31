@@ -63,7 +63,7 @@ export default function CreateActivityModal({
         title: title.trim(),
         start_time: startTime || null,
         end_time: endTime || null,
-        requires_scale: true,
+        requires_scale: false,
         departments: departments.length > 0 ? departments : undefined,
       });
       onCreated(activity);

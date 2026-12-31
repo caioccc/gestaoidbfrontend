@@ -30,6 +30,7 @@ import SchedulingMonthCalendar from '../../components/scheduling/SchedulingMonth
 import ServiceCard from '../../components/scheduling/ServiceCard';
 import usePresenceConfirmation from '../../components/scheduling/usePresenceConfirmation';
 import SummaryStrip from '../../components/scheduling/SummaryStrip';
+import { resolveActivityStatus } from '../../components/scheduling/statusVisuals';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
 import type {
@@ -508,7 +509,7 @@ export default function EscalasPage() {
                                 t.scheduling.weekdayShort,
                               )}
                               title={activity.title}
-                              status={activity.status}
+                              status={resolveActivityStatus(activity)}
                               subline={
                                 !activity.has_occurred
                                 && activity.pending_acknowledgment?.active ? (
