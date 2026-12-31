@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Alert,
   Avatar,
@@ -29,6 +30,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
+import { useAuth, useRoleHelpers } from '../../contexts/AuthContext';
 import PersonPickerInline from './PersonPickerInline';
 import { useLanguage } from '../../i18n';
 import type {
@@ -113,6 +115,14 @@ export default function DepartmentStructureCard({
   onChanged,
 }: DepartmentStructureCardProps) {
   const { t } = useLanguage();
+  const auth = useAuth() as {
+    user?: Parameters<typeof useRoleHelpers>[0];
+  } | undefined;
+  const { hasRole } = useRoleHelpers(auth?.user ?? null);
+  const canManageScopes = hasRole(
+    'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA',
+  );
+  const departmentLeaders = department.leaders ?? [];
   const canManageDepartment = Boolean(department.can_manage);
   const managedTeamIds = department.managed_team_ids ?? [];
   const isGroupLeader = !canManageDepartment && managedTeamIds.length > 0;
@@ -1093,6 +1103,57 @@ export default function DepartmentStructureCard({
           </Button>
         ) : null}
       </Group>
+
+      <Card
+        component="section"
+        withBorder
+        radius="md"
+        padding="md"
+        aria-label={t.scheduling.departmentLeadershipLabel}
+      >
+        <Stack gap="sm">
+          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+            <Group gap={6} align="center">
+              <IconStar size={16} aria-hidden="true" />
+              <Text component="h3" fw={700} size="md">
+                {t.scheduling.departmentLeadershipLabel}
+              </Text>
+            </Group>
+            {canManageScopes ? (
+              <Link
+                href="/escalas/configuracoes"
+                className="sched-btn sched-btn--ghost sched-btn--sm"
+                style={{ minHeight: 48, textDecoration: 'none' }}
+              >
+                {t.scheduling.manageScopesAction}
+              </Link>
+            ) : null}
+          </Group>
+          {departmentLeaders.length > 0 ? (
+            <Group gap="md" wrap="wrap">
+              {departmentLeaders.map((leader) => (
+                <Group key={leader.id} gap={8} wrap="nowrap" align="center">
+                  <Avatar
+                    size={32}
+                    radius="xl"
+                    src={leader.photo_url || undefined}
+                    name={leader.name}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                  <Text size="sm" fw={600}>
+                    {leader.name}
+                  </Text>
+                </Group>
+              ))}
+            </Group>
+          ) : (
+            <Text size="sm" c="dimmed">
+              {t.scheduling.groupLeadershipNone}
+            </Text>
+          )}
+        </Stack>
+      </Card>
 
       {error ? (
         <Alert color="red" title={t.scheduling.errorGeneric}>

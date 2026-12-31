@@ -458,6 +458,55 @@ describe('página do departamento', () => {
     expect(screen.queryByText('Precisam de atenção')).toBeNull();
   });
 
+  it('mostra a liderança do departamento em somente leitura na Estrutura', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      leaders: [
+        {
+          id: 9,
+          name: 'Liderança Fictícia',
+          member_id: 50,
+          photo_url: null,
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Estrutura' }))
+      .toBeTruthy();
+    const leadership = await screen.findByRole('region', {
+      name: 'Liderança',
+    });
+    expect(within(leadership).getByText('Liderança Fictícia')).toBeTruthy();
+    expect(
+      within(leadership).queryByRole('button', { name: /editar/i }),
+    ).toBeNull();
+    expect(
+      within(leadership).queryByRole('button', { name: /remover/i }),
+    ).toBeNull();
+  });
+
+  it('explica quando o departamento ainda não tem liderança na Estrutura', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      leaders: [],
+    });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+
+    const leadership = await screen.findByRole('region', {
+      name: 'Liderança',
+    });
+    expect(
+      within(leadership).getByText('Sem liderança definida'),
+    ).toBeTruthy();
+  });
+
   it('mostra a contagem em frase na Estrutura e adiciona pessoa a uma função', async () => {
     renderWithProviders(<EscalaDepartamentoPage />);
 
