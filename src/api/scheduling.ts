@@ -45,6 +45,7 @@ import type {
   SchedulingScalePayload,
   SchedulingScopeParam,
   SchedulingServiceRolePerson,
+  SchedulingUseScaleCandidate,
   SchedulingSector,
   SchedulingSettings,
   SchedulingTeam,
@@ -200,6 +201,10 @@ export const schedulingApi = {
     get<SchedulingServiceRolePerson[]>(
       `${BASE}/service-role-people/`,
       { activity: activityId, search },
+    ),
+  useScaleCandidates: (activityId: number) =>
+    get<SchedulingUseScaleCandidate[]>(
+      `${BASE}/activities/${activityId}/scale/use-candidates/`,
     ),
 
   listDepartments: (params?: { scope?: SchedulingScopeParam }) =>

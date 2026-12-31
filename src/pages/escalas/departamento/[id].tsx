@@ -18,6 +18,7 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import {
+  IconArrowLeft,
   IconPlus,
   IconRefresh,
   IconStar,
@@ -96,6 +97,23 @@ export default function EscalaDepartamentoPage() {
     null,
   );
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const returnToQuery =
+    typeof router.query.returnTo === 'string'
+    && router.query.returnTo.startsWith('/escalas/atividade/')
+      ? router.query.returnTo
+      : null;
+
+  useEffect(() => {
+    const tabQuery = router.query.tab;
+    if (
+      tabQuery === 'schedule'
+      || tabQuery === 'structure'
+      || tabQuery === 'people'
+      || tabQuery === 'settings'
+    ) {
+      setTab(tabQuery);
+    }
+  }, [router.query.tab]);
 
   useEffect(() => {
     if (!Number.isFinite(departmentId) || departmentId <= 0) {
@@ -351,6 +369,18 @@ export default function EscalaDepartamentoPage() {
 
             {!loading && !denied && !error && department ? (
               <>
+                {returnToQuery ? (
+                  <div className="sched-context-bar">
+                    <Link
+                      href={returnToQuery}
+                      className="sched-btn sched-btn--secondary"
+                      style={{ minHeight: 48 }}
+                    >
+                      <IconArrowLeft size={16} aria-hidden="true" />
+                      {t.scheduling.returnToActivityEditing}
+                    </Link>
+                  </div>
+                ) : null}
                 {isGroupLeader && activeGroup ? (
                   <div className="sched-context-bar">
                     <span className="sched-context-icon" aria-hidden="true">

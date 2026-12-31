@@ -23,17 +23,19 @@ const apiMocks = vi.hoisted(() => ({
   copyPreview: vi.fn(),
   copyCandidates: vi.fn(),
   copyScale: vi.fn(),
+  useScaleCandidates: vi.fn(),
 }));
 
 const routerState = vi.hoisted(() => ({
   query: { id: '101' } as Record<string, string>,
+  push: vi.fn(),
 }));
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/atividade/[id]',
     query: routerState.query,
-    push: vi.fn(),
+    push: routerState.push,
   }),
 }));
 vi.mock('next/link', async () => {
@@ -72,6 +74,7 @@ vi.mock('../../api/scheduling', () => ({
     copyPreview: apiMocks.copyPreview,
     copyCandidates: apiMocks.copyCandidates,
     copyScale: apiMocks.copyScale,
+    useScaleCandidates: apiMocks.useScaleCandidates,
   },
   schedulingListItems: (data: unknown) => (
     Array.isArray(data) ? data : (data as { results: unknown[] }).results
@@ -89,6 +92,7 @@ describe('página de detalhe da atividade', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     routerState.query = { id: '101' };
+    routerState.push.mockReset();
     apiMocks.getActivity.mockResolvedValue(schedulingActivityDetailFixture);
     apiMocks.confirmOnBehalf.mockResolvedValue({ id: 55, status: 'CONFIRMED' });
     apiMocks.undoConfirmOnBehalf.mockResolvedValue({ id: 55, status: 'PENDING' });
@@ -1917,6 +1921,83 @@ describe('funções de culto na atividade', () => {
     expect(await screen.findByRole('menuitem', {
       name: 'Copiar de outra atividade',
     })).toBeTruthy();
+  });
+
+  it('usa esta escala em outra atividade pelo menu ⋯ e navega com copyFrom', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+    });
+    apiMocks.useScaleCandidates.mockResolvedValue([
+      {
+        id: 142,
+        title: 'Culto da Tarde Fictício',
+        date: '2026-12-20',
+        start_time: '15:00',
+        end_time: '17:00',
+        status: 'OPEN_SLOTS',
+      },
+    ]);
+    renderWithProviders(<EscalaAtividadePage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /mais ações/i }),
+    );
+    fireEvent.click(await screen.findByRole('menuitem', {
+      name: 'Usar esta escala em outra atividade',
+    }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(apiMocks.useScaleCandidates).toHaveBeenCalledWith(
+      101,
+    ));
+    const destination = await within(dialog).findByRole('button', {
+      name: /Culto da Tarde Fictício/,
+    });
+    fireEvent.click(destination);
+    await waitFor(() => expect(routerState.push).toHaveBeenCalledWith(
+      '/escalas/atividade/142?copyFrom=101',
+    ));
+  });
+
+  it('não oferece usar a escala quando a atividade ainda não tem escala', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage: true,
+      can_manage_scale: true,
+      scale: null,
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /mais ações/i }),
+    );
+    expect(await screen.findByRole('menuitem', {
+      name: 'Copiar de outra atividade',
+    })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', {
+      name: 'Usar esta escala em outra atividade',
+    })).toBeNull();
+  });
+
+  it('abre a cópia já com a origem recebida por copyFrom', async () => {
+    routerState.query = { id: '101', copyFrom: '41' };
+    renderWithProviders(<EscalaAtividadePage />);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText('Copiar de outra atividade'),
+    ).toBeTruthy();
+    await waitFor(() => expect(apiMocks.copyPreview).toHaveBeenCalledWith(
+      101, 41, true,
+    ));
+  });
+
+  it('ignora copyFrom inválido sem abrir o sheet', async () => {
+    routerState.query = { id: '101', copyFrom: 'abc' };
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
 });

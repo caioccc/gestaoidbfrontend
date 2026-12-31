@@ -9,6 +9,7 @@ import {
   Modal,
   Stack,
   Text,
+  TextInput,
 } from '@mantine/core';
 import { IconArrowLeft, IconCopy } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
@@ -34,6 +35,8 @@ interface ScaleCopySheetProps {
   departmentId?: number | null;
   /** Título pelo caminho de entrada: atalho "Repetir" ou "Copiar de outra". */
   mode?: 'repeat' | 'copy';
+  /** Origem já escolhida (atalho "Usar esta escala em outra atividade"). */
+  initialSourceId?: number | null;
   onCopied: (result: SchedulingCopyResult) => void;
 }
 
@@ -244,6 +247,7 @@ export default function ScaleCopySheet({
   activityDate,
   departmentId,
   mode = 'repeat',
+  initialSourceId = null,
   onCopied,
 }: ScaleCopySheetProps) {
   const { t } = useLanguage();
@@ -261,6 +265,8 @@ export default function ScaleCopySheet({
   const [candidates, setCandidates] = useState<SchedulingCopyCandidate[]>([]);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [listMonth, setListMonth] = useState(activityDate.slice(0, 7));
+  const [showAllMonths, setShowAllMonths] = useState(false);
+  const [candidateSearch, setCandidateSearch] = useState('');
 
   const loadPreview = (
     source: 'latest' | number,
@@ -300,17 +306,19 @@ export default function ScaleCopySheet({
     setLoadError(false);
     setCandidates([]);
     setListMonth(activityDate.slice(0, 7));
-    loadPreview('latest', true);
+    setShowAllMonths(false);
+    setCandidateSearch('');
+    loadPreview(initialSourceId ?? 'latest', true);
     // Recarrega somente ao abrir ou trocar de destino.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, activityId, activityDate]);
+  }, [opened, activityId, activityDate, initialSourceId]);
 
   useEffect(() => {
     if (!opened || view !== 'candidates') return undefined;
     let active = true;
     setCandidatesLoading(true);
     schedulingApi
-      .copyCandidates(activityId, listMonth)
+      .copyCandidates(activityId, showAllMonths ? undefined : listMonth)
       .then((data) => {
         if (active) setCandidates(data.results ?? []);
       })
@@ -323,7 +331,7 @@ export default function ScaleCopySheet({
     return () => {
       active = false;
     };
-  }, [opened, view, activityId, listMonth]);
+  }, [opened, view, activityId, listMonth, showAllMonths]);
 
   useEffect(() => {
     if (!opened || loading || view !== 'preview') return undefined;
@@ -401,6 +409,8 @@ export default function ScaleCopySheet({
   const openCandidates = () => {
     setCopyError('');
     setListMonth(activityDate.slice(0, 7));
+    setShowAllMonths(false);
+    setCandidateSearch('');
     setView('candidates');
   };
 
@@ -513,6 +523,21 @@ export default function ScaleCopySheet({
   const previewAvailable = Boolean(
     preview && preview.has_previous && preview.source,
   );
+  const normalizedSearch = candidateSearch.trim().toLocaleLowerCase();
+  const visibleCandidates = useMemo(
+    () => (
+      normalizedSearch
+        ? candidates.filter((candidate) => (
+          candidate.title.toLocaleLowerCase().includes(normalizedSearch)
+        ))
+        : candidates
+    ),
+    [candidates, normalizedSearch],
+  );
+  const candidatesEmptySearch = Boolean(
+    normalizedSearch && candidates.length > 0
+      && visibleCandidates.length === 0,
+  );
   const noPrevious = Boolean(
     preview && (
       preview.code === 'no_previous_scale'
@@ -563,25 +588,47 @@ export default function ScaleCopySheet({
                 {t.scheduling.copyBackToPreviewAction}
               </Button>
               <Text size="sm" fw={600} role="status">
-                {formatMonthLabel(listMonth, t.scheduling.monthNames)}
+                {showAllMonths
+                  ? t.scheduling.copyAllMonthsLabel
+                  : formatMonthLabel(listMonth, t.scheduling.monthNames)}
               </Text>
               <Group gap="xs">
+                {!showAllMonths ? (
+                  <>
+                    <Button
+                      variant="default"
+                      onClick={() => setListMonth(shiftMonth(listMonth, -1))}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.calendarPreviousMonth}
+                    </Button>
+                    <Button
+                      variant="default"
+                      onClick={() => setListMonth(shiftMonth(listMonth, 1))}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.calendarNextMonth}
+                    </Button>
+                  </>
+                ) : null}
                 <Button
                   variant="default"
-                  onClick={() => setListMonth(shiftMonth(listMonth, -1))}
+                  onClick={() => setShowAllMonths((current) => !current)}
                   style={{ minHeight: 48 }}
                 >
-                  {t.scheduling.calendarPreviousMonth}
-                </Button>
-                <Button
-                  variant="default"
-                  onClick={() => setListMonth(shiftMonth(listMonth, 1))}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.calendarNextMonth}
+                  {showAllMonths
+                    ? t.scheduling.copyMonthOnlyAction
+                    : t.scheduling.copyAllMonthsAction}
                 </Button>
               </Group>
             </Group>
+            <TextInput
+              value={candidateSearch}
+              onChange={(event) => setCandidateSearch(event.currentTarget.value)}
+              placeholder={t.scheduling.copySearchPlaceholder}
+              aria-label={t.scheduling.copySearchPlaceholder}
+              size="md"
+            />
             {candidatesLoading ? (
               <Group gap="sm" role="status">
                 <Loader size="sm" />
@@ -589,20 +636,34 @@ export default function ScaleCopySheet({
               </Group>
             ) : candidates.length === 0 ? (
               <Stack gap="sm">
-                <Text size="sm">
-                  {t.scheduling.copyCandidatesEmptyMonth}
-                </Text>
-                <Button
-                  variant="default"
-                  onClick={() => setListMonth(shiftMonth(listMonth, -1))}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.copyPreviousMonthAction}
-                </Button>
+                {showAllMonths ? (
+                  <Text size="sm">
+                    {t.scheduling.copyCandidatesEmptyGeneral}
+                  </Text>
+                ) : (
+                  <>
+                    <Text size="sm">
+                      {t.scheduling.copyCandidatesEmptyMonth}
+                    </Text>
+                    <Group gap="xs" wrap="wrap">
+                      <Button
+                        variant="default"
+                        onClick={() => setListMonth(shiftMonth(listMonth, -1))}
+                        style={{ minHeight: 48 }}
+                      >
+                        {t.scheduling.copyPreviousMonthAction}
+                      </Button>
+                    </Group>
+                  </>
+                )}
               </Stack>
+            ) : visibleCandidates.length === 0 ? (
+              <Text size="sm" role="status">
+                {t.scheduling.copyCandidatesEmptySearch}
+              </Text>
             ) : (
               <Stack gap="xs">
-                {candidates.map((candidate) => (
+                {visibleCandidates.map((candidate) => (
                   <Button
                     key={candidate.id}
                     variant="default"

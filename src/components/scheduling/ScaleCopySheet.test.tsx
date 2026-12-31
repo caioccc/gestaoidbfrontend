@@ -457,6 +457,133 @@ describe('ScaleCopySheet — prévia obrigatória de "Repetir a última escala"'
     ));
   });
 
+  it('abre já com a origem recebida pelo atalho origem → destino', async () => {
+    renderSheet({ mode: 'copy', initialSourceId: 41 });
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Copiar de outra atividade');
+    await waitFor(() => expect(apiMocks.copyPreview).toHaveBeenCalledWith(
+      101, 41, true,
+    ));
+    expect(await within(dialog).findByText('07/12 · Culto da Manhã'))
+      .toBeTruthy();
+  });
+
+  it('alterna todos os meses, busca por título e volta para o mês', async () => {
+    apiMocks.copyCandidates.mockImplementation(
+      (_activityId: number, month?: string) => Promise.resolve(month
+        ? {
+          month,
+          latest_id: 41,
+          results: [
+            {
+              id: 41,
+              title: 'Culto da Manhã',
+              date: '2026-12-07',
+              start_time: '09:00',
+              positions: 4,
+              people: 6,
+              is_latest: true,
+            },
+          ],
+        }
+        : {
+          month: null,
+          latest_id: 41,
+          results: [
+            {
+              id: 41,
+              title: 'Culto da Manhã',
+              date: '2026-12-07',
+              start_time: '09:00',
+              positions: 4,
+              people: 6,
+              is_latest: true,
+            },
+            {
+              id: 30,
+              title: 'Conferência de Novembro',
+              date: '2026-11-20',
+              start_time: '19:00',
+              positions: 2,
+              people: 3,
+              is_latest: false,
+            },
+          ],
+        }),
+    );
+    renderSheet();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('07/12 · Culto da Manhã');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /escolher outra atividade/i }),
+    );
+    await within(dialog).findByRole('button', {
+      name: /07\/12 · Culto da Manhã/,
+    });
+    expect(within(dialog).queryByText(/Conferência de Novembro/)).toBeNull();
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /ver todos os meses/i }),
+    );
+    await waitFor(() => expect(apiMocks.copyCandidates).toHaveBeenCalledWith(
+      101, undefined,
+    ));
+    const conference = await within(dialog).findByRole('button', {
+      name: /20\/11 · Conferência de Novembro/,
+    });
+    expect(within(dialog).getByText('Todos os meses')).toBeTruthy();
+
+    const search = within(dialog).getByRole('textbox', {
+      name: /buscar atividade/i,
+    });
+    fireEvent.change(search, { target: { value: 'conf' } });
+    expect(within(dialog).queryByRole('button', {
+      name: /07\/12 · Culto da Manhã/,
+    })).toBeNull();
+    expect(conference).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'inexistente' } });
+    expect(within(dialog).getByText(
+      'Nenhuma atividade anterior encontrada.',
+    )).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /ver só este mês/i }),
+    );
+    await waitFor(() => expect(apiMocks.copyCandidates).toHaveBeenCalledWith(
+      101, '2026-12',
+    ));
+    expect(within(dialog).queryByRole('button', {
+      name: /20\/11 · Conferência de Novembro/,
+    })).toBeNull();
+  });
+
+  it('mostra vazio geral quando nem em todos os meses há origem', async () => {
+    apiMocks.copyCandidates.mockImplementation(
+      (_activityId: number, month?: string) => Promise.resolve({
+        month: month ?? null,
+        latest_id: null,
+        results: [],
+      }),
+    );
+    renderSheet();
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('07/12 · Culto da Manhã');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /escolher outra atividade/i }),
+    );
+    await within(dialog).findByText(
+      'Nenhuma atividade anterior com escala neste mês.',
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /ver todos os meses/i }),
+    );
+    expect(await within(dialog).findByText(
+      'Nenhuma atividade anterior com escala.',
+    )).toBeTruthy();
+  });
+
   it('mostra estado vazio quando não há escala anterior', async () => {
     apiMocks.copyPreview.mockResolvedValue({
       code: 'no_previous_scale',

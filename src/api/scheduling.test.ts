@@ -129,6 +129,17 @@ describe('cliente de API de escalas', () => {
     );
   });
 
+  it('lista atividades futuras que podem reusar esta escala', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] });
+
+    await schedulingApi.useScaleCandidates(101);
+
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/scale/use-candidates/',
+      { params: undefined },
+    );
+  });
+
   it('exercita todos os endpoints tipados do contrato', async () => {
     const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
     Object.values(client).forEach((method) => {
@@ -148,6 +159,7 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.publishScale(1),
       () => schedulingApi.reorderActivity(1, [{ kind: 'TEAM', id: 2 }]),
       () => schedulingApi.searchServiceRolePeople(1, 'Ana'),
+      () => schedulingApi.useScaleCandidates(1),
       () => schedulingApi.copyPreview(1),
       () => schedulingApi.copyPreview(1, 2, false),
       () => schedulingApi.copyCandidates(1, '2026-12'),

@@ -108,6 +108,15 @@ export interface SchedulingActivityOrderResponse {
   order_items: SchedulingOrderItem[];
 }
 
+export interface SchedulingUseScaleCandidate {
+  id: number;
+  title: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  status: string;
+}
+
 export interface SchedulingScope {
   type: SchedulingScopeType;
   department: number | null;

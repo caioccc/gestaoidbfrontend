@@ -30,10 +30,14 @@ const apiMocks = vi.hoisted(() => ({
   copyScale: vi.fn(),
 }));
 
+const routerState = vi.hoisted(() => ({
+  query: { id: '1' } as Record<string, string>,
+}));
+
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/departamento/[id]',
-    query: { id: '1' },
+    query: routerState.query,
     push: vi.fn(),
   }),
 }));
@@ -95,6 +99,7 @@ import EscalaDepartamentoPage from '../../pages/escalas/departamento/[id]';
 describe('página do departamento', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    routerState.query = { id: '1' };
     apiMocks.getDepartment.mockResolvedValue(
       schedulingDepartmentDetailFixture,
     );
@@ -1088,5 +1093,39 @@ describe('repetir a última escala no departamento', () => {
       name: /repetir a última escala/i,
     })).toBeNull();
     expect(screen.getByRole('link', { name: /editar escala/i })).toBeTruthy();
+  });
+
+  it('abre a aba Estrutura e oferece voltar à edição da atividade', async () => {
+    routerState.query = {
+      id: '1',
+      tab: 'structure',
+      returnTo: '/escalas/atividade/101?edit=1&from=department:1',
+    };
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    const tab = await screen.findByRole('tab', { name: 'Estrutura' });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    const back = await screen.findByRole('link', {
+      name: /voltar para a edição da atividade/i,
+    });
+    expect(back.getAttribute('href')).toBe(
+      '/escalas/atividade/101?edit=1&from=department:1',
+    );
+  });
+
+  it('ignora aba e returnTo inválidos', async () => {
+    routerState.query = {
+      id: '1',
+      tab: 'invalida',
+      returnTo: 'https://exemplo.test/escalas/atividade/101',
+    };
+    renderWithProviders(<EscalaDepartamentoPage />);
+
+    await screen.findByText('Culto da Noite Fictício');
+    expect(screen.getByRole('tab', { name: 'Estrutura' })
+      .getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByRole('link', {
+      name: /voltar para a edição da atividade/i,
+    })).toBeNull();
   });
 });

@@ -47,6 +47,7 @@ import ServiceRoleList from '../../../components/scheduling/ServiceRoleList';
 import StatusBadge from '../../../components/scheduling/StatusBadge';
 import SummaryStrip from '../../../components/scheduling/SummaryStrip';
 import UnitRow from '../../../components/scheduling/UnitRow';
+import UseScaleModal from '../../../components/scheduling/UseScaleModal';
 import {
   participationNeedsReplacement,
   resolveActivityStatus,
@@ -140,6 +141,11 @@ export default function EscalaAtividadePage() {
   const [editActivityOpen, setEditActivityOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyMode, setCopyMode] = useState<'repeat' | 'copy'>('repeat');
+  const [copyInitialSource, setCopyInitialSource] = useState<number | null>(
+    null,
+  );
+  const [useScaleOpen, setUseScaleOpen] = useState(false);
+  const copyFromHandledRef = useRef('');
   const [copyNotice, setCopyNotice] = useState('');
   const [editRequiresScale, setEditRequiresScale] = useState(true);
   const [savingActivity, setSavingActivity] = useState(false);
@@ -160,6 +166,11 @@ export default function EscalaAtividadePage() {
     typeof router.query.replace === 'string'
     && /^\d+$/.test(router.query.replace)
       ? Number(router.query.replace)
+      : null;
+  const copyFromQuery =
+    typeof router.query.copyFrom === 'string'
+    && /^\d+$/.test(router.query.copyFrom)
+      ? Number(router.query.copyFrom)
       : null;
 
   useEffect(() => {
@@ -352,8 +363,19 @@ export default function EscalaAtividadePage() {
 
   const openCopySheet = (mode: 'repeat' | 'copy') => {
     setCopyMode(mode);
+    setCopyInitialSource(null);
     setCopyOpen(true);
   };
+
+  useEffect(() => {
+    if (copyFromQuery == null || !activity || activity.id !== id) return;
+    const token = `${activity.id}:${copyFromQuery}`;
+    if (copyFromHandledRef.current === token) return;
+    copyFromHandledRef.current = token;
+    setCopyMode('copy');
+    setCopyInitialSource(copyFromQuery);
+    setCopyOpen(true);
+  }, [copyFromQuery, activity, id]);
 
   const saveActivity = () => {
     if (!activity || savingActivity) return;
@@ -1169,6 +1191,16 @@ export default function EscalaAtividadePage() {
                       </button>
                     </Menu.Target>
                     <Menu.Dropdown>
+                      {activity.requires_scale
+                        && activity.can_manage_scale
+                        && activity.scale ? (
+                        <Menu.Item
+                          onClick={() => setUseScaleOpen(true)}
+                          style={{ minHeight: 48 }}
+                        >
+                          {t.scheduling.useThisScaleAction}
+                        </Menu.Item>
+                      ) : null}
                       {activity.requires_scale && activity.can_manage_scale ? (
                         <Menu.Item
                           onClick={() => openCopySheet('copy')}
@@ -1977,15 +2009,32 @@ export default function EscalaAtividadePage() {
             onSubmit={submitAbsence}
           />
 
+          <UseScaleModal
+            opened={useScaleOpen}
+            activityId={activity?.id ?? 0}
+            onClose={() => setUseScaleOpen(false)}
+            onChoose={(destinationId) => {
+              setUseScaleOpen(false);
+              if (!activity) return;
+              router.push(
+                `/escalas/atividade/${destinationId}?copyFrom=${activity.id}`,
+              );
+            }}
+          />
+
           <ScaleCopySheet
             opened={copyOpen}
             mode={copyMode}
+            initialSourceId={copyInitialSource}
             activityId={activity?.id ?? 0}
             activityDate={activity?.date ?? ''}
             departmentId={
               Number.isFinite(fromDepartmentId) ? fromDepartmentId : null
             }
-            onClose={() => setCopyOpen(false)}
+            onClose={() => {
+              setCopyOpen(false);
+              setCopyInitialSource(null);
+            }}
             onCopied={(result) => {
               setCopyNotice(copyResultMessage(result, {
                 draft: t.scheduling.copySuccessDraft,
