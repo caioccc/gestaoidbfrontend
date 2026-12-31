@@ -300,7 +300,7 @@ describe('editor convergente na página da atividade', () => {
       service_roles: [expect.objectContaining({
         id: 9,
         name: 'Preletor Atualizado',
-        member: 145,
+        people: [{ member: 145 }],
       })],
     });
     await waitFor(() => expect(routerState.push).toHaveBeenCalledWith(
@@ -373,8 +373,7 @@ describe('editor convergente na página da atividade', () => {
     fireEvent.click(await within(editor).findByRole('button', {
       name: 'Ana Fictícia',
     }));
-    expect(within(editor).getByTestId('selected-person').textContent)
-      .toContain('Ana Fictícia');
+    expect(within(editor).getByText('Ana Fictícia')).toBeTruthy();
 
     // Adiciona um departamento e uma vaga para deixar a escala alterada.
     fireEvent.click(within(panel).getByRole('button', {
@@ -393,7 +392,7 @@ describe('editor convergente na página da atividade', () => {
     expect(apiMocks.updateActivity.mock.calls[0][1]).toMatchObject({
       service_roles: [{
         name: 'Preletor',
-        member: 50,
+        people: [{ member: 50 }],
         in_worship_order: true,
       }],
     });
@@ -695,7 +694,7 @@ describe('editor convergente na página da atividade', () => {
       service_roles: [expect.objectContaining({
         id: 9,
         name: 'Preletor Atualizado',
-        member: 145,
+        people: [{ member: 145 }],
       })],
     });
   });
@@ -736,6 +735,8 @@ describe('editor convergente na página da atividade', () => {
     fireEvent.change(within(editor).getByLabelText('Nome'), {
       target: { value: 'Pessoa Manual' },
     });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Adicionar' }));
+    expect(within(editor).getByText('Pessoa Manual')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('button', {
       name: 'Mídia Fictícia',
     }));

@@ -4,7 +4,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingDepartmentDetailFixture } from '../../test/schedulingFixtures';
 import type { ServiceRoleDraft } from './serviceRoleDrafts';
-import { createServiceRoleDraft } from './serviceRoleDrafts';
+import {
+  createServiceRoleDraft,
+  createServiceRolePersonDraft,
+} from './serviceRoleDrafts';
 
 const apiMocks = vi.hoisted(() => ({
   searchServiceRolePeople: vi.fn(),
@@ -54,7 +57,7 @@ describe('ServiceRoleInlineEditor', () => {
     apiMocks.searchServiceRolePeople.mockResolvedValue([]);
   });
 
-  it('permite informar nome manual e volta ao cadastro em Pessoa', async () => {
+  it('adiciona pessoa manual como visitante e volta ao cadastro em Pessoa', async () => {
     renderWithProviders(
       <Harness initial={createServiceRoleDraft({
         name: 'Preletor',
@@ -62,23 +65,34 @@ describe('ServiceRoleInlineEditor', () => {
       })} />,
     );
 
+    expect(screen.getByText('Pessoas')).toBeTruthy();
+    expect(screen.getByText('Adicione uma ou mais pessoas.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', {
       name: 'Não está no cadastro? Informar nome',
     }));
     fireEvent.change(screen.getByLabelText('Nome'), {
       target: { value: 'Pessoa Visitante Fictícia' },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(screen.getByText('Pessoa Visitante Fictícia')).toBeTruthy();
     expect(screen.getByText('Visitante')).toBeTruthy();
     expect(draftState()).toMatchObject({
       targetType: 'MANUAL',
-      manualName: 'Pessoa Visitante Fictícia',
+      people: [
+        {
+          memberId: null,
+          memberName: '',
+          manualName: 'Pessoa Visitante Fictícia',
+          isVisitor: true,
+        },
+      ],
     });
 
     fireEvent.click(screen.getByRole('button', {
       name: 'Escolher do cadastro',
     }));
-    expect(draftState().targetType).toBe('MEMBER');
-    expect(draftState().manualName).toBe('');
+    expect(screen.getByLabelText('Buscar pessoa da igreja')).toBeTruthy();
+    expect(draftState().people).toHaveLength(1);
   });
 
   it('busca pessoa da igreja e marca visitante cadastrado', async () => {
@@ -106,15 +120,67 @@ describe('ServiceRoleInlineEditor', () => {
     fireEvent.click(result);
     expect(draftState()).toMatchObject({
       targetType: 'MEMBER',
-      memberId: 50,
-      memberName: 'Pessoa Visitante Busca',
-      isVisitor: true,
+      people: [
+        {
+          memberId: 50,
+          memberName: 'Pessoa Visitante Busca',
+          isVisitor: true,
+        },
+      ],
     });
-    expect(within(screen.getByTestId('selected-person')).getByText('Visitante'))
-      .toBeTruthy();
+    const field = screen.getByTestId('service-role-people-field');
+    expect(within(field).getByText('Visitante')).toBeTruthy();
   });
 
-  it('permite responsável manual pelo departamento e observação', async () => {
+  it('permite adicionar mais de uma pessoa e remover individualmente', async () => {
+    apiMocks.searchServiceRolePeople.mockResolvedValue([
+      {
+        id: 1,
+        name: 'Pessoa Fictícia A',
+        photo_url: null,
+        is_visitor: false,
+      },
+      {
+        id: 2,
+        name: 'Pessoa Fictícia B',
+        photo_url: null,
+        is_visitor: false,
+      },
+    ]);
+    renderWithProviders(
+      <Harness initial={createServiceRoleDraft({
+        name: 'Preletor',
+        targetType: 'MEMBER',
+      })} />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Buscar pessoa da igreja'), {
+      target: { value: 'pessoa' },
+    });
+    fireEvent.click(await screen.findByRole('button', {
+      name: 'Pessoa Fictícia A',
+    }));
+    fireEvent.change(screen.getByLabelText('Buscar pessoa da igreja'), {
+      target: { value: 'pessoa' },
+    });
+    fireEvent.click(await screen.findByRole('button', {
+      name: 'Pessoa Fictícia B',
+    }));
+
+    expect(draftState().people.map((person) => person.memberName))
+      .toEqual(['Pessoa Fictícia A', 'Pessoa Fictícia B']);
+    const field = screen.getByTestId('service-role-people-field');
+    expect(within(field).getByText('Pessoa Fictícia A')).toBeTruthy();
+    expect(within(field).getByText('Pessoa Fictícia B')).toBeTruthy();
+
+    fireEvent.click(within(field).getByRole('button', {
+      name: 'Remover Pessoa Fictícia A',
+    }));
+    expect(draftState().people.map((person) => person.memberName))
+      .toEqual(['Pessoa Fictícia B']);
+  });
+
+  it('permite pessoas responsáveis pelo departamento/grupo e observação', async () => {
     renderWithProviders(
       <Harness initial={createServiceRoleDraft({
         name: 'Ofertório',
@@ -125,21 +191,26 @@ describe('ServiceRoleInlineEditor', () => {
     );
 
     expect(screen.getByText(
-      'Quem estiver à frente pelo departamento. Pode ficar em branco.',
+      'Quem estiver à frente pelo departamento ou grupo.',
     )).toBeTruthy();
-    expect(screen.getByText('Pessoa responsável (opcional)')).toBeTruthy();
+    expect(screen.getByText('Pessoas responsáveis (opcional)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', {
       name: 'Não está no cadastro? Informar nome',
     }));
-    const manualInputs = screen.getAllByLabelText('Nome');
-    fireEvent.change(manualInputs[manualInputs.length - 1], {
+    fireEvent.change(screen.getByLabelText('Nome'), {
       target: { value: 'Pessoa Responsável Manual' },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
     expect(draftState()).toMatchObject({
       targetType: 'DEPARTMENT',
       departmentId: 1,
-      assignedManualName: 'Pessoa Responsável Manual',
-      assignedMemberId: null,
+      people: [
+        {
+          manualName: 'Pessoa Responsável Manual',
+          memberId: null,
+          isVisitor: true,
+        },
+      ],
     });
 
     fireEvent.change(screen.getByLabelText('Observação (opcional)'), {
@@ -157,8 +228,12 @@ describe('ServiceRoleInlineEditor', () => {
         initial={createServiceRoleDraft({
           name: 'Ofertório',
           targetType: 'MEMBER',
-          memberId: 7,
-          memberName: 'Pessoa Fictícia',
+          people: [
+            createServiceRolePersonDraft({
+              memberId: 7,
+              memberName: 'Pessoa Fictícia',
+            }),
+          ],
         })}
         onDone={onDone}
         onRemove={onRemove}
@@ -174,14 +249,15 @@ describe('ServiceRoleInlineEditor', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Grupo' }));
     expect(draftState().targetType).toBe('TEAM');
-    expect(draftState().memberId).toBeNull();
-    expect(screen.getAllByText('Grupo · Departamento').length)
-      .toBeGreaterThanOrEqual(1);
+    expect(draftState().people).toEqual([]);
+    expect(screen.getByText('Pessoas responsáveis (opcional)')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Departamento' }));
     expect(draftState().targetType).toBe('DEPARTMENT');
-    expect(screen.getAllByText('Departamento').length)
-      .toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Pessoa' }));
+    expect(draftState().targetType).toBe('MEMBER');
+    expect(screen.getByText('Pessoas')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', {
       name: /remover função de culto/i,

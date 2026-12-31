@@ -764,6 +764,25 @@ describe('página do departamento', () => {
           rotation_enabled: true,
         },
       ],
+      collaborators: [
+        {
+          ...schedulingCollaboratorFixture,
+          functions: [{ function: 10, is_primary: true, in_rotation: true }],
+        },
+        {
+          id: 8,
+          department: 1,
+          member: 43,
+          name: 'Outra Pessoa Fictícia',
+          source: 'MEMBER',
+          has_account: true,
+          is_active: true,
+          photo_url: null,
+          functions: [
+            { function: 10, is_primary: false, in_rotation: true },
+          ],
+        },
+      ],
     });
 
     renderWithProviders(<EscalaDepartamentoPage />);
@@ -788,6 +807,10 @@ describe('página do departamento', () => {
       name: /sugerir pessoas/i,
     })).toBeNull();
     fireEvent.click(usedSwitch);
+    expect(within(dialog).getByLabelText(/vagas por culto/i)).toHaveProperty(
+      'value',
+      '2',
+    );
     fireEvent.change(
       within(dialog).getByLabelText(/vagas por culto/i),
       { target: { value: '3' } },

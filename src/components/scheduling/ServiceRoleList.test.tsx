@@ -123,8 +123,50 @@ describe('ServiceRoleList', () => {
     expect(within(row).getByTestId('service-role-assigned-9')).toBeTruthy();
     const note = within(row).getByText('palavra no ofertório');
     expect(note).toBeTruthy();
-    expect(note.closest('.sched-role-assignee')?.textContent)
+    expect(note.closest('.sched-role-below')?.textContent)
       .toContain('Pessoa Fictícia 8');
+  });
+
+  it('mostra várias pessoas abaixo da função, uma por linha', () => {
+    const roles: SchedulingServiceRoleView[] = [{
+      id: 14,
+      name: 'Dirigente',
+      person: 'Departamento · Mídia (Pessoa Fictícia 1, Pessoa Visitante)',
+      target_type: 'DEPARTMENT',
+      department_name: 'Mídia',
+      assigned_member_name: 'Pessoa Fictícia 1',
+      people: [
+        {
+          id: 1,
+          member: 42,
+          member_name: 'Pessoa Fictícia 1',
+          manual_name: '',
+          name: 'Pessoa Fictícia 1',
+          is_visitor: false,
+          member_photo_url: null,
+        },
+        {
+          id: 2,
+          member: null,
+          member_name: '',
+          manual_name: 'Pessoa Visitante',
+          name: 'Pessoa Visitante',
+          is_visitor: true,
+          member_photo_url: null,
+        },
+      ],
+    }];
+    renderWithProviders(<ServiceRoleList roles={roles} />);
+    const row = screen.getByTestId('service-role-row');
+    const below = row.querySelector('.sched-role-below') as HTMLElement;
+    expect(below).toBeTruthy();
+    expect(below.querySelectorAll('.sched-role-person')).toHaveLength(2);
+    expect(within(below).getByText('Pessoa Fictícia 1')).toBeTruthy();
+    expect(within(below).getByText('Pessoa Visitante')).toBeTruthy();
+    expect(within(below).getByText('Visitante')).toBeTruthy();
+    expect(
+      within(row).getByText('Pessoa Fictícia 1').closest('.sched-role-main'),
+    ).toBeNull();
   });
 
   it('mostra foto do membro quando disponível', () => {
