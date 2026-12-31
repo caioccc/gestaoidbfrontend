@@ -99,7 +99,9 @@ export default function ConfiguracoesEscalasPage() {
   const labels = useMemo(() => columnLabels(t), [t]);
 
   const [tab, setTab] = useState<SettingsTab>(
-    router.query.tab === 'scopes' ? 'scopes' : 'church',
+    router.query.aba === 'escopos' || router.query.tab === 'scopes'
+      ? 'scopes'
+      : 'church',
   );
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -121,21 +123,26 @@ export default function ConfiguracoesEscalasPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (router.query.tab === 'scopes') {
+    if (router.query.aba === 'escopos' || router.query.tab === 'scopes') {
       setTab('scopes');
-    } else if (router.query.tab === 'church' || router.query.tab === undefined) {
+    } else if (
+      router.query.aba === 'igreja'
+      || router.query.tab === 'church'
+      || (router.query.aba === undefined && router.query.tab === undefined)
+    ) {
       setTab('church');
     }
-  }, [router.query.tab]);
+  }, [router.query.aba, router.query.tab]);
 
   const changeTab = (value: string | null) => {
     const next: SettingsTab = value === 'scopes' ? 'scopes' : 'church';
     setTab(next);
     const query = { ...router.query };
+    delete query.tab;
     if (next === 'scopes') {
-      query.tab = 'scopes';
+      query.aba = 'escopos';
     } else {
-      delete query.tab;
+      delete query.aba;
     }
     router.replace(
       { pathname: router.pathname, query },

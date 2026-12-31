@@ -203,14 +203,14 @@ describe('página Configurações de escalas', () => {
     expect(routerState.replace).toHaveBeenCalledWith(
       {
         pathname: '/escalas/configuracoes',
-        query: { tab: 'scopes' },
+        query: { aba: 'escopos' },
       },
       undefined,
       { shallow: true },
     );
     first.unmount();
 
-    routerState.query = { tab: 'scopes' };
+    routerState.query = { aba: 'escopos' };
     renderWithProviders(<ConfiguracoesEscalasPage />);
 
     expect(await screen.findByTestId('scope-manager-stub')).toBeTruthy();
@@ -229,5 +229,12 @@ describe('página Configurações de escalas', () => {
       undefined,
       { shallow: true },
     );
+  });
+
+  it('aceita o endereço antigo ?tab=scopes sem quebrar', async () => {
+    routerState.query = { tab: 'scopes' };
+    renderWithProviders(<ConfiguracoesEscalasPage />);
+
+    expect(await screen.findByTestId('scope-manager-stub')).toBeTruthy();
   });
 });
