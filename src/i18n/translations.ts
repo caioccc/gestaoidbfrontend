@@ -4143,6 +4143,7 @@ const pt = {
     returnToActivityEditing: 'Voltar para a edição da atividade',
     worshipMomentsNoScaleTitle: 'Atividade sem escala',
     worshipMomentsEmptyTitle: 'Nenhum momento definido ainda.',
+    worshipMomentsEditorEmpty: 'A ordem do culto ainda está vazia. Adicione grupos ou funções em “Adicionar ao culto”.',
     worshipMomentsEmptyText:
       'Monte a escala do departamento para adicionar grupos e vagas, ou cadastre uma função de culto.',
     worshipMomentsNoScaleText:
@@ -8964,6 +8965,7 @@ mapHint: 'Move the marker on the map to update coordinates.',
     returnToActivityEditing: 'Back to editing the activity',
     worshipMomentsNoScaleTitle: 'Activity without a schedule',
     worshipMomentsEmptyTitle: 'No moments defined yet.',
+    worshipMomentsEditorEmpty: 'The service order is still empty. Add groups or roles using “Add to the service”.',
     worshipMomentsEmptyText:
       'Build the department schedule to add groups and slots, or add a service role.',
     worshipMomentsNoScaleText:
@@ -13787,6 +13789,7 @@ mapHint: 'Mueve el marcador en el mapa para actualizar las coordenadas.',
     returnToActivityEditing: 'Volver a la edición de la actividad',
     worshipMomentsNoScaleTitle: 'Actividad sin escala',
     worshipMomentsEmptyTitle: 'Ningún momento definido aún.',
+    worshipMomentsEditorEmpty: 'El orden del culto aún está vacío. Agregue grupos o funciones en “Agregar al culto”.',
     worshipMomentsEmptyText:
       'Monte la escala del departamento para agregar grupos y puestos, o registre una función del culto.',
     worshipMomentsNoScaleText:

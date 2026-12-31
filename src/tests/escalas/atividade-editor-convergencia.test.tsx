@@ -792,4 +792,35 @@ describe('editor convergente na página da atividade', () => {
       '/escalas/atividade/101',
     ));
   });
+
+  it('explica que a ordem do culto está vazia mesmo com função fora da ordem', async () => {
+    apiMocks.getActivity.mockResolvedValue(baseActivity({
+      service_roles: [roleView({
+        name: 'Dirigente',
+        person: 'Departamento · Mídia',
+        target_type: 'DEPARTMENT',
+        department_name: 'Mídia',
+        department_id: 1,
+        member_id: null,
+        member_name: '',
+        in_worship_order: false,
+        presentation_order: null,
+      })],
+    }));
+    apiMocks.getScale.mockResolvedValue(baseScale({
+      id: null,
+      exists: false,
+      sections: [],
+    }));
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByText(/Você está editando a escala/i);
+    expect(screen.getByTestId('editor-outside-order').textContent)
+      .toContain('Dirigente');
+    expect(screen.getByTestId('editor-moments-empty').textContent).toBe(
+      'A ordem do culto ainda está vazia. Adicione grupos ou funções em '
+      + '“Adicionar ao culto”.',
+    );
+  });
+
 });

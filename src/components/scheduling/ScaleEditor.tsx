@@ -2265,8 +2265,12 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                 )}
               </div>
             ) : (
-              <p className="sched-meta" style={{ margin: 0 }}>
-                {t.scheduling.worshipMomentsEmptyTitle}
+              <p
+                className="sched-meta"
+                data-testid="editor-moments-empty"
+                style={{ margin: 0 }}
+              >
+                {t.scheduling.worshipMomentsEditorEmpty}
               </p>
             )}
 
