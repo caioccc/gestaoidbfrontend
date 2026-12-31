@@ -3,22 +3,14 @@ import {
   Box,
   Group,
   Modal,
-  Select,
   Text,
   TextInput,
   UnstyledButton,
 } from '@mantine/core';
 import { IconCheck } from '@tabler/icons-react';
-import {
-  schedulingApi,
-  schedulingListItems,
-  toSchedulingApiError,
-} from '../../api/scheduling';
+import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
-import type {
-  SchedulingDepartment,
-  SchedulingSector,
-} from '../../types/scheduling';
+import type { SchedulingDepartment } from '../../types/scheduling';
 import { COLOR_OPTIONS } from './DepartmentSettingsCard';
 
 const MODAL_CLASS_NAMES = {
@@ -35,7 +27,7 @@ interface CreateDepartmentModalProps {
   onCreated: (department: SchedulingDepartment) => void;
 }
 
-/** Cadastro de departamento: nome, cor e setor opcional no design system. */
+/** Cadastro de departamento: nome e cor no design system. */
 export default function CreateDepartmentModal({
   opened,
   onClose,
@@ -44,8 +36,6 @@ export default function CreateDepartmentModal({
   const { t } = useLanguage();
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(COLOR_OPTIONS[0].value);
-  const [sector, setSector] = useState<string | null>(null);
-  const [sectors, setSectors] = useState<SchedulingSector[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -53,21 +43,9 @@ export default function CreateDepartmentModal({
     if (!opened) return undefined;
     setName('');
     setColor(COLOR_OPTIONS[0].value);
-    setSector(null);
     setSubmitting(false);
     setError('');
-    let active = true;
-    schedulingApi
-      .listSectors()
-      .then((data) => {
-        if (active) setSectors(schedulingListItems(data));
-      })
-      .catch(() => {
-        if (active) setSectors([]);
-      });
-    return () => {
-      active = false;
-    };
+    return undefined;
   }, [opened]);
 
   const submit = async () => {
@@ -82,7 +60,6 @@ export default function CreateDepartmentModal({
       const created = await schedulingApi.createDepartment({
         name: trimmed,
         color,
-        sector: sector ? Number(sector) : null,
       });
       onCreated(created);
       onClose();
@@ -187,20 +164,6 @@ export default function CreateDepartmentModal({
             })}
           </Group>
         </Box>
-
-        <Select
-          label={t.scheduling.newDepartmentSectorLabel}
-          placeholder={t.scheduling.newDepartmentSectorPlaceholder}
-          data={sectors.map((item) => ({
-            value: String(item.id),
-            label: item.name,
-          }))}
-          value={sector}
-          onChange={setSector}
-          clearable
-          size="md"
-          styles={{ input: { minHeight: 48 } }}
-        />
 
         {error ? (
           <div className="sched-modal-error" role="alert">

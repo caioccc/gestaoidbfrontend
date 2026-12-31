@@ -3528,13 +3528,6 @@ main:has(.scheduling-surface) {
   text-decoration: none;
 }
 
-.sched-org-sector-head {
-  display: flex;
-  align-items: center;
-  min-height: 48px;
-  min-width: 0;
-}
-
 .sched-org-dept-link:hover .sched-org-dept-title,
 .sched-org-dept-link:focus-visible .sched-org-dept-title {
   text-decoration: underline;
@@ -3574,31 +3567,91 @@ main:has(.scheduling-surface) {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
+  display: grid;
+  grid-template-columns: clamp(88px, 34%, 140px) minmax(0, 1fr);
+  column-gap: 14px;
   min-width: 0;
 }
 
 .sched-org-team {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  flex: 0 1 220px;
-  padding: 0;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  row-gap: 2px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 
+@supports not (grid-template-columns: subgrid) {
+  .sched-org-teams {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sched-org-team {
+    grid-template-columns: clamp(88px, 34%, 140px) minmax(0, 1fr);
+  }
+}
+
+.sched-org-team:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.sched-org-team:last-child {
+  padding-bottom: 0;
+}
+
 .sched-org-team-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-top: 3px;
+}
+
+.sched-org-team-leaders {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sched-org-team-leaders .sched-org-leader {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 13.5px;
   font-weight: 650;
-  color: var(--ink-2);
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.sched-org-team-leaders .sched-org-leader > :first-child {
+  flex: 0 0 auto;
+}
+
+.sched-org-leader-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.99em) {
+  .sched-org-team {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .sched-org-team-name {
+    padding-top: 0;
+  }
 }
 
 .sched-org-leaders {

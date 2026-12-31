@@ -58,6 +58,8 @@ describe('CreateDepartmentModal', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText(/Período de planejamento/i)).toBeNull();
+    expect(screen.queryByText(/Setor/i)).toBeNull();
+    expect(mocks.listSectors).not.toHaveBeenCalled();
   });
 
   it('exige o nome antes de criar', async () => {
@@ -83,10 +85,7 @@ describe('CreateDepartmentModal', () => {
     expect(onCreated).not.toHaveBeenCalled();
   });
 
-  it('envia nome sem espaços, cor e setor opcional', async () => {
-    mocks.listSectors.mockResolvedValue([
-      { id: 7, name: 'Comunicação' },
-    ]);
+  it('envia nome sem espaços e cor', async () => {
     const onCreated = vi.fn();
     const onClose = vi.fn();
     renderWithProviders(
@@ -101,11 +100,6 @@ describe('CreateDepartmentModal', () => {
       target: { value: '  Acolhimento  ' },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'Verde' }));
-    const sectorInput = await screen.findByRole('combobox', {
-      name: /Setor/i,
-    });
-    fireEvent.click(sectorInput);
-    fireEvent.click(await screen.findByText('Comunicação'));
     fireEvent.click(
       screen.getByRole('button', { name: /Criar departamento/i }),
     );
@@ -114,7 +108,6 @@ describe('CreateDepartmentModal', () => {
       expect(mocks.createDepartment).toHaveBeenCalledWith({
         name: 'Acolhimento',
         color: '#2f9e44',
-        sector: 7,
       });
     });
     await waitFor(() => {
@@ -125,7 +118,7 @@ describe('CreateDepartmentModal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('envia setor nulo quando não escolhido', async () => {
+  it('não envia setor ao criar departamento', async () => {
     renderWithProviders(
       <CreateDepartmentModal
         opened
@@ -145,7 +138,6 @@ describe('CreateDepartmentModal', () => {
       expect(mocks.createDepartment).toHaveBeenCalledWith({
         name: 'Acolhimento',
         color: '#228be6',
-        sector: null,
       });
     });
   });

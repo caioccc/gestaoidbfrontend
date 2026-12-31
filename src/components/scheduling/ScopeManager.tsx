@@ -32,15 +32,10 @@ import type {
   SchedulingDepartmentRoleEntry,
   SchedulingScopeRole,
   SchedulingScopeUser,
-  SchedulingSector,
-  SchedulingSectorRoleEntry,
 } from '../../types/scheduling';
 import LiveSearchField from './LiveSearchField';
 
-type ScopeType = 'department' | 'sector';
-
 interface RemoveTarget {
-  type: ScopeType;
   id: number;
   userName: string;
   targetName: string;
@@ -59,11 +54,11 @@ const ROLE_OPTIONS: SchedulingScopeRole[] = [
 ];
 
 /**
- * Concede e remove escopos de departamento/setor para pessoas cadastradas
- * da igreja. Todos os campos são pesquisáveis ao digitar: o alvo
- * (departamento ou setor), a pessoa (busca no cadastro, com foto, sem nome
- * manual) e o papel. A gestão e a autorização são do backend; a tela impede
- * alterar o próprio escopo e nunca exibe dados de outra igreja.
+ * Concede e remove escopos de departamento para pessoas cadastradas da igreja.
+ * Todos os campos são pesquisáveis ao digitar: o departamento, a pessoa (busca
+ * no cadastro, com foto, sem nome manual) e o papel. A gestão e a autorização
+ * são do backend; a tela impede alterar o próprio escopo e nunca exibe dados
+ * de outra igreja.
  */
 export default function ScopeManager() {
   const { t } = useLanguage();
@@ -71,13 +66,9 @@ export default function ScopeManager() {
   const currentUserId = user?.id ?? null;
 
   const [departments, setDepartments] = useState<SchedulingDepartment[]>([]);
-  const [sectors, setSectors] = useState<SchedulingSector[]>([]);
   const [departmentRoles, setDepartmentRoles] = useState<
     SchedulingDepartmentRoleEntry[]
   >([]);
-  const [sectorRoles, setSectorRoles] = useState<SchedulingSectorRoleEntry[]>(
-    [],
-  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -101,12 +92,8 @@ export default function ScopeManager() {
   const [removing, setRemoving] = useState(false);
 
   const loadRoles = useCallback(async () => {
-    const [deptRoles, sectorRolesResult] = await Promise.all([
-      schedulingApi.listDepartmentRoles(),
-      schedulingApi.listSectorRoles(),
-    ]);
+    const deptRoles = await schedulingApi.listDepartmentRoles();
     setDepartmentRoles(schedulingListItems(deptRoles) ?? []);
-    setSectorRoles(schedulingListItems(sectorRolesResult) ?? []);
   }, []);
 
   useEffect(() => {
@@ -115,16 +102,12 @@ export default function ScopeManager() {
     setLoadError(false);
     Promise.all([
       schedulingApi.listDepartments({ scope: 'church' }),
-      schedulingApi.listSectors(),
       schedulingApi.listDepartmentRoles(),
-      schedulingApi.listSectorRoles(),
     ])
-      .then(async ([deptList, sectorList, deptRoles, sectorRolesData]) => {
+      .then(async ([deptList, deptRoles]) => {
         if (!active) return;
         const summaryDepartments = schedulingListItems(deptList) ?? [];
-        setSectors(schedulingListItems(sectorList) ?? []);
         setDepartmentRoles(schedulingListItems(deptRoles) ?? []);
-        setSectorRoles(schedulingListItems(sectorRolesData) ?? []);
         const details = await Promise.all(
           summaryDepartments.map(async (department) => {
             try {
@@ -190,31 +173,13 @@ export default function ScopeManager() {
     SECRETARIAT: t.scheduling.scopesRoleSecretariat,
   }), [t]);
 
-  const targetData = useMemo(() => {
-    const groups: Array<{
-      group: string;
-      items: Array<{ value: string; label: string }>;
-    }> = [];
-    if (departments.length > 0) {
-      groups.push({
-        group: t.scheduling.scopesTargetGroupDepartments,
-        items: departments.map((department) => ({
-          value: `department:${department.id}`,
-          label: department.name,
-        })),
-      });
-    }
-    if (sectors.length > 0) {
-      groups.push({
-        group: t.scheduling.scopesTargetGroupSectors,
-        items: sectors.map((sector) => ({
-          value: `sector:${sector.id}`,
-          label: sector.name,
-        })),
-      });
-    }
-    return groups;
-  }, [departments, sectors, t]);
+  const targetData = useMemo(
+    () => departments.map((department) => ({
+      value: `department:${department.id}`,
+      label: department.name,
+    })),
+    [departments],
+  );
 
   const roleData = useMemo(
     () => ROLE_OPTIONS.map((option) => ({
@@ -225,13 +190,9 @@ export default function ScopeManager() {
   );
 
   const parsedTarget = useMemo(() => {
-    if (!targetValue || !targetValue.includes(':')) return null;
-    const [kind, rawId] = targetValue.split(':');
-    const id = Number(rawId);
-    if ((kind !== 'department' && kind !== 'sector') || !Number.isFinite(id)) {
-      return null;
-    }
-    return { type: kind as ScopeType, id };
+    if (!targetValue || !targetValue.startsWith('department:')) return null;
+    const id = Number(targetValue.slice('department:'.length));
+    return Number.isFinite(id) ? { id } : null;
   }, [targetValue]);
 
   const isSelf = Boolean(
@@ -242,24 +203,15 @@ export default function ScopeManager() {
 
   const duplicateRole = useMemo(() => {
     if (!selectedUser || !parsedTarget) return false;
-    if (parsedTarget.type === 'department') {
-      return departmentRoles.some((entry) => (
-        entry.department === parsedTarget.id
-        && entry.user === selectedUser.id
-        && entry.role === role
-      ));
-    }
-    return sectorRoles.some((entry) => (
-      entry.sector === parsedTarget.id
+    return departmentRoles.some((entry) => (
+      entry.department === parsedTarget.id
       && entry.user === selectedUser.id
       && entry.role === role
     ));
-  }, [departmentRoles, parsedTarget, role, sectorRoles, selectedUser]);
+  }, [departmentRoles, parsedTarget, role, selectedUser]);
 
-  const duplicateMessage = duplicateRole && parsedTarget
-    ? (parsedTarget.type === 'department'
-      ? t.scheduling.scopesDuplicateDepartment
-      : t.scheduling.scopesDuplicateSector)
+  const duplicateMessage = duplicateRole
+    ? t.scheduling.scopesDuplicateDepartment
     : '';
 
   const pickPerson = (person: SchedulingScopeUser) => {
@@ -291,19 +243,11 @@ export default function ScopeManager() {
     }
     setGranting(true);
     try {
-      if (parsedTarget.type === 'department') {
-        await schedulingApi.createDepartmentRole({
-          department: parsedTarget.id,
-          user: selectedUser.id,
-          role,
-        });
-      } else {
-        await schedulingApi.createSectorRole({
-          sector: parsedTarget.id,
-          user: selectedUser.id,
-          role,
-        });
-      }
+      await schedulingApi.createDepartmentRole({
+        department: parsedTarget.id,
+        user: selectedUser.id,
+        role,
+      });
       await loadRoles();
       setFeedback({ tone: 'success', message: t.scheduling.scopesGranted });
       setTargetValue(null);
@@ -323,11 +267,7 @@ export default function ScopeManager() {
     if (!removeTarget || removing) return;
     setRemoving(true);
     try {
-      if (removeTarget.type === 'department') {
-        await schedulingApi.deleteDepartmentRole(removeTarget.id);
-      } else {
-        await schedulingApi.deleteSectorRole(removeTarget.id);
-      }
+      await schedulingApi.deleteDepartmentRole(removeTarget.id);
       await loadRoles();
       setFeedback({ tone: 'success', message: t.scheduling.scopesRemoved });
       setRemoveTarget(null);
@@ -343,10 +283,7 @@ export default function ScopeManager() {
     }
   };
 
-  const renderRoleList = (
-    type: ScopeType,
-    entries: Array<SchedulingDepartmentRoleEntry | SchedulingSectorRoleEntry>,
-  ) => {
+  const renderRoleList = (entries: SchedulingDepartmentRoleEntry[]) => {
     if (entries.length === 0) {
       return (
         <Text size="xs" c="dimmed">
@@ -362,11 +299,9 @@ export default function ScopeManager() {
       <ul className="sched-scope-role-list">
         {sorted.map((entry) => {
           const roleLabel = entry.role_label || roleLabels[entry.role];
-          const targetName = type === 'department'
-            ? (entry as SchedulingDepartmentRoleEntry).department_name
-            : (entry as SchedulingSectorRoleEntry).sector_name;
+          const targetName = entry.department_name;
           return (
-            <li key={`${type}-${entry.id}`} className="sched-scope-role-row">
+            <li key={entry.id} className="sched-scope-role-row">
               <Avatar
                 size={28}
                 radius="xl"
@@ -393,7 +328,6 @@ export default function ScopeManager() {
                   .replace('{user}', entry.user_name)
                   .replace('{target}', targetName)}
                 onClick={() => setRemoveTarget({
-                  type,
                   id: entry.id,
                   userName: entry.user_name,
                   targetName,
@@ -421,7 +355,7 @@ export default function ScopeManager() {
   );
 
   const renderLeadershipMap = () => {
-    if (activeDepartments.length === 0 && sectors.length === 0) {
+    if (activeDepartments.length === 0) {
       return (
         <Text size="sm" c="dimmed">{t.scheduling.scopesEmpty}</Text>
       );
@@ -470,7 +404,7 @@ export default function ScopeManager() {
                     <IconHeartHandshake size={15} aria-hidden="true" />
                     {t.scheduling.departmentLeadershipLabel}
                   </span>
-                  {renderRoleList('department', entries)}
+                  {renderRoleList(entries)}
                 </div>
                 {teamsWithLeaders.length > 0 ? (
                   <div className="sched-org-col">
@@ -482,23 +416,24 @@ export default function ScopeManager() {
                       {teamsWithLeaders.map((team) => (
                         <li key={team.id} className="sched-org-team">
                           <span className="sched-org-team-name">
-                            <IconUsers size={14} aria-hidden="true" />
                             {team.name}
                           </span>
-                          <span className="sched-org-leaders">
+                          <span className="sched-org-leaders sched-org-team-leaders">
                             {(team.leaders ?? []).map((leader) => (
                               <span
                                 key={leader.id}
                                 className="sched-org-leader"
                               >
                                 <Avatar
-                                  size={22}
+                                  size={24}
                                   radius="xl"
                                   name={leader.name}
                                   alt=""
                                   aria-hidden="true"
                                 />
-                                {leader.name}
+                                <span className="sched-org-leader-name">
+                                  {leader.name}
+                                </span>
                               </span>
                             ))}
                           </span>
@@ -511,35 +446,6 @@ export default function ScopeManager() {
             </article>
           );
         })}
-        {sectors.map((sector) => (
-          <article
-            key={`sector-${sector.id}`}
-            className="sched-org-dept-card"
-            aria-label={`${t.scheduling.scopesTypeSector}: ${sector.name}`}
-            style={{ borderTopColor: 'var(--primary)' }}
-          >
-            <div className="sched-org-sector-head">
-              <span className="sched-org-dept-title">
-                <Badge size="xs" variant="light" color="indigo">
-                  {t.scheduling.scopesTypeSector}
-                </Badge>
-                {sector.name}
-              </span>
-            </div>
-            <div className="sched-org-dept-body">
-              <div className="sched-org-col">
-                <span className="sched-org-section-label">
-                  <IconHeartHandshake size={15} aria-hidden="true" />
-                  {t.scheduling.departmentLeadershipLabel}
-                </span>
-                {renderRoleList(
-                  'sector',
-                  sectorRoles.filter((entry) => entry.sector === sector.id),
-                )}
-              </div>
-            </div>
-          </article>
-        ))}
       </div>
     );
   };

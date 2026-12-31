@@ -441,7 +441,6 @@ describe('lista de departamentos — gestão da igreja', () => {
       expect(apiMocks.createDepartment).toHaveBeenCalledWith({
         name: 'Acolhimento',
         color: '#228be6',
-        sector: null,
       });
     });
     expect(

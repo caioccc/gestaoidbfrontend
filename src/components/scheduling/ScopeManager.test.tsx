@@ -17,9 +17,6 @@ const apiMocks = vi.hoisted(() => ({
   createDepartmentRole: vi.fn(),
   updateDepartmentRole: vi.fn(),
   deleteDepartmentRole: vi.fn(),
-  createSectorRole: vi.fn(),
-  updateSectorRole: vi.fn(),
-  deleteSectorRole: vi.fn(),
 }));
 
 vi.mock('../../api/scheduling', () => ({
@@ -76,18 +73,6 @@ const DEPARTMENT_ROLE = {
   user_photo_url: 'https://exemplo.invalid/lider.jpg',
   role: 'LEADER',
   role_label: 'Líder',
-  is_active: true,
-};
-
-const SECTOR_ROLE = {
-  id: 12,
-  sector: 5,
-  sector_name: 'Comunicação Fictícia',
-  user: 4,
-  user_name: 'Pessoa Coordenadora Fictícia',
-  user_photo_url: null,
-  role: 'COORDINATOR',
-  role_label: 'Coordenador(a)',
   is_active: true,
 };
 
@@ -159,20 +144,14 @@ describe('ScopeManager', () => {
         teams: [],
       };
     });
-    apiMocks.listSectors.mockResolvedValue([
-      { id: 5, name: 'Comunicação Fictícia' },
-    ]);
     apiMocks.listDepartmentRoles.mockResolvedValue([DEPARTMENT_ROLE]);
-    apiMocks.listSectorRoles.mockResolvedValue([SECTOR_ROLE]);
     apiMocks.searchScopeUsers.mockImplementation(
       async (term: string) => USERS.filter((user) => (
         user.name.toLowerCase().includes(term.trim().toLowerCase())
       )),
     );
     apiMocks.createDepartmentRole.mockResolvedValue({ ...DEPARTMENT_ROLE, id: 20 });
-    apiMocks.createSectorRole.mockResolvedValue({ ...SECTOR_ROLE, id: 21 });
     apiMocks.deleteDepartmentRole.mockResolvedValue(undefined);
-    apiMocks.deleteSectorRole.mockResolvedValue(undefined);
   });
 
   it('lista os escopos concedidos em linhas compactas com foto', async () => {
@@ -182,14 +161,13 @@ describe('ScopeManager', () => {
       .toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Mídia Fictícia/).length)
       .toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Pessoa Coordenadora Fictícia/).length)
-      .toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Comunicação Fictícia/).length)
-      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Comunicação Fictícia/)).toBeNull();
     expect(document.querySelector(
       'img[src="https://exemplo.invalid/lider.jpg"]',
     )).toBeTruthy();
     expect(apiMocks.searchScopeUsers).not.toHaveBeenCalled();
+    expect(apiMocks.listSectors).not.toHaveBeenCalled();
+    expect(apiMocks.listSectorRoles).not.toHaveBeenCalled();
   });
 
   it('busca a pessoa cadastrada ao digitar, com foto e sem enumerar vazio', async () => {
@@ -224,16 +202,14 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption(
-      'Departamento ou setor', 'Comunicação Fictícia', 'Comunicação',
-    );
+    await chooseOption('Departamento', 'Louvor Fictício', 'Louvor');
     await chooseOption('Papel', 'Coordenador(a)', 'Coord');
 
     expect(
       (screen.getByRole('combobox', {
-        name: 'Departamento ou setor',
+        name: 'Departamento',
       }) as HTMLInputElement).value,
-    ).toBe('Comunicação Fictícia');
+    ).toBe('Louvor Fictício');
     expect(
       (screen.getByRole('combobox', { name: 'Papel' }) as HTMLInputElement)
         .value,
@@ -244,7 +220,7 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await chooseOption('Papel', 'Coordenador(a)', 'Coord');
     await searchAndPickPerson('Pessoa Líder Fictícia');
 
@@ -266,26 +242,28 @@ describe('ScopeManager', () => {
     expect(apiMocks.listDepartmentRoles).toHaveBeenCalledTimes(2);
   });
 
-  it('concede escopo de setor escolhendo o setor na mesma busca', async () => {
+  it('não oferece setores na busca de alvo nem na lista', async () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption(
-      'Departamento ou setor', 'Comunicação Fictícia', 'Comunicação',
-    );
-    await searchAndPickPerson(
-      'Pessoa Coordenadora Fictícia', 'Coordenadora',
-    );
-    fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
-
+    const target = screen.getByRole('combobox', { name: 'Departamento' });
+    fireEvent.click(target);
     await waitFor(() => {
-      expect(apiMocks.createSectorRole).toHaveBeenCalledWith({
-        sector: 5,
-        user: 4,
-        role: 'LEADER',
-      });
+      const options = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-combobox-option][value^="department:"]',
+        ),
+      ).map((element) => element.textContent?.trim());
+      expect(options).toEqual(['Mídia Fictícia', 'Louvor Fictício']);
     });
-    expect(apiMocks.createDepartmentRole).not.toHaveBeenCalled();
+    expect(document.querySelector(
+      '[data-combobox-option][value^="sector:"]',
+    )).toBeNull();
+    expect(screen.queryByText(/Comunicação Fictícia/)).toBeNull();
+    expect(screen.queryByText('Setor')).toBeNull();
+    expect(screen.queryByText('Setores')).toBeNull();
+    expect(apiMocks.listSectors).not.toHaveBeenCalled();
+    expect(apiMocks.listSectorRoles).not.toHaveBeenCalled();
   });
 
   it('valida os campos obrigatórios antes de chamar a API', async () => {
@@ -295,17 +273,18 @@ describe('ScopeManager', () => {
     fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
 
     expect(
-      await screen.findByText(/Escolha o tipo, o alvo, a pessoa e o papel/i),
+      await screen.findByText(
+        /Escolha o departamento, a pessoa e o papel/i,
+      ),
     ).toBeTruthy();
     expect(apiMocks.createDepartmentRole).not.toHaveBeenCalled();
-    expect(apiMocks.createSectorRole).not.toHaveBeenCalled();
   });
 
   it('impede alterar o próprio escopo na interface', async () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await searchAndPickPerson('Gestão Fictícia', 'Gestão');
 
     expect(
@@ -322,7 +301,7 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await searchAndPickPerson('Pessoa Líder Fictícia');
 
     expect(
@@ -374,7 +353,7 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    await chooseOption('Departamento ou setor', 'Mídia Fictícia', 'Mídia');
+    await chooseOption('Departamento', 'Mídia Fictícia', 'Mídia');
     await chooseOption('Papel', 'Secretariado', 'Secret');
     await searchAndPickPerson('Pessoa Coordenadora Fictícia', 'Coordenadora');
     fireEvent.click(screen.getByRole('button', { name: /conceder escopo/i }));
@@ -390,7 +369,7 @@ describe('ScopeManager', () => {
     renderWithProviders(<ScopeManager />);
     await screen.findAllByText('Pessoa Líder Fictícia');
 
-    for (const label of ['Departamento ou setor', 'Papel']) {
+    for (const label of ['Departamento', 'Papel']) {
       expect(screen.getByRole('combobox', { name: label })).toBeTruthy();
     }
     expect(screen.getByRole('textbox', { name: 'Pessoa' })).toBeTruthy();
@@ -413,9 +392,14 @@ describe('ScopeManager', () => {
     expect(within(mediaCard).getByText('Liderança')).toBeTruthy();
     expect(within(mediaCard).getAllByText('Pessoa Líder Fictícia').length)
       .toBeGreaterThanOrEqual(1);
-    expect(within(mediaCard).getByText('Câmera')).toBeTruthy();
-    expect(within(mediaCard).getByText('Pessoa Coordenadora Fictícia'))
-      .toBeTruthy();
+    const teamRow = within(mediaCard).getByText('Câmera')
+      .closest('li.sched-org-team') as HTMLElement;
+    expect(teamRow).toBeTruthy();
+    expect(teamRow.querySelector('.sched-org-team-name')?.textContent)
+      .toBe('Câmera');
+    expect(teamRow.querySelector('.sched-org-leader-name')?.textContent)
+      .toBe('Pessoa Coordenadora Fictícia');
+    expect(teamRow.querySelector('svg.tabler-icon-users')).toBeNull();
     const removeButton = within(mediaCard).getByRole('button', {
       name: 'Remover Líder de Pessoa Líder Fictícia em Mídia Fictícia',
     });
@@ -427,13 +411,6 @@ describe('ScopeManager', () => {
       '/escalas/departamento/3?tab=structure',
     );
 
-    const sectorCard = within(section).getByRole('article', {
-      name: 'Setor: Comunicação Fictícia',
-    });
-    expect(within(sectorCard).getByText('Pessoa Coordenadora Fictícia'))
-      .toBeTruthy();
-    expect(within(sectorCard).getByRole('button', {
-      name: /Remover Coordenador\(a\) de Pessoa Coordenadora Fictícia/,
-    })).toBeTruthy();
+    expect(within(section).queryByText(/Setor/)).toBeNull();
   });
 });
