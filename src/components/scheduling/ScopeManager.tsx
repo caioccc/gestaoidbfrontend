@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   Alert,
   Avatar,
@@ -10,7 +11,13 @@ import {
   Stack,
   Text,
 } from '@mantine/core';
-import { IconRefresh, IconTrash, IconUserPlus } from '@tabler/icons-react';
+import {
+  IconArrowRight,
+  IconRefresh,
+  IconTrash,
+  IconUserPlus,
+  IconUsers,
+} from '@tabler/icons-react';
 import {
   schedulingApi,
   schedulingListItems,
@@ -27,7 +34,6 @@ import type {
   SchedulingSector,
   SchedulingSectorRoleEntry,
 } from '../../types/scheduling';
-import LeadershipOrgChart from './LeadershipOrgChart';
 import LiveSearchField from './LiveSearchField';
 
 type ScopeType = 'department' | 'sector';
@@ -37,6 +43,7 @@ interface RemoveTarget {
   id: number;
   userName: string;
   targetName: string;
+  roleLabel: string;
 }
 
 interface Feedback {
@@ -335,95 +342,184 @@ export default function ScopeManager() {
     }
   };
 
-  const rows = useMemo(() => {
-    const departmentRows = departmentRoles.map((entry) => ({
-      key: `department-${entry.id}`,
-      type: 'department' as const,
-      id: entry.id,
-      targetName: entry.department_name,
-      userName: entry.user_name,
-      photoUrl: entry.user_photo_url ?? null,
-      roleLabel: entry.role_label || roleLabels[entry.role],
-      isActive: entry.is_active,
-    }));
-    const sectorRows = sectorRoles.map((entry) => ({
-      key: `sector-${entry.id}`,
-      type: 'sector' as const,
-      id: entry.id,
-      targetName: entry.sector_name,
-      userName: entry.user_name,
-      photoUrl: entry.user_photo_url ?? null,
-      roleLabel: entry.role_label || roleLabels[entry.role],
-      isActive: entry.is_active,
-    }));
-    return [...departmentRows, ...sectorRows].sort((first, second) => (
-      first.targetName.localeCompare(second.targetName)
-      || first.userName.localeCompare(second.userName)
-      || first.type.localeCompare(second.type)
+  const renderRoleList = (
+    type: ScopeType,
+    entries: Array<SchedulingDepartmentRoleEntry | SchedulingSectorRoleEntry>,
+  ) => {
+    if (entries.length === 0) {
+      return (
+        <Text size="xs" c="dimmed">
+          {t.scheduling.groupLeadershipNone}
+        </Text>
+      );
+    }
+    const sorted = [...entries].sort((first, second) => (
+      first.user_name.localeCompare(second.user_name)
+      || first.role.localeCompare(second.role)
     ));
-  }, [departmentRoles, roleLabels, sectorRoles]);
+    return (
+      <ul className="sched-scope-role-list">
+        {sorted.map((entry) => {
+          const roleLabel = entry.role_label || roleLabels[entry.role];
+          const targetName = type === 'department'
+            ? (entry as SchedulingDepartmentRoleEntry).department_name
+            : (entry as SchedulingSectorRoleEntry).sector_name;
+          return (
+            <li key={`${type}-${entry.id}`} className="sched-scope-role-row">
+              <Avatar
+                size={28}
+                radius="xl"
+                src={entry.user_photo_url || undefined}
+                name={entry.user_name}
+                alt=""
+                aria-hidden="true"
+              />
+              <div className="sched-scope-role-main">
+                <span className="sched-scope-role-name">{entry.user_name}</span>
+                <span className="sched-scope-role-tag">{roleLabel}</span>
+                {!entry.is_active ? (
+                  <Badge size="xs" color="gray" variant="light">
+                    {t.scheduling.scopesInactive}
+                  </Badge>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="sched-btn sched-btn--danger-ghost sched-btn--sm sched-scope-remove"
+                title={t.scheduling.scopesRemoveAction}
+                aria-label={t.scheduling.scopesRemoveRoleAria
+                  .replace('{role}', roleLabel)
+                  .replace('{user}', entry.user_name)
+                  .replace('{target}', targetName)}
+                onClick={() => setRemoveTarget({
+                  type,
+                  id: entry.id,
+                  userName: entry.user_name,
+                  targetName,
+                  roleLabel,
+                })}
+                style={{
+                  minHeight: 48,
+                  minWidth: 48,
+                  padding: 0,
+                  justifyContent: 'center',
+                }}
+              >
+                <IconTrash size={16} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
 
-  const renderRoles = () => {
-    if (rows.length === 0) {
+  const activeDepartments = useMemo(
+    () => departments.filter((department) => department.active !== false),
+    [departments],
+  );
+
+  const renderLeadershipMap = () => {
+    if (activeDepartments.length === 0 && sectors.length === 0) {
       return (
         <Text size="sm" c="dimmed">{t.scheduling.scopesEmpty}</Text>
       );
     }
     return (
-      <ul className="sched-scope-list">
-        {rows.map((row) => (
-          <li key={row.key} className="sched-scope-row">
-            <Avatar
-              size={32}
-              radius="xl"
-              src={row.photoUrl || undefined}
-              name={row.userName}
-              alt=""
-              aria-hidden="true"
-            />
-            <div className="sched-scope-row-main">
-              <span className="sched-scope-row-name">{row.userName}</span>
-              <span className="sched-scope-row-meta">
-                {row.type === 'department'
-                  ? t.scheduling.scopesTypeDepartment
-                  : t.scheduling.scopesTypeSector}
-                {' · '}
-                {row.targetName}
-                {' · '}
-                {row.roleLabel}
+      <div className="sched-org-dept-grid">
+        {activeDepartments.map((department) => {
+          const entries = departmentRoles.filter(
+            (entry) => entry.department === department.id,
+          );
+          const teamsWithLeaders = (department.teams ?? [])
+            .filter((team) => team.is_active !== false)
+            .filter((team) => (team.leaders ?? []).length > 0);
+          return (
+            <article
+              key={`department-${department.id}`}
+              className="sched-org-dept-card"
+              aria-label={department.name}
+              style={{
+                borderTopColor: department.color || 'var(--line)',
+              }}
+            >
+              <Link
+                href={`/escalas/departamento/${department.id}?tab=structure`}
+                className="sched-org-dept-link"
+                aria-label={
+                  `${t.scheduling.departmentOpenAction}: ${department.name}`
+                }
+              >
+                <span
+                  className="sched-org-dot"
+                  style={{
+                    backgroundColor: department.color || 'var(--primary)',
+                  }}
+                  aria-hidden="true"
+                />
+                <span className="sched-org-dept-title">
+                  {department.name}
+                </span>
+                <IconArrowRight size={15} aria-hidden="true" />
+              </Link>
+
+              {renderRoleList('department', entries)}
+
+              {teamsWithLeaders.length > 0 ? (
+                <ul className="sched-org-teams">
+                  {teamsWithLeaders.map((team) => (
+                    <li key={team.id} className="sched-org-team">
+                      <span className="sched-org-team-name">
+                        <IconUsers size={14} aria-hidden="true" />
+                        {team.name}
+                      </span>
+                      <span className="sched-org-leaders">
+                        {(team.leaders ?? []).map((leader) => (
+                          <span key={leader.id} className="sched-org-leader">
+                            <Avatar
+                              size={22}
+                              radius="xl"
+                              name={leader.name}
+                              alt=""
+                              aria-hidden="true"
+                            />
+                            {leader.name}
+                          </span>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </article>
+          );
+        })}
+        {sectors.map((sector) => (
+          <article
+            key={`sector-${sector.id}`}
+            className="sched-org-dept-card"
+            aria-label={`${t.scheduling.scopesTypeSector}: ${sector.name}`}
+            style={{ borderTopColor: 'var(--primary)' }}
+          >
+            <div className="sched-org-dept-head">
+              <span className="sched-org-dept-title">
+                <Badge size="xs" variant="light" color="indigo">
+                  {t.scheduling.scopesTypeSector}
+                </Badge>
+                {sector.name}
               </span>
             </div>
-            <Badge color={row.isActive ? 'teal' : 'gray'} variant="light">
-              {row.isActive
-                ? t.scheduling.scopesActive
-                : t.scheduling.scopesInactive}
-            </Badge>
-            <button
-              type="button"
-              className="sched-btn sched-btn--danger-ghost sched-btn--sm"
-              aria-label={t.scheduling.scopesRemoveAria
-                .replace('{user}', row.userName)
-                .replace('{target}', row.targetName)}
-              onClick={() => setRemoveTarget({
-                type: row.type,
-                id: row.id,
-                userName: row.userName,
-                targetName: row.targetName,
-              })}
-              style={{ minHeight: 48 }}
-            >
-              <IconTrash size={14} aria-hidden="true" />
-              {t.scheduling.scopesRemoveAction}
-            </button>
-          </li>
+            {renderRoleList(
+              'sector',
+              sectorRoles.filter((entry) => entry.sector === sector.id),
+            )}
+          </article>
         ))}
-      </ul>
+      </div>
     );
   };
 
   return (
-    <>
-    <LeadershipOrgChart departments={departments} />
     <section
       className="sched-card sched-settings-card"
       aria-label={t.scheduling.scopesSection}
@@ -607,7 +703,7 @@ export default function ScopeManager() {
                 </Button>
               </div>
 
-              {renderRoles()}
+              {renderLeadershipMap()}
             </>
           ) : null}
         </Stack>
@@ -662,6 +758,5 @@ export default function ScopeManager() {
         ) : null}
       </Modal>
     </section>
-    </>
   );
 }

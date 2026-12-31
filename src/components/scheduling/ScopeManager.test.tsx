@@ -343,7 +343,7 @@ describe('ScopeManager', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /Remover escopo de Pessoa Líder Fictícia em Mídia Fictícia/i,
+        name: /Remover Líder de Pessoa Líder Fictícia em Mídia Fictícia/i,
       }),
     );
     const dialog = await screen.findByRole('dialog');
@@ -394,22 +394,40 @@ describe('ScopeManager', () => {
     });
   });
 
-  it('mostra o organograma dos departamentos com líderes, grupos e atalho para a Estrutura', async () => {
+  it('integra os departamentos e grupos à lista, com remoção e atalho para a Estrutura', async () => {
     renderWithProviders(<ScopeManager />);
+    await screen.findAllByText('Pessoa Líder Fictícia');
 
-    const chart = await screen.findByRole('region', {
-      name: 'Organograma',
+    expect(screen.queryByRole('region', { name: 'Organograma' })).toBeNull();
+    const section = screen.getByRole('region', {
+      name: 'Lideranças e escopos',
     });
-    expect(within(chart).getAllByText('Liderança').length)
+    const mediaCard = within(section).getByRole('article', {
+      name: 'Mídia Fictícia',
+    });
+    expect(within(mediaCard).getAllByText('Pessoa Líder Fictícia').length)
       .toBeGreaterThanOrEqual(1);
-    expect(within(chart).getByText('Câmera')).toBeTruthy();
-    expect(within(chart).getByText('Pessoa Coordenadora Fictícia'))
+    expect(within(mediaCard).getByText('Câmera')).toBeTruthy();
+    expect(within(mediaCard).getByText('Pessoa Coordenadora Fictícia'))
       .toBeTruthy();
-    const shortcut = within(chart).getByRole('link', {
+    const removeButton = within(mediaCard).getByRole('button', {
+      name: 'Remover Líder de Pessoa Líder Fictícia em Mídia Fictícia',
+    });
+    expect(hasMinimumTouchTarget(removeButton)).toBe(true);
+    const shortcut = within(mediaCard).getByRole('link', {
       name: 'Abrir departamento: Mídia Fictícia',
     });
     expect(shortcut.getAttribute('href')).toBe(
       '/escalas/departamento/3?tab=structure',
     );
+
+    const sectorCard = within(section).getByRole('article', {
+      name: 'Setor: Comunicação Fictícia',
+    });
+    expect(within(sectorCard).getByText('Pessoa Coordenadora Fictícia'))
+      .toBeTruthy();
+    expect(within(sectorCard).getByRole('button', {
+      name: /Remover Coordenador\(a\) de Pessoa Coordenadora Fictícia/,
+    })).toBeTruthy();
   });
 });
