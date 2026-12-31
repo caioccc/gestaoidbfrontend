@@ -27,6 +27,7 @@ import type {
   SchedulingSector,
   SchedulingSectorRoleEntry,
 } from '../../types/scheduling';
+import LeadershipOrgChart from './LeadershipOrgChart';
 import LiveSearchField from './LiveSearchField';
 
 type ScopeType = 'department' | 'sector';
@@ -110,12 +111,23 @@ export default function ScopeManager() {
       schedulingApi.listDepartmentRoles(),
       schedulingApi.listSectorRoles(),
     ])
-      .then(([deptList, sectorList, deptRoles, sectorRolesData]) => {
+      .then(async ([deptList, sectorList, deptRoles, sectorRolesData]) => {
         if (!active) return;
-        setDepartments(schedulingListItems(deptList) ?? []);
+        const summaryDepartments = schedulingListItems(deptList) ?? [];
         setSectors(schedulingListItems(sectorList) ?? []);
         setDepartmentRoles(schedulingListItems(deptRoles) ?? []);
         setSectorRoles(schedulingListItems(sectorRolesData) ?? []);
+        const details = await Promise.all(
+          summaryDepartments.map(async (department) => {
+            try {
+              return await schedulingApi.getDepartment(department.id);
+            } catch {
+              return department;
+            }
+          }),
+        );
+        if (!active) return;
+        setDepartments(details);
       })
       .catch(() => {
         if (active) setLoadError(true);
@@ -410,6 +422,8 @@ export default function ScopeManager() {
   };
 
   return (
+    <>
+    <LeadershipOrgChart departments={departments} />
     <section
       className="sched-card sched-settings-card"
       aria-label={t.scheduling.scopesSection}
@@ -648,5 +662,6 @@ export default function ScopeManager() {
         ) : null}
       </Modal>
     </section>
+    </>
   );
 }

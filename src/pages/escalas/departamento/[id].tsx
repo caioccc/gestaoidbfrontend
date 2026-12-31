@@ -21,7 +21,7 @@ import {
   IconArrowLeft,
   IconPlus,
   IconRefresh,
-  IconStar,
+  IconHeartHandshake,
 } from '@tabler/icons-react';
 import AuthGuard from '../../../components/AuthGuard';
 import Layout from '../../../components/Layout';
@@ -384,7 +384,7 @@ export default function EscalaDepartamentoPage() {
                 {isGroupLeader && activeGroup ? (
                   <div className="sched-context-bar">
                     <span className="sched-context-icon" aria-hidden="true">
-                      <IconStar size={16} />
+                      <IconHeartHandshake size={16} />
                     </span>
                     <p>
                       <strong>

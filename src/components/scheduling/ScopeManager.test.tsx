@@ -9,6 +9,7 @@ import {
 
 const apiMocks = vi.hoisted(() => ({
   listDepartments: vi.fn(),
+  getDepartment: vi.fn(),
   listSectors: vi.fn(),
   listDepartmentRoles: vi.fn(),
   listSectorRoles: vi.fn(),
@@ -34,6 +35,21 @@ vi.mock('../../api/scheduling', () => ({
     status: error?.status ?? null,
   }),
 }));
+
+vi.mock('next/link', async () => {
+  const ReactModule = await import('react');
+  return {
+    default: ({
+      href,
+      children,
+      ...props
+    }: {
+      href: string;
+      children: React.ReactNode;
+    }) =>
+      ReactModule.createElement('a', { href, ...props }, children),
+  };
+});
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 1, name: 'Gestão Fictícia' } }),
@@ -81,7 +97,14 @@ async function chooseOption(label: string, optionName: string, search?: string) 
   if (search) {
     fireEvent.change(combobox, { target: { value: search } });
   }
-  fireEvent.click(await screen.findByText(optionName));
+  let option: HTMLElement | undefined;
+  await waitFor(() => {
+    option = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-combobox-option]'),
+    ).find((element) => element.textContent?.trim() === optionName);
+    expect(option).toBeTruthy();
+  });
+  fireEvent.click(option as HTMLElement);
 }
 
 async function searchAndPickPerson(name: string, query = 'Pessoa') {
@@ -99,6 +122,43 @@ describe('ScopeManager', () => {
       { id: 3, name: 'Mídia Fictícia' },
       { id: 4, name: 'Louvor Fictício' },
     ]);
+    apiMocks.getDepartment.mockImplementation(async (id: number) => {
+      if (id === 3) {
+        return {
+          id: 3,
+          name: 'Mídia Fictícia',
+          color: '#228be6',
+          active: true,
+          planning_period: 'MONTH',
+          confirmation_required: true,
+          leaders: [{
+            id: 2,
+            name: 'Pessoa Líder Fictícia',
+            photo_url: 'https://exemplo.invalid/foto.jpg',
+          }],
+          teams: [{
+            id: 2,
+            department: 3,
+            name: 'Câmera',
+            is_active: true,
+            sort_order: 0,
+            leaders: [{
+              id: 4,
+              name: 'Pessoa Coordenadora Fictícia',
+            }],
+          }],
+        };
+      }
+      return {
+        id: 4,
+        name: 'Louvor Fictício',
+        active: true,
+        planning_period: 'MONTH',
+        confirmation_required: true,
+        leaders: [],
+        teams: [],
+      };
+    });
     apiMocks.listSectors.mockResolvedValue([
       { id: 5, name: 'Comunicação Fictícia' },
     ]);
@@ -332,5 +392,24 @@ describe('ScopeManager', () => {
     screen.getAllByRole('button').forEach((button) => {
       expect(hasAccessibleName(button)).toBe(true);
     });
+  });
+
+  it('mostra o organograma dos departamentos com líderes, grupos e atalho para a Estrutura', async () => {
+    renderWithProviders(<ScopeManager />);
+
+    const chart = await screen.findByRole('region', {
+      name: 'Organograma',
+    });
+    expect(within(chart).getAllByText('Liderança').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(within(chart).getByText('Câmera')).toBeTruthy();
+    expect(within(chart).getByText('Pessoa Coordenadora Fictícia'))
+      .toBeTruthy();
+    const shortcut = within(chart).getByRole('link', {
+      name: 'Abrir departamento: Mídia Fictícia',
+    });
+    expect(shortcut.getAttribute('href')).toBe(
+      '/escalas/departamento/3?tab=structure',
+    );
   });
 });

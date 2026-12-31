@@ -23,7 +23,7 @@ import {
   IconChevronRight,
   IconPlus,
   IconSettings,
-  IconStar,
+  IconHeartHandshake,
   IconUser,
   IconUserPlus,
   IconUsers,
@@ -800,7 +800,7 @@ export default function DepartmentStructureCard({
                 </Text>
                 {leaders.length > 0 ? (
                   <Group gap={6} wrap="wrap" align="center">
-                    <IconStar size={14} aria-hidden="true" />
+                    <IconHeartHandshake size={14} aria-hidden="true" />
                     <Text size="xs" c="dimmed">
                       {t.scheduling.groupLeadershipLabel}:
                     </Text>
@@ -1114,7 +1114,7 @@ export default function DepartmentStructureCard({
         <Stack gap="sm">
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Group gap={6} align="center">
-              <IconStar size={16} aria-hidden="true" />
+              <IconHeartHandshake size={16} aria-hidden="true" />
               <Text component="h3" fw={700} size="md">
                 {t.scheduling.orgChartTitle}
               </Text>
@@ -1130,9 +1130,6 @@ export default function DepartmentStructureCard({
             ) : null}
           </Group>
           <div className="sched-orgchart">
-            <p className="sched-meta" style={{ margin: 0 }}>
-              {t.scheduling.orgChartNote}
-            </p>
             <ul
               className="sched-org-grid"
               aria-label={t.scheduling.orgChartTitle}

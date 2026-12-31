@@ -3447,3 +3447,129 @@ main:has(.scheduling-surface) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Organograma da igreja (Configurações → Lideranças e escopos) */
+.sched-org-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sched-org-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  flex: 0 0 auto;
+}
+
+.sched-org-dept-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.sched-org-dept-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.sched-org-dept-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-org-dept-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display, 'Source Serif 4', Georgia, serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sched-org-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.sched-org-leadership-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.sched-org-leadership-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-body, 'Public Sans', system-ui, sans-serif);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.sched-org-teams {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sched-org-team {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 2px;
+  min-width: 0;
+}
+
+.sched-org-team + .sched-org-team {
+  border-top: 1px solid var(--line);
+}
+
+.sched-org-team:first-child {
+  padding-top: 0;
+}
+
+.sched-org-team-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sched-org-dept-card .sched-org-leader {
+  font-size: 13px;
+  font-weight: 600;
+}

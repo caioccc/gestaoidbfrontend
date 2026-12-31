@@ -485,11 +485,8 @@ describe('página do departamento', () => {
     expect(await screen.findByRole('heading', { name: 'Estrutura' }))
       .toBeTruthy();
     const orgChart = await screen.findByRole('region', {
-      name: 'Lideranças',
+      name: 'Organograma',
     });
-    expect(within(orgChart).getByText(
-      'A liderança é um papel de serviço na equipe; todas as pessoas são iguais.',
-    )).toBeTruthy();
     expect(within(orgChart).getByText('Liderança do departamento'))
       .toBeTruthy();
     expect(within(orgChart).getByText('Liderança Fictícia')).toBeTruthy();
@@ -517,7 +514,7 @@ describe('página do departamento', () => {
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
 
     const orgChart = await screen.findByRole('region', {
-      name: 'Lideranças',
+      name: 'Organograma',
     });
     expect(
       within(orgChart).getAllByText('Sem liderança definida').length,

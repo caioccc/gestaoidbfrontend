@@ -7,7 +7,7 @@ import {
   Text,
 } from '@mantine/core';
 import {
-  IconStar,
+  IconHeartHandshake,
   IconUsers,
 } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
@@ -151,7 +151,7 @@ export default function DepartmentStructurePreview({
         >
           <Stack gap={6} style={{ padding: '10px 12px', minWidth: 0 }}>
             <Group gap={6} align="center" wrap="wrap">
-              <IconStar size={15} aria-hidden="true" />
+              <IconHeartHandshake size={15} aria-hidden="true" />
               <Text size="sm" fw={700}>
                 {t.scheduling.departmentLeadershipLabel}
               </Text>
@@ -230,7 +230,7 @@ export default function DepartmentStructurePreview({
                     </Group>
                     {row.leaders.length > 0 ? (
                       <Group gap={6} align="center" wrap="wrap">
-                        <IconStar size={13} aria-hidden="true" />
+                        <IconHeartHandshake size={13} aria-hidden="true" />
                         {row.leaders.map((leader) => (
                           <Group key={leader.id} gap={4} wrap="nowrap">
                             <Avatar
