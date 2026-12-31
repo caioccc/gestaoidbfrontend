@@ -518,7 +518,7 @@ export default function ScopeManager() {
             aria-label={`${t.scheduling.scopesTypeSector}: ${sector.name}`}
             style={{ borderTopColor: 'var(--primary)' }}
           >
-            <div className="sched-org-dept-head">
+            <div className="sched-org-sector-head">
               <span className="sched-org-dept-title">
                 <Badge size="xs" variant="light" color="indigo">
                   {t.scheduling.scopesTypeSector}
@@ -526,14 +526,18 @@ export default function ScopeManager() {
                 {sector.name}
               </span>
             </div>
-            <span className="sched-org-section-label">
-              <IconHeartHandshake size={15} aria-hidden="true" />
-              {t.scheduling.departmentLeadershipLabel}
-            </span>
-            {renderRoleList(
-              'sector',
-              sectorRoles.filter((entry) => entry.sector === sector.id),
-            )}
+            <div className="sched-org-dept-body">
+              <div className="sched-org-col">
+                <span className="sched-org-section-label">
+                  <IconHeartHandshake size={15} aria-hidden="true" />
+                  {t.scheduling.departmentLeadershipLabel}
+                </span>
+                {renderRoleList(
+                  'sector',
+                  sectorRoles.filter((entry) => entry.sector === sector.id),
+                )}
+              </div>
+            </div>
           </article>
         ))}
       </div>

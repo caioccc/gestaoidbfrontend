@@ -3457,9 +3457,16 @@ main:has(.scheduling-surface) {
 
 .sched-org-dept-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 20px;
   align-items: start;
+}
+
+@media (max-width: 47.99em) {
+  .sched-org-dept-card {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }
 
 .sched-org-col {
@@ -3470,10 +3477,11 @@ main:has(.scheduling-surface) {
 }
 
 .sched-org-dept-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
+  gap: 6px 20px;
+  align-items: start;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-top: 3px solid var(--line);
   border-radius: var(--r-lg);
@@ -3497,6 +3505,13 @@ main:has(.scheduling-surface) {
   min-width: 0;
   color: inherit;
   text-decoration: none;
+}
+
+.sched-org-sector-head {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  min-width: 0;
 }
 
 .sched-org-dept-link:hover .sched-org-dept-title,
@@ -3539,7 +3554,8 @@ main:has(.scheduling-surface) {
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 6px 20px;
   min-width: 0;
 }
 
@@ -3547,8 +3563,9 @@ main:has(.scheduling-surface) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 3px;
+  flex: 0 1 220px;
+  padding: 0;
   min-width: 0;
 }
 
@@ -3587,25 +3604,26 @@ main:has(.scheduling-surface) {
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px 16px;
 }
 
 .sched-scope-role-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.sched-scope-role-main {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
-  flex: 1 1 140px;
+  max-width: 100%;
+}
+
+.sched-scope-role-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .sched-scope-role-name {
