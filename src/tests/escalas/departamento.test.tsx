@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import {
+  schedulingCollaboratorFixture,
   schedulingDepartmentDetailFixture,
   schedulingOverviewFixture,
   schedulingPendingActivityFixture,
@@ -477,8 +478,8 @@ describe('página do departamento', () => {
       7,
       {
         functions: [
-          { function: 10, is_primary: true },
-          { function: 11, is_primary: false },
+          { function: 10, is_primary: true, in_rotation: true },
+          { function: 11, is_primary: false, in_rotation: true },
         ],
       },
     ));
@@ -734,6 +735,142 @@ describe('página do departamento', () => {
       await screen.findByText(/não está no seu escopo/i),
     ).toBeTruthy();
     expect(screen.queryByText('Culto da Noite Fictício')).toBeNull();
+  });
+
+  it('configura a função para os cultos no modal e mostra o resumo na linha', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      functions: [
+        {
+          id: 10,
+          department: 1,
+          team: 2,
+          name: 'Fotografia',
+          is_active: true,
+          sort_order: 0,
+          used_in_activities: false,
+          default_required_count: 1,
+          rotation_enabled: true,
+        },
+        {
+          id: 11,
+          department: 1,
+          team: null,
+          name: 'Mesa de som',
+          is_active: true,
+          sort_order: 1,
+          used_in_activities: true,
+          default_required_count: 2,
+          rotation_enabled: true,
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+    expect(await screen.findByText('Fotografia')).toBeTruthy();
+    expect(screen.getByTestId('function-rotation-summary-11').textContent)
+      .toBe('Usada nos cultos · 2 pessoas por culto · Rodízio ligado');
+    expect(screen.queryByTestId('function-rotation-summary-10')).toBeNull();
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Editar' })[0],
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Para os cultos')).toBeTruthy();
+    const usedSwitch = within(dialog).getByRole('switch', {
+      name: /usada nos cultos/i,
+    });
+    expect(usedSwitch).toHaveProperty('checked', false);
+    fireEvent.click(usedSwitch);
+    fireEvent.change(
+      within(dialog).getByLabelText(/pessoas necessárias por culto/i),
+      { target: { value: '3' } },
+    );
+    fireEvent.click(within(dialog).getByRole('switch', {
+      name: /rodízio de pessoas/i,
+    }));
+    fireEvent.click(within(dialog).getByRole('button', {
+      name: /salvar função/i,
+    }));
+
+    await waitFor(() => expect(apiMocks.updateFunction).toHaveBeenCalledWith(
+      10,
+      {
+        name: 'Fotografia',
+        team: 2,
+        used_in_activities: true,
+        default_required_count: 3,
+        rotation_enabled: false,
+      },
+    ));
+    expect(await screen.findByText('Função salva.')).toBeTruthy();
+  });
+
+  it('grava Participa do rodízio pelo chip da pessoa preservando os vínculos', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      functions: [
+        {
+          id: 10,
+          department: 1,
+          team: 2,
+          name: 'Fotografia',
+          is_active: true,
+          sort_order: 0,
+          used_in_activities: true,
+          default_required_count: 2,
+          rotation_enabled: true,
+        },
+        {
+          id: 11,
+          department: 1,
+          team: null,
+          name: 'Mesa de som',
+          is_active: true,
+          sort_order: 1,
+          used_in_activities: true,
+          default_required_count: 1,
+          rotation_enabled: false,
+        },
+      ],
+      collaborators: [{
+        ...schedulingCollaboratorFixture,
+        functions: [
+          { function: 10, is_primary: true, in_rotation: true },
+          { function: 11, is_primary: false, in_rotation: false },
+        ],
+      }],
+    });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+    const chips = await screen.findAllByRole('button', {
+      name: 'Participa do rodízio: Pessoa Fictícia',
+    });
+    expect(chips).toHaveLength(1);
+    expect(chips[0].getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Mesa de som')).toBeTruthy();
+    expect(screen.getByText(
+      'Usada nos cultos · 1 pessoa por culto · Rodízio desligado',
+    )).toBeTruthy();
+
+    fireEvent.click(chips[0]);
+    await waitFor(() => expect(apiMocks.updateCollaborator).toHaveBeenCalledWith(
+      7,
+      {
+        functions: [
+          { function: 10, is_primary: true, in_rotation: false },
+          { function: 11, is_primary: false, in_rotation: false },
+        ],
+      },
+    ));
+    expect(
+      await screen.findByText('Rodízio atualizado para Pessoa Fictícia.'),
+    ).toBeTruthy();
+    expect(apiMocks.getDepartment).toHaveBeenCalledTimes(2);
   });
 });
 

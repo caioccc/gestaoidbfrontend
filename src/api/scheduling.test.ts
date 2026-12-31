@@ -140,6 +140,33 @@ describe('cliente de API de escalas', () => {
     );
   });
 
+  it('pede sugestões do rodízio por função no endpoint do contrato', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { items: [] },
+    });
+
+    await schedulingApi.suggestRotation(101, {
+      department: 1,
+      items: [{
+        function: 10,
+        count: 2,
+        exclude_collaborator_ids: [7],
+      }],
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/rotation-suggestions/',
+      {
+        department: 1,
+        items: [{
+          function: 10,
+          count: 2,
+          exclude_collaborator_ids: [7],
+        }],
+      },
+    );
+  });
+
   it('exercita todos os endpoints tipados do contrato', async () => {
     const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
     Object.values(client).forEach((method) => {
@@ -160,6 +187,10 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.reorderActivity(1, [{ kind: 'TEAM', id: 2 }]),
       () => schedulingApi.searchServiceRolePeople(1, 'Ana'),
       () => schedulingApi.useScaleCandidates(1),
+      () => schedulingApi.suggestRotation(1, {
+        department: 1,
+        items: [{ function: 10, count: 2 }],
+      }),
       () => schedulingApi.copyPreview(1),
       () => schedulingApi.copyPreview(1, 2, false),
       () => schedulingApi.copyCandidates(1, '2026-12'),

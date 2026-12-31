@@ -24,6 +24,7 @@ const apiMocks = vi.hoisted(() => ({
   reverseActivityRoles: vi.fn(),
   updateActivity: vi.fn(),
   searchServiceRolePeople: vi.fn(),
+  suggestRotation: vi.fn(),
   copyPreview: vi.fn(),
   copyCandidates: vi.fn(),
   copyScale: vi.fn(),
@@ -86,6 +87,7 @@ vi.mock('../../api/scheduling', () => ({
     reorderActivity: apiMocks.reorderActivity,
     updateActivity: apiMocks.updateActivity,
     searchServiceRolePeople: apiMocks.searchServiceRolePeople,
+    suggestRotation: apiMocks.suggestRotation,
     copyPreview: apiMocks.copyPreview,
     copyCandidates: apiMocks.copyCandidates,
     copyScale: apiMocks.copyScale,
@@ -185,6 +187,7 @@ describe('editor convergente na página da atividade', () => {
       directory: [],
     });
     apiMocks.searchServiceRolePeople.mockResolvedValue([]);
+    apiMocks.suggestRotation.mockResolvedValue({ items: [] });
     apiMocks.reorderActivity.mockResolvedValue({
       activity: 101,
       version: 1,

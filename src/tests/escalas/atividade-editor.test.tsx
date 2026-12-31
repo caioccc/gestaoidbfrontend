@@ -20,6 +20,7 @@ const apiMocks = vi.hoisted(() => ({
   reorderActivityGroups: vi.fn(),
   reorderActivity: vi.fn(),
   searchServiceRolePeople: vi.fn(),
+  suggestRotation: vi.fn(),
   copyScale: vi.fn(),
   copyPreview: vi.fn(),
   copyCandidates: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock('../../api/scheduling', () => ({
     reorderActivityGroups: apiMocks.reorderActivityGroups,
     reorderActivity: apiMocks.reorderActivity,
     searchServiceRolePeople: apiMocks.searchServiceRolePeople,
+    suggestRotation: apiMocks.suggestRotation,
     copyScale: apiMocks.copyScale,
     copyPreview: apiMocks.copyPreview,
     copyCandidates: apiMocks.copyCandidates,
@@ -171,6 +173,7 @@ describe('editor da escala na página da atividade', () => {
       order_items: [],
     });
     apiMocks.searchServiceRolePeople.mockResolvedValue([]);
+    apiMocks.suggestRotation.mockResolvedValue({ items: [] });
     apiMocks.overview.mockResolvedValue({
       month: '2026-12',
       scope: { type: 'department', department: 1 },
