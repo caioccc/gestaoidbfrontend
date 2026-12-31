@@ -617,7 +617,7 @@ export default function DepartmentStructureCard({
                     >
                       <span className="sched-function-person-id">
                         <Avatar
-                          size={28}
+                          size={40}
                           radius="xl"
                           src={person.photo_url || undefined}
                           name={personName}
