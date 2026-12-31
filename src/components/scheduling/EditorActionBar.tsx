@@ -14,6 +14,7 @@ interface EditorActionBarProps {
   publishing: boolean;
   isPublished: boolean;
   canPublish: boolean;
+  showPublish?: boolean;
   onSave: () => void;
   onDiscard: () => void;
   onPublish: () => void;
@@ -29,6 +30,7 @@ export default function EditorActionBar({
   publishing,
   isPublished,
   canPublish,
+  showPublish = true,
   onSave,
   onDiscard,
   onPublish,
@@ -59,7 +61,7 @@ export default function EditorActionBar({
         >
           {t.scheduling.discardAction}
         </Button>
-        {!isPublished ? (
+        {!isPublished && showPublish ? (
           <Button
             variant={publishPrimary ? 'filled' : 'light'}
             onClick={onPublish}

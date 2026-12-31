@@ -8,6 +8,7 @@ import type {
   SchedulingAbsencePayload,
   SchedulingAbsenceResponse,
   SchedulingActivityDetail,
+  SchedulingActivityOrderResponse,
   SchedulingActivityPayload,
   SchedulingCollaborator,
   SchedulingCollaboratorPayload,
@@ -43,6 +44,7 @@ import type {
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScopeParam,
+  SchedulingServiceRolePerson,
   SchedulingSector,
   SchedulingSettings,
   SchedulingTeam,
@@ -186,6 +188,18 @@ export const schedulingApi = {
     post<SchedulingGroupOrderResponse>(
       `${BASE}/activities/${activityId}/group-order/`,
       { teams },
+    ),
+  reorderActivity: (
+    activityId: number,
+    items: Array<{ kind: 'TEAM' | 'SERVICE_ROLE'; id: number }>,
+  ) => post<SchedulingActivityOrderResponse>(
+    `${BASE}/activities/${activityId}/order/`,
+    { items },
+  ),
+  searchServiceRolePeople: (activityId: number, search = '') =>
+    get<SchedulingServiceRolePerson[]>(
+      `${BASE}/service-role-people/`,
+      { activity: activityId, search },
     ),
 
   listDepartments: (params?: { scope?: SchedulingScopeParam }) =>

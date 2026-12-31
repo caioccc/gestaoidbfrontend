@@ -2780,3 +2780,233 @@ main:has(.scheduling-surface) {
     flex: 1 1 auto;
   }
 }
+
+/* Convergência da edição — lista única, função inline e "Adicionar ao culto" */
+.sched-field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.sched-field-error {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--bad);
+}
+
+.sched-moment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sched-moment-row {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sched-moment-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-moment-row-name {
+  font-weight: 650;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.sched-moment-row-sub {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sched-moment-row-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sched-moment-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sched-move-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sched-role-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.sched-role-target {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sched-person-registry-field,
+.sched-person-manual-field,
+.sched-role-responsible {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.sched-person-registry-field .sched-live-search,
+.sched-person-manual-field .mantine-TextInput-root,
+.sched-role-responsible .sched-live-search {
+  width: 100%;
+}
+
+.sched-person-selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sched-role-inline-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-add-to-service {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sched-add-to-service-trigger {
+  width: 100%;
+  justify-content: center;
+}
+
+.sched-add-to-service-panel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sched-add-to-service-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sched-add-to-service-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sched-add-to-service-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sched-add-to-service-row .mantine-TextInput-root {
+  flex: 1 1 auto;
+}
+
+.sched-add-to-service-departments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sched-add-to-service-dept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sched-add-to-service-dept:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.sched-gb-embedded-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sched-editor-department {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sched-editor-department + .sched-editor-department {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.sched-dept-team-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sched-dept-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+@media (max-width: 47.99em) {
+  .sched-moment-row-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .sched-add-to-service-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

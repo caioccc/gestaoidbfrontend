@@ -83,6 +83,8 @@ export interface SchedulingServiceRoleView {
   target_type?: SchedulingServiceRoleTargetType;
   department_name?: string;
   assigned_member_name?: string;
+  assigned_manual_name?: string;
+  member_name?: string;
   member_id?: number | null;
   team_id?: number | null;
   team_name?: string;
@@ -91,6 +93,19 @@ export interface SchedulingServiceRoleView {
   assigned_member_id?: number | null;
   manual_name?: string;
   notes?: string;
+}
+
+export interface SchedulingServiceRolePerson {
+  id: number;
+  name: string;
+  photo_url: string | null;
+  is_visitor: boolean;
+}
+
+export interface SchedulingActivityOrderResponse {
+  activity: number;
+  version: number;
+  order_items: SchedulingOrderItem[];
 }
 
 export interface SchedulingScope {
@@ -308,6 +323,7 @@ export interface SchedulingServiceRole {
   department_name?: string;
   assigned_member?: number | null;
   assigned_member_name?: string;
+  assigned_manual_name?: string;
   manual_name?: string;
   notes?: string;
 }
@@ -426,6 +442,7 @@ export interface SchedulingServiceRolePayload {
   team?: number | null;
   department?: number | null;
   assigned_member?: number | null;
+  assigned_manual_name?: string;
   manual_name?: string;
   notes?: string;
 }

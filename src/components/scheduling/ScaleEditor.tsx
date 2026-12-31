@@ -1,23 +1,44 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import {
   Alert,
-  Badge,
-  Button,
   Card,
   Group,
   Loader,
+  Menu,
   Modal,
   Stack,
   Text,
 } from '@mantine/core';
 import {
-  IconArrowLeft,
+  IconDotsVertical,
+  IconGripVertical,
   IconPlus,
-  IconTrash,
-  IconUserPlus,
-  IconUsers,
 } from '@tabler/icons-react';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
   schedulingApi,
   schedulingListItems,
@@ -32,17 +53,27 @@ import type {
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScaleSection,
-  SchedulingServiceRole,
+  SchedulingServiceRoleView,
 } from '../../types/scheduling';
+import AddToServicePanel from './AddToServicePanel';
 import CollaboratorFormModal from './CollaboratorFormModal';
 import EditorActionBar from './EditorActionBar';
 import EditorContextBar from './EditorContextBar';
-import FunctionChips from './FunctionChips';
 import GroupBlockEditor from './GroupBlockEditor';
+import MomentRow from './MomentRow';
 import NoPeopleOption from './NoPeopleOption';
-import OrderStrip from './OrderStrip';
 import PersonPickerInline from './PersonPickerInline';
 import SchedulingActionToast from './SchedulingActionToast';
+import ServiceRoleInlineEditor from './ServiceRoleInlineEditor';
+import {
+  createServiceRoleDraft,
+  hasRoleTarget,
+  roleTargetSummary,
+  rolesFingerprint,
+  serviceRoleDraftsFromView,
+  serviceRolePayloads,
+  type ServiceRoleDraft,
+} from './serviceRoleDrafts';
 import {
   personOccupiesSlot,
   type EditorGroupAssignment,
@@ -52,14 +83,22 @@ import {
   type EditorSection,
 } from './editorTypes';
 
+export interface ScaleEditorHandle {
+  isDirty: () => boolean;
+  save: () => Promise<boolean>;
+  discard: () => void;
+}
+
 interface ScaleEditorProps {
   activity: SchedulingActivityDetail;
   onSaved?: () => void;
-  /** Destino do "Voltar para a atividade", preservando a origem quando houver. */
-  backHref?: string;
-  /** Vaga aberta vinda do detalhe ("Escalar pessoa") para abrir o seletor. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Navega para o detalhe (toast "Ver atividade" e pós-publicação). */
+  onGoToActivity?: () => void;
+  onPublished?: () => void;
+  /** URL atual para o link de cadastro de funções (`returnTo`). */
+  returnToHref?: string;
   focusPositionId?: number | null;
-  /** Participação com ausência/recusa vinda do detalhe para substituição. */
   replaceParticipationId?: number | null;
 }
 
@@ -82,15 +121,29 @@ interface PickerState {
 type RemoveTarget =
   | { type: 'department'; sectionIndex: number; name: string }
   | { type: 'group'; sectionIndex: number; groupKey: string; name: string }
-  | { type: 'position'; sectionIndex: number; positionKey: string; name: string };
+  | { type: 'position'; sectionIndex: number; positionKey: string; name: string }
+  | { type: 'role'; roleKey: string; name: string };
 
 interface EditorBlock {
+  key: string;
+  sectionIndex: number;
+  department: SchedulingDepartment;
   team: number | null;
   name: string;
   order: number | null;
   positions: EditorPosition[];
   chips: Array<{ id: string; label: string }>;
   groupUnit?: EditorGroupAssignment;
+  ungrouped?: boolean;
+}
+
+interface ResolvedMoment {
+  key: string;
+  kind: 'TEAM' | 'SERVICE_ROLE';
+  teamId: number | null;
+  roleKey: string | null;
+  name: string;
+  order: number;
 }
 
 let keySequence = 0;
@@ -110,6 +163,10 @@ function cloneSections(sections: EditorSection[]): EditorSection[] {
   }));
 }
 
+function cloneRoles(roles: ServiceRoleDraft[]): ServiceRoleDraft[] {
+  return roles.map((role) => ({ ...role }));
+}
+
 function sectionFingerprint(sections: EditorSection[]): string {
   return JSON.stringify(sections.map((section) => ({
     departmentId: section.departmentId,
@@ -126,1441 +183,2317 @@ function sectionFingerprint(sections: EditorSection[]): string {
   })));
 }
 
-function orderFingerprint(items: SchedulingOrderItem[]): string {
-  return items
-    .map((item) => `${item.kind}:${item.team ?? item.service_role}`)
-    .join(',');
+function orderFingerprint(keys: string[]): string {
+  return keys.join(',');
 }
 
-function fallbackOrderItems(data: SchedulingScale): SchedulingOrderItem[] {
-  const items: SchedulingOrderItem[] = [];
-  const seen = new Set<string>();
-  const addTeam = (teamId: number | null | undefined, name: string) => {
-    if (teamId == null) return;
-    const key = `TEAM:${teamId}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    items.push({
-      kind: 'TEAM',
-      team: teamId,
-      service_role: null,
-      name,
-      order: items.length + 1,
-    });
-  };
-  data.sections.forEach((section) => {
-    (section.group_order ?? []).forEach((row) => {
-      addTeam(row.team, row.team_name);
-    });
+function presentTeamIds(sections: EditorSection[]): number[] {
+  const teams: number[] = [];
+  const seen = new Set<number>();
+  sections.forEach((section) => {
     section.positions.forEach((position) => {
-      addTeam(position.team, position.team_name);
+      if (!position.teamId) return;
+      const id = Number(position.teamId);
+      if (!seen.has(id)) {
+        seen.add(id);
+        teams.push(id);
+      }
     });
-    (section.group_assignments ?? []).forEach((assignment) => {
-      addTeam(assignment.team, assignment.team_name);
-    });
-  });
-  const roles = [...(data.service_roles ?? [])]
-    .filter((role) => role.in_worship_order !== false)
-    .sort((left, right) => {
-    const leftOrder = left.presentation_order
-      ?? left.sort_order ?? Number.MAX_SAFE_INTEGER;
-    const rightOrder = right.presentation_order
-      ?? right.sort_order ?? Number.MAX_SAFE_INTEGER;
-    return leftOrder - rightOrder || (left.id ?? 0) - (right.id ?? 0);
-  });
-  roles.forEach((role) => {
-    if (role.id == null) return;
-    const key = `SERVICE_ROLE:${role.id}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    items.push({
-      kind: 'SERVICE_ROLE',
-      team: null,
-      service_role: role.id,
-      name: role.name,
-      order: items.length + 1,
+    section.groupAssignments.forEach((group) => {
+      const id = Number(group.teamId);
+      if (!seen.has(id)) {
+        seen.add(id);
+        teams.push(id);
+      }
     });
   });
-  return items.map((item, index) => ({ ...item, order: index + 1 }));
+  return teams;
 }
 
-
-/**
- * Editor de escala por toque: a escala aparece como ela é (grupos em ordem,
- * vagas em linhas, vaga → pessoa) e se edita com toques, sem formulário de
- * função/grupo/vagas/pessoas. Preserva as regras de negócio existentes.
- */
-export default function ScaleEditor({
-  activity,
-  onSaved,
-  backHref,
-  focusPositionId,
-  replaceParticipationId,
-}: ScaleEditorProps) {
-  const { t } = useLanguage();
-  const isScaleCoordinator = Boolean(activity.can_manage_all_scale);
-  const [scale, setScale] = useState<SchedulingScale | null>(null);
-  const [departments, setDepartments] = useState<SchedulingDepartment[]>([]);
-  const [sections, setSections] = useState<EditorSection[]>([]);
-  const [savedSections, setSavedSections] = useState<EditorSection[]>([]);
-  const [baseline, setBaseline] = useState('');
-  const [orderItems, setOrderItems] = useState<SchedulingOrderItem[]>([]);
-  const [savedOrderItems, setSavedOrderItems] = useState<SchedulingOrderItem[]>(
-    [],
-  );
-  const [orderBaseline, setOrderBaseline] = useState('');
-  const [candidates, setCandidates] = useState<
-    Record<number, SchedulingCandidateCollaborator[]>
-  >({});
-  const [picker, setPicker] = useState<PickerState | null>(null);
-  const focusHandledRef = useRef(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
-  const [error, setError] = useState('');
-  const [errorCode, setErrorCode] = useState('');
-  const [savedMessage, setSavedMessage] = useState('');
-  const [publishWarnings, setPublishWarnings] = useState<string[]>([]);
-  const [publishOpen, setPublishOpen] = useState(false);
-  const [dismantleConfirmOpen, setDismantleConfirmOpen] = useState(false);
-  const [collaboratorDepartment, setCollaboratorDepartment] =
-    useState<SchedulingDepartment | null>(null);
-  const departmentMap = useMemo(() => {
-    const map = new Map<number, SchedulingDepartment>();
-    departments.forEach((department) => map.set(department.id, department));
-    return map;
-  }, [departments]);
-  const activityServiceRoles = useMemo<SchedulingServiceRole[]>(() => (
-    (activity.service_roles ?? []).map((role) => ({
-      id: role.id,
-      name: role.name,
-      in_worship_order: role.in_worship_order,
-      presentation_order: role.presentation_order ?? null,
-      member: role.member_id ?? null,
-      team: role.team_id ?? null,
-      team_name: role.team_name,
-      department: role.department_id ?? null,
-      assigned_member: role.assigned_member_id ?? null,
-      manual_name: role.manual_name,
-      notes: role.notes,
-    }))
-  ), [activity.service_roles]);
-  const hasServiceRoles = activityServiceRoles.length > 0
-    || (scale?.service_roles?.length ?? 0) > 0;
-  const isEmptyList = sections.length === 0 && !hasServiceRoles;
-
-  const resolvedOrderItems = useMemo<SchedulingOrderItem[]>(() => {
-    const teamNames = new Map<number, string>();
-    departments.forEach((department) => {
-      (department.teams ?? []).forEach((team) => {
-        teamNames.set(team.id, team.name);
-      });
-    });
-    const presentTeams = new Set<number>();
-    sections.forEach((section) => {
-      section.positions.forEach((position) => {
-        if (position.teamId) {
-          const teamId = Number(position.teamId);
-          presentTeams.add(teamId);
-          if (position.teamName && !teamNames.has(teamId)) {
-            teamNames.set(teamId, position.teamName);
-          }
-        }
-      });
-      section.groupAssignments.forEach((assignment) => {
-        presentTeams.add(Number(assignment.teamId));
-      });
-    });
-    const availableServiceRoles = (
-      scale?.service_roles?.length
-        ? scale.service_roles
-        : activityServiceRoles
-    );
-    const roles = availableServiceRoles.filter(
-      (role) => role.in_worship_order !== false,
-    );
-    const roleNames = new Map<number, string>();
-    const presentRoles = new Set<number>();
-    roles.forEach((role) => {
-      if (role.id != null) {
-        roleNames.set(role.id, role.name);
-        presentRoles.add(role.id);
-      }
-    });
-    const items: SchedulingOrderItem[] = [];
-    const seen = new Set<string>();
-    const push = (item: SchedulingOrderItem) => {
-      const key = `${item.kind}:${item.team ?? item.service_role}`;
-      if (seen.has(key)) return;
+function resolveOrderedKeys(
+  sections: EditorSection[],
+  roles: ServiceRoleDraft[],
+  orderKeys: string[],
+): string[] {
+  const teams = presentTeamIds(sections);
+  const inOrderRoles = roles.filter((role) => role.inWorshipOrder);
+  const valid = new Set<string>();
+  teams.forEach((id) => valid.add(`TEAM:${id}`));
+  inOrderRoles.forEach((role) => valid.add(`ROLE:${role.key}`));
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  orderKeys.forEach((key) => {
+    if (valid.has(key) && !seen.has(key)) {
       seen.add(key);
-      items.push({ ...item, order: items.length + 1 });
-    };
-    orderItems.forEach((item) => {
-      if (
-        item.kind === 'TEAM'
-        && item.team != null
-        && presentTeams.has(item.team)
-      ) {
-        push({
-          ...item,
-          name: teamNames.get(item.team) ?? item.name,
-        });
-      } else if (
-        item.kind === 'SERVICE_ROLE'
-        && item.service_role != null
-        && presentRoles.has(item.service_role)
-      ) {
-        push({
-          ...item,
-          name: roleNames.get(item.service_role) ?? item.name,
-        });
-      }
-    });
-    presentTeams.forEach((teamId) => {
-      push({
-        kind: 'TEAM',
-        team: teamId,
-        service_role: null,
-        name: teamNames.get(teamId) ?? String(teamId),
-        order: items.length + 1,
-      });
-    });
-    roles.forEach((role) => {
-      if (role.id == null) return;
-      push({
-        kind: 'SERVICE_ROLE',
-        team: null,
-        service_role: role.id,
-        name: role.name,
-        order: items.length + 1,
-      });
-    });
-    return items;
-  }, [orderItems, sections, departments, scale, activityServiceRoles]);
+      ordered.push(key);
+    }
+  });
+  teams.forEach((id) => {
+    const key = `TEAM:${id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(key);
+    }
+  });
+  inOrderRoles.forEach((role) => {
+    const key = `ROLE:${role.key}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(key);
+    }
+  });
+  return ordered;
+}
 
-  const manageableIds = useMemo(
-    () => new Set(
-      isScaleCoordinator
-        ? departments.map((department) => department.id)
-        : departments
-          .filter(
-            (department) => department.can_manage
-              || (department.managed_team_ids?.length ?? 0) > 0,
-          )
-          .map((department) => department.id),
-    ),
-    [departments, isScaleCoordinator],
-  );
+function mapOrderKeysFromResponse(
+  orderItems: SchedulingOrderItem[] | undefined,
+  roles: ServiceRoleDraft[],
+): string[] {
+  const roleKeyById = new Map<number, string>();
+  roles.forEach((role) => {
+    if (role.id != null) roleKeyById.set(role.id, role.key);
+  });
+  const keys: string[] = [];
+  (orderItems ?? []).forEach((item) => {
+    if (item.kind === 'TEAM' && item.team != null) {
+      keys.push(`TEAM:${item.team}`);
+    } else if (item.kind === 'SERVICE_ROLE' && item.service_role != null) {
+      const roleKey = roleKeyById.get(item.service_role);
+      if (roleKey) keys.push(`ROLE:${roleKey}`);
+    }
+  });
+  return keys;
+}
 
-  const loadCandidateRows = (departmentIds: number[]) => {
-    departmentIds.forEach((departmentId) => {
-      schedulingApi
-        .searchCandidates(departmentId)
-        .then((data) => {
-          setCandidates((current) => ({
-            ...current,
-            [departmentId]: data.collaborators,
-          }));
-        })
-        .catch(() => {
-          setCandidates((current) => ({ ...current, [departmentId]: [] }));
-        });
-    });
-  };
-
-  const mapSectionData = (section: SchedulingScaleSection): EditorSection => {
-    const departmentAssignments = section.department_assignments ?? [];
+function mergeSavedRoles(
+  drafts: ServiceRoleDraft[],
+  saved: SchedulingServiceRoleView[],
+): ServiceRoleDraft[] {
+  const savedById = new Map<number, SchedulingServiceRoleView>();
+  saved.forEach((role) => savedById.set(role.id, role));
+  const usedIds = new Set<number>();
+  const withIds = drafts.map((draft) => {
+    if (draft.id == null) return draft;
+    const match = savedById.get(draft.id);
+    if (!match) return draft;
+    usedIds.add(match.id);
     return {
-      departmentId: section.department,
-      notes: section.notes,
-      positions: section.positions.map((position) => ({
-        key: nextKey('position'),
-        id: position.id,
-        functionId: String(position.function),
-        functionName: position.function_name,
-        teamId: position.team ? String(position.team) : null,
-        teamName: position.team_name,
-        requiredCount: position.required_count,
-        collaborators: position.participations.map((participation) => ({
-          id: String(participation.collaborator),
-          participationId: participation.id,
-          name: participation.collaborator_name,
-          status: participation.status,
-          replacesName: participation.replaces_name || undefined,
-        })),
-      })),
-      groupAssignments: (section.group_assignments ?? [])
-        .filter((assignment) => assignment.team != null)
-        .map((assignment) => ({
-          key: nextKey('group'),
-          id: assignment.id,
-          teamId: String(assignment.team),
-          status: assignment.status,
-        })),
-      departmentAssignment: departmentAssignments.length > 0,
-      departmentAssignmentStatus: departmentAssignments[0]?.status ?? null,
+      ...draft,
+      displayPerson: match.person ?? draft.displayPerson,
+      isVisitor: Boolean(match.is_visitor ?? draft.isVisitor),
+      memberName: match.member_name || draft.memberName,
+      teamName: match.team_name || draft.teamName,
+      departmentName: match.department_name || draft.departmentName,
+      assignedMemberName: match.assigned_member_name
+        || draft.assignedMemberName,
+      assignedManualName: match.assigned_manual_name
+        || draft.assignedManualName,
     };
-  };
-
-  const applyScale = (data: SchedulingScale) => {
-    const mapped = data.sections.map(mapSectionData);
-    setScale(data);
-    setSections(mapped);
-    setSavedSections(cloneSections(mapped));
-    setBaseline(sectionFingerprint(mapped));
-    let focusPicker: PickerState | null = null;
-    if (!focusHandledRef.current && focusPositionId != null) {
-      focusHandledRef.current = true;
-      mapped.some((section, sectionIndex) => {
-        const position = section.positions.find(
-          (item) => item.id === focusPositionId,
-        );
-        if (!position) return false;
-        const activeCount = position.collaborators.filter(
-          personOccupiesSlot,
-        ).length;
-        if (activeCount >= position.requiredCount) return false;
-        const target = replaceParticipationId != null
-          ? position.collaborators.find(
-            (item) => item.participationId === replaceParticipationId,
-          )
-          : undefined;
-        focusPicker = {
-          sectionIndex,
-          positionKey: position.key,
-          showAll: false,
-          search: '',
-          replacePersonId: target ? target.id : null,
-        };
-        return true;
-      });
-    }
-    setPicker(focusPicker);
-    const normalizedOrder = (
-      data.order_items && data.order_items.length > 0
-        ? data.order_items
-        : fallbackOrderItems(data)
-    ).map((item, index) => ({ ...item, order: index + 1 }));
-    setOrderItems(normalizedOrder);
-    setSavedOrderItems(normalizedOrder.map((item) => ({ ...item })));
-    setOrderBaseline(orderFingerprint(normalizedOrder));
-    const departmentIds = data.sections.map(
-      (section) => section.department,
+  });
+  const unmatched = saved.filter((role) => !usedIds.has(role.id));
+  return withIds.map((draft) => {
+    if (draft.id != null) return draft;
+    const name = draft.name.trim();
+    const index = unmatched.findIndex(
+      (role) => role.name.trim() === name && !usedIds.has(role.id),
     );
-    if (departmentIds.length > 0) {
-      loadCandidateRows(departmentIds);
-    }
-  };
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    Promise.all([
-      schedulingApi.getScale(activity.id),
-      schedulingApi.listDepartments(),
-    ])
-      .then(async ([scaleData, departmentData]) => {
-        if (!active) return;
-        const list = schedulingListItems(departmentData)
-          .filter(
-            (department) => isScaleCoordinator
-              || department.can_manage
-              || (department.managed_team_ids?.length ?? 0) > 0,
-          );
-        const details = await Promise.all(
-          list.map((department) => schedulingApi.getDepartment(department.id)),
-        );
-        if (!active) return;
-        setDepartments(details);
-        const manageable = new Set(
-          details.map((department) => department.id),
-        );
-        if (scaleData.sections.some(
-          (section) => manageable.has(section.department),
-        )) {
-          applyScale({
-            ...scaleData,
-            sections: scaleData.sections.filter(
-              (section) => manageable.has(section.department),
-            ),
-          });
-        } else {
-          const fromActivity: EditorSection[] = activity.departments
-            .filter((department) => manageable.has(department.id))
-            .map((department) => ({
-              departmentId: department.id,
-              notes: '',
-              positions: [],
-              groupAssignments: [],
-              departmentAssignment: false,
-              departmentAssignmentStatus: null,
-            }));
-          const initialScale = {
-            ...scaleData,
-            service_roles: scaleData.service_roles?.length
-              ? scaleData.service_roles
-              : activityServiceRoles,
-            order_items: scaleData.order_items?.length
-              ? scaleData.order_items
-              : (activity.order_items ?? []),
-          };
-          setScale(initialScale);
-          setSections(fromActivity);
-          setSavedSections(cloneSections(fromActivity));
-          setBaseline(sectionFingerprint(fromActivity));
-          const initialOrder = fallbackOrderItems({
-            ...initialScale,
-            sections: [],
-          });
-          setOrderItems(initialOrder);
-          setSavedOrderItems(initialOrder.map((item) => ({ ...item })));
-          setOrderBaseline(orderFingerprint(initialOrder));
-          if (fromActivity.length > 0) {
-            loadCandidateRows(
-              fromActivity.map((section) => section.departmentId),
-            );
-          }
-        }
-      })
-      .catch((loadError) => {
-        if (!active) return;
-        setError(toSchedulingApiError(loadError).detail);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+    if (index < 0) return draft;
+    const match = unmatched[index];
+    usedIds.add(match.id);
+    return {
+      ...draft,
+      id: match.id,
+      displayPerson: match.person ?? draft.displayPerson,
+      isVisitor: Boolean(match.is_visitor ?? draft.isVisitor),
+      memberName: match.member_name || draft.memberName,
+      teamName: match.team_name || draft.teamName,
+      departmentName: match.department_name || draft.departmentName,
+      assignedMemberName: match.assigned_member_name
+        || draft.assignedMemberName,
+      assignedManualName: match.assigned_manual_name
+        || draft.assignedManualName,
     };
-    // O editor é recarregado somente ao trocar de atividade.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activity.id]);
+  });
+}
 
-  const updateSection = (
-    index: number,
-    updater: (section: EditorSection) => EditorSection,
-  ) => {
-    setSections((current) => current.map((section, sectionIndex) => (
-      sectionIndex === index ? updater(section) : section
-    )));
+interface SortableRowProps {
+  id: string;
+  disabled: boolean;
+  dragLabel: string;
+  children: (
+    dragHandle: React.ReactNode,
+    setNodeRef: (node: HTMLElement | null) => void,
+    style: React.CSSProperties,
+  ) => React.ReactNode;
+}
+
+function SortableRow({
+  id,
+  disabled,
+  dragLabel,
+  children,
+}: SortableRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id, disabled });
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
   };
+  const dragHandle = disabled ? null : (
+    <button
+      type="button"
+      className="sched-btn sched-btn--ghost sched-btn--icon sched-btn--sm"
+      {...attributes}
+      {...(listeners ?? {})}
+      aria-label={dragLabel}
+      style={{ minHeight: 48, minWidth: 48 }}
+    >
+      <IconGripVertical size={16} aria-hidden="true" />
+    </button>
+  );
+  return <>{children(dragHandle, setNodeRef, style)}</>;
+}
 
-  const updatePosition = (
-    sectionIndex: number,
-    positionKey: string,
-    updater: (position: EditorPosition) => EditorPosition,
-  ) => {
-    updateSection(sectionIndex, (section) => ({
-      ...section,
-      positions: section.positions.map((position) => (
-        position.key === positionKey ? updater(position) : position
+const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
+  function ScaleEditor({
+    activity,
+    onSaved,
+    onDirtyChange,
+    onGoToActivity,
+    onPublished,
+    returnToHref,
+    focusPositionId,
+    replaceParticipationId,
+  }, ref) {
+    const { t } = useLanguage();
+    const isScaleCoordinator = Boolean(activity.can_manage_all_scale);
+    const canManageScale = Boolean(activity.can_manage_scale);
+    const canManageRoles = Boolean(activity.can_manage_service_roles);
+
+    const [scale, setScale] = useState<SchedulingScale | null>(null);
+    const [departments, setDepartments] = useState<SchedulingDepartment[]>([]);
+    const [manageableIds, setManageableIds] = useState<Set<number>>(
+      new Set(),
+    );
+    const [sections, setSections] = useState<EditorSection[]>([]);
+    const [savedSections, setSavedSections] = useState<EditorSection[]>([]);
+    const [baseline, setBaseline] = useState('');
+    const [orderKeys, setOrderKeys] = useState<string[]>([]);
+    const [savedOrderKeys, setSavedOrderKeys] = useState<string[]>([]);
+    const [orderBaseline, setOrderBaseline] = useState('');
+    const [roleDrafts, setRoleDrafts] = useState<ServiceRoleDraft[]>([]);
+    const [savedRoleDrafts, setSavedRoleDrafts] = useState<ServiceRoleDraft[]>(
+      [],
+    );
+    const [rolesBaseline, setRolesBaseline] = useState('');
+    const [expandedRoleKey, setExpandedRoleKey] = useState<string | null>(
+      null,
+    );
+    const [roleErrors, setRoleErrors] = useState<Record<string, string>>({});
+    const [addPanelOpen, setAddPanelOpen] = useState(false);
+    const [announcement, setAnnouncement] = useState('');
+    const [orderError, setOrderError] = useState('');
+    const [candidates, setCandidates] = useState<
+      Record<number, SchedulingCandidateCollaborator[]>
+    >({});
+    const [picker, setPicker] = useState<PickerState | null>(null);
+    const focusHandledRef = useRef(false);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [publishing, setPublishing] = useState(false);
+    const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
+    const [error, setError] = useState('');
+    const [errorCode, setErrorCode] = useState('');
+    const [savedMessage, setSavedMessage] = useState('');
+    const [publishWarnings, setPublishWarnings] = useState<string[]>([]);
+    const [publishOpen, setPublishOpen] = useState(false);
+    const [dismantleConfirmOpen, setDismantleConfirmOpen] = useState(false);
+    const [collaboratorDepartment, setCollaboratorDepartment] =
+      useState<SchedulingDepartment | null>(null);
+    const canReorder = Boolean(
+      activity.can_reorder_groups ?? scale?.can_reorder_groups ?? false,
+    );
+
+    const departmentMap = useMemo(() => {
+      const map = new Map<number, SchedulingDepartment>();
+      departments.forEach((department) => map.set(department.id, department));
+      return map;
+    }, [departments]);
+
+    const manageableDepartments = useMemo(
+      () => departments.filter((department) => (
+        manageableIds.has(department.id)
       )),
-    }));
-  };
-
-  const addSection = (departmentId: string | null) => {
-    if (!departmentId) return;
-    const numericId = Number(departmentId);
-    if (sections.some((section) => section.departmentId === numericId)) {
-      return;
-    }
-    setSections((current) => [
-      ...current,
-      {
-        departmentId: numericId,
-        notes: '',
-        positions: [],
-        groupAssignments: [],
-        departmentAssignment: false,
-        departmentAssignmentStatus: null,
-      },
-    ]);
-    loadCandidateRows([numericId]);
-  };
-
-  const addVacancy = (sectionIndex: number, functionId: string) => {
-    const section = sections[sectionIndex];
-    const department = departmentMap.get(section.departmentId);
-    const fn = (department?.functions ?? []).find(
-      (item) => String(item.id) === functionId,
+      [departments, manageableIds],
     );
-    if (!fn) return;
-    updateSection(sectionIndex, (current) => {
-      const existing = current.positions.find(
-        (position) => position.functionId === functionId,
+
+    const loadCandidateRows = (departmentIds: number[]) => {
+      departmentIds.forEach((departmentId) => {
+        schedulingApi
+          .searchCandidates(departmentId)
+          .then((data) => {
+            setCandidates((current) => ({
+              ...current,
+              [departmentId]: data.collaborators,
+            }));
+          })
+          .catch(() => {
+            setCandidates((current) => ({
+              ...current,
+              [departmentId]: [],
+            }));
+          });
+      });
+    };
+
+    const mapSectionData = (
+      section: SchedulingScaleSection,
+    ): EditorSection => {
+      const departmentAssignments = section.department_assignments ?? [];
+      return {
+        departmentId: section.department,
+        notes: section.notes,
+        positions: section.positions.map((position) => ({
+          key: nextKey('position'),
+          id: position.id,
+          functionId: String(position.function),
+          functionName: position.function_name,
+          teamId: position.team ? String(position.team) : null,
+          teamName: position.team_name,
+          requiredCount: position.required_count,
+          collaborators: position.participations.map((participation) => ({
+            id: String(participation.collaborator),
+            participationId: participation.id,
+            name: participation.collaborator_name,
+            status: participation.status,
+            replacesName: participation.replaces_name || undefined,
+          })),
+        })),
+        groupAssignments: (section.group_assignments ?? [])
+          .filter((assignment) => assignment.team != null)
+          .map((assignment) => ({
+            key: nextKey('group'),
+            id: assignment.id,
+            teamId: String(assignment.team),
+            status: assignment.status,
+          })),
+        departmentAssignment: departmentAssignments.length > 0,
+        departmentAssignmentStatus:
+          departmentAssignments[0]?.status ?? null,
+      };
+    };
+
+    const applyLoadedState = (
+      scaleData: SchedulingScale,
+      allDepartments: SchedulingDepartment[],
+      manageable: Set<number>,
+      filteredScaleSections: SchedulingScaleSection[],
+      initialSections: EditorSection[],
+      drafts: ServiceRoleDraft[],
+      initialOrderKeys: string[],
+    ) => {
+      const mapped = initialSections;
+      setScale({
+        ...scaleData,
+        sections: filteredScaleSections,
+        service_roles: scaleData.service_roles,
+      });
+      setDepartments(allDepartments);
+      setManageableIds(manageable);
+      setSections(mapped);
+      setSavedSections(cloneSections(mapped));
+      setBaseline(sectionFingerprint(mapped));
+      setRoleDrafts(drafts);
+      setSavedRoleDrafts(cloneRoles(drafts));
+      setRolesBaseline(rolesFingerprint(drafts));
+      const resolvedKeys = resolveOrderedKeys(
+        mapped, drafts, initialOrderKeys,
       );
-      if (existing) {
+      setOrderKeys(resolvedKeys);
+      setSavedOrderKeys([...resolvedKeys]);
+      setOrderBaseline(orderFingerprint(resolvedKeys));
+      let focusPicker: PickerState | null = null;
+      if (!focusHandledRef.current && focusPositionId != null) {
+        focusHandledRef.current = true;
+        mapped.some((section, sectionIndex) => {
+          const position = section.positions.find(
+            (item) => item.id === focusPositionId,
+          );
+          if (!position) return false;
+          const activeCount = position.collaborators.filter(
+            personOccupiesSlot,
+          ).length;
+          if (activeCount >= position.requiredCount) return false;
+          const target = replaceParticipationId != null
+            ? position.collaborators.find(
+              (item) => item.participationId === replaceParticipationId,
+            )
+            : undefined;
+          focusPicker = {
+            sectionIndex,
+            positionKey: position.key,
+            showAll: false,
+            search: '',
+            replacePersonId: target ? target.id : null,
+          };
+          return true;
+        });
+      }
+      setPicker(focusPicker);
+      const departmentIds = Array.from(
+        new Set(mapped.map((section) => section.departmentId)),
+      );
+      if (departmentIds.length > 0) loadCandidateRows(departmentIds);
+    };
+
+    const applySavedScale = (
+      data: SchedulingScale,
+      currentDrafts: ServiceRoleDraft[],
+    ) => {
+      const filteredScaleSections = canManageScale
+        ? data.sections.filter((section) => manageableIds.has(section.department))
+        : data.sections;
+      const mapped = filteredScaleSections.map(mapSectionData);
+      setScale({
+        ...data,
+        sections: filteredScaleSections,
+        service_roles: data.service_roles,
+      });
+      setSections(mapped);
+      setSavedSections(cloneSections(mapped));
+      setBaseline(sectionFingerprint(mapped));
+      const mappedOrder = mapOrderKeysFromResponse(
+        data.order_items, currentDrafts,
+      );
+      const resolvedKeys = resolveOrderedKeys(
+        mapped, currentDrafts, mappedOrder,
+      );
+      setOrderKeys(resolvedKeys);
+      setSavedOrderKeys([...resolvedKeys]);
+      setOrderBaseline(orderFingerprint(resolvedKeys));
+      setRoleDrafts(currentDrafts);
+      setSavedRoleDrafts(cloneRoles(currentDrafts));
+      setRolesBaseline(rolesFingerprint(currentDrafts));
+      const departmentIds = Array.from(
+        new Set(mapped.map((section) => section.departmentId)),
+      );
+      if (departmentIds.length > 0) loadCandidateRows(departmentIds);
+    };
+
+    useEffect(() => {
+      let active = true;
+      setLoading(true);
+      setError('');
+      Promise.all([
+        schedulingApi.getScale(activity.id),
+        schedulingApi.listDepartments(),
+      ])
+        .then(async ([scaleData, departmentData]) => {
+          if (!active) return;
+          const summaries = schedulingListItems(departmentData);
+          const details = await Promise.all(
+            summaries.map((department) => (
+              schedulingApi.getDepartment(department.id)
+            )),
+          );
+          if (!active) return;
+          const manageable = new Set(
+            canManageScale
+              ? details
+                .filter((department) => (
+                  isScaleCoordinator
+                  || department.can_manage
+                  || (department.managed_team_ids?.length ?? 0) > 0
+                ))
+                .map((department) => department.id)
+              : [],
+          );
+          const scaleSectionsAll = scaleData.sections ?? [];
+          const manageableSections = scaleSectionsAll.filter(
+            (section) => manageable.has(section.department),
+          );
+          let initialSections: EditorSection[];
+          if (!canManageScale) {
+            initialSections = scaleSectionsAll.map(mapSectionData);
+          } else if (manageableSections.length > 0) {
+            initialSections = manageableSections.map(mapSectionData);
+          } else {
+            initialSections = activity.departments
+              .filter((department) => manageable.has(department.id))
+              .map((department) => ({
+                departmentId: department.id,
+                notes: '',
+                positions: [],
+                groupAssignments: [],
+                departmentAssignment: false,
+                departmentAssignmentStatus: null,
+              }));
+          }
+          const sourceRoles: SchedulingServiceRoleView[] = (
+            activity.service_roles && activity.service_roles.length > 0
+              ? activity.service_roles
+              : (scaleData.service_roles ?? []).map((role) => ({
+                id: role.id ?? 0,
+                name: role.name,
+                person: role.member_name
+                  || role.team_name
+                  || role.department_name
+                  || role.manual_name
+                  || role.assigned_member_name
+                  || '',
+                target_type: role.member
+                  ? 'MEMBER'
+                  : role.team
+                    ? 'TEAM'
+                    : role.department
+                      ? 'DEPARTMENT'
+                      : 'MANUAL',
+                in_worship_order: role.in_worship_order,
+                member_id: role.member,
+                member_name: role.member_name,
+                team_id: role.team,
+                team_name: role.team_name,
+                department_id: role.department,
+                department_name: role.department_name,
+                assigned_member_id: role.assigned_member,
+                assigned_member_name: role.assigned_member_name,
+                assigned_manual_name: role.assigned_manual_name,
+                manual_name: role.manual_name,
+                notes: role.notes,
+              }))
+          );
+          const drafts = serviceRoleDraftsFromView(sourceRoles);
+          const mappedOrder = mapOrderKeysFromResponse(
+            scaleData.order_items, drafts,
+          );
+          applyLoadedState(
+            scaleData, details, manageable,
+            canManageScale ? manageableSections : scaleSectionsAll,
+            initialSections, drafts, mappedOrder,
+          );
+        })
+        .catch((loadError) => {
+          if (!active) return;
+          setError(toSchedulingApiError(loadError).detail);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+      // O editor é recarregado somente ao trocar de atividade.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activity.id]);
+
+    const resolvedMoments = useMemo<ResolvedMoment[]>(() => {
+      const teamNames = new Map<number, string>();
+      departments.forEach((department) => {
+        (department.teams ?? []).forEach((team) => {
+          teamNames.set(team.id, team.name);
+        });
+      });
+      sections.forEach((section) => {
+        section.positions.forEach((position) => {
+          if (position.teamId && position.teamName) {
+            const id = Number(position.teamId);
+            if (!teamNames.has(id)) teamNames.set(id, position.teamName);
+          }
+        });
+      });
+      const keys = resolveOrderedKeys(sections, roleDrafts, orderKeys);
+      return keys.map((key, index) => {
+        if (key.startsWith('TEAM:')) {
+          const teamId = Number(key.slice(5));
+          return {
+            key,
+            kind: 'TEAM' as const,
+            teamId,
+            roleKey: null,
+            name: teamNames.get(teamId) ?? String(teamId),
+            order: index + 1,
+          };
+        }
+        const roleKey = key.slice(5);
+        const draft = roleDrafts.find((role) => role.key === roleKey);
         return {
-          ...current,
-          positions: current.positions.map((position) => (
-            position.key === existing.key
-              ? { ...position, requiredCount: position.requiredCount + 1 }
-              : position
-          )),
+          key,
+          kind: 'SERVICE_ROLE' as const,
+          teamId: null,
+          roleKey,
+          name: draft?.name.trim() || t.scheduling.serviceRoleName,
+          order: index + 1,
         };
+      });
+    }, [sections, roleDrafts, orderKeys, departments, t]);
+
+    const resolvedKeys = resolvedMoments.map((moment) => moment.key);
+    const momentOrderByKey = useMemo(() => {
+      const map = new Map<string, number>();
+      resolvedMoments.forEach((moment) => map.set(moment.key, moment.order));
+      return map;
+    }, [resolvedMoments]);
+
+    const blocksByKey = useMemo(() => {
+      const map = new Map<string, EditorBlock>();
+      sections.forEach((section, sectionIndex) => {
+        const department = departmentMap.get(section.departmentId);
+        if (!department) return;
+        const deptCanManageAll = Boolean(department.can_manage)
+          || isScaleCoordinator;
+        const managedTeamIds = new Set(department.managed_team_ids ?? []);
+        const activeChipFunctions = (department.functions ?? []).filter(
+          (fn) => (
+            fn.is_active
+            && (
+              deptCanManageAll
+              || (fn.team != null && managedTeamIds.has(fn.team))
+            )
+          ),
+        );
+        const teamNameById = new Map<number, string>();
+        (department.teams ?? []).forEach((team) => {
+          teamNameById.set(team.id, team.name);
+        });
+        const teamIds = new Set<number>();
+        section.positions.forEach((position) => {
+          if (position.teamId) teamIds.add(Number(position.teamId));
+        });
+        section.groupAssignments.forEach((assignment) => {
+          teamIds.add(Number(assignment.teamId));
+        });
+        activeChipFunctions.forEach((fn) => {
+          if (fn.team != null) teamIds.add(fn.team);
+        });
+        const orderedTeamIds = Array.from(teamIds).sort((left, right) => {
+          const orderLeft = momentOrderByKey.get(`TEAM:${left}`) ?? 9999;
+          const orderRight = momentOrderByKey.get(`TEAM:${right}`) ?? 9999;
+          return orderLeft - orderRight
+            || (teamNameById.get(left) ?? String(left))
+              .localeCompare(teamNameById.get(right) ?? String(right));
+        });
+        orderedTeamIds.forEach((teamId) => {
+          const key = `TEAM:${teamId}`;
+          const name = teamNameById.get(teamId)
+            ?? section.positions.find(
+              (position) => position.teamId === String(teamId),
+            )?.teamName
+            ?? String(teamId);
+          map.set(key, {
+            key,
+            sectionIndex,
+            department,
+            team: teamId,
+            name,
+            order: momentOrderByKey.get(key) ?? null,
+            positions: section.positions.filter(
+              (position) => position.teamId === String(teamId),
+            ),
+            chips: activeChipFunctions
+              .filter((fn) => fn.team === teamId)
+              .map((fn) => ({ id: String(fn.id), label: fn.name })),
+            groupUnit: section.groupAssignments.find(
+              (group) => group.teamId === String(teamId),
+            ),
+          });
+        });
+        const ungroupedPositions = section.positions.filter(
+          (position) => !position.teamId,
+        );
+        const ungroupedChips = activeChipFunctions
+          .filter((fn) => fn.team == null)
+          .map((fn) => ({ id: String(fn.id), label: fn.name }));
+        if (ungroupedPositions.length > 0 || ungroupedChips.length > 0) {
+          map.set(`UNGROUPED:${section.departmentId}`, {
+            key: `UNGROUPED:${section.departmentId}`,
+            sectionIndex,
+            department,
+            team: null,
+            name: t.scheduling.teamOptional,
+            order: null,
+            positions: ungroupedPositions,
+            chips: ungroupedChips,
+            ungrouped: true,
+          });
+        }
+      });
+      return map;
+    }, [
+      sections, departmentMap, isScaleCoordinator, momentOrderByKey, t,
+    ]);
+
+    const firstMomentKeyByDept = useMemo(() => {
+      const map = new Map<number, string>();
+      resolvedMoments.forEach((moment) => {
+        if (moment.kind !== 'TEAM' || moment.teamId == null) return;
+        const block = blocksByKey.get(moment.key);
+        if (!block) return;
+        if (!map.has(block.department.id)) {
+          map.set(block.department.id, moment.key);
+        }
+      });
+      return map;
+    }, [resolvedMoments, blocksByKey]);
+
+    const hasServiceRoles = roleDrafts.length > 0;
+    const isEmptyList = sections.length === 0 && !hasServiceRoles;
+    const isPublished = scale?.status === 'PUBLISHED';
+    const scaleDirty = canManageScale && (
+      sectionFingerprint(sections) !== baseline
+      || orderFingerprint(resolvedKeys) !== orderBaseline
+    );
+    const rolesDirty = canManageRoles
+      && rolesFingerprint(roleDrafts) !== rolesBaseline;
+    const dirty = scaleDirty || rolesDirty;
+
+    useEffect(() => {
+      onDirtyChange?.(dirty);
+    }, [dirty, onDirtyChange]);
+
+    const visibleRoleErrors = useMemo(() => {
+      const map = { ...roleErrors };
+      const counts = new Map<string, number>();
+      roleDrafts.forEach((role) => {
+        const normalized = role.name.trim().toLowerCase();
+        if (!normalized) return;
+        counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+      });
+      roleDrafts.forEach((role) => {
+        const normalized = role.name.trim().toLowerCase();
+        if (normalized && (counts.get(normalized) ?? 0) > 1) {
+          map[role.key] = t.scheduling.serviceRoleNameDuplicate;
+        }
+      });
+      return map;
+    }, [roleDrafts, roleErrors, t]);
+
+    const updateSection = (
+      index: number,
+      updater: (section: EditorSection) => EditorSection,
+    ) => {
+      setSections((current) => current.map((section, sectionIndex) => (
+        sectionIndex === index ? updater(section) : section
+      )));
+    };
+
+    const updatePosition = (
+      sectionIndex: number,
+      positionKey: string,
+      updater: (position: EditorPosition) => EditorPosition,
+    ) => {
+      updateSection(sectionIndex, (section) => ({
+        ...section,
+        positions: section.positions.map((position) => (
+          position.key === positionKey ? updater(position) : position
+        )),
+      }));
+    };
+
+    const addSection = (departmentId: string | number | null) => {
+      if (departmentId == null || departmentId === '') return;
+      const numericId = Number(departmentId);
+      if (!Number.isFinite(numericId)) return;
+      if (!manageableIds.has(numericId)) return;
+      if (sections.some((section) => section.departmentId === numericId)) {
+        return;
       }
-      return {
+      setSections((current) => [
         ...current,
-        positions: [
-          ...current.positions,
-          {
-            key: nextKey('position'),
-            functionId,
-            functionName: fn.name,
-            teamId: fn.team != null ? String(fn.team) : null,
-            teamName: (department?.teams ?? []).find(
-              (team) => team.id === fn.team,
-            )?.name,
-            requiredCount: 1,
-            collaborators: [],
-          },
-        ],
-      };
-    });
-  };
+        {
+          departmentId: numericId,
+          notes: '',
+          positions: [],
+          groupAssignments: [],
+          departmentAssignment: false,
+          departmentAssignmentStatus: null,
+        },
+      ]);
+      loadCandidateRows([numericId]);
+    };
 
-  const addGroupAssignmentForTeam = (
-    sectionIndex: number,
-    teamId: number | null,
-  ) => {
-    if (teamId == null) return;
-    updateSection(sectionIndex, (current) => {
-      if (
-        current.groupAssignments.some(
-          (group) => group.teamId === String(teamId),
-        )
-      ) {
-        return current;
-      }
-      return {
-        ...current,
-        groupAssignments: [
-          ...current.groupAssignments,
-          { key: nextKey('group'), teamId: String(teamId) },
-        ],
-      };
-    });
-  };
-
-  const openPicker = (
-    sectionIndex: number,
-    positionKey: string,
-    replacePersonId: string | null = null,
-  ) => {
-    setPicker({
-      sectionIndex,
-      positionKey,
-      showAll: false,
-      search: '',
-      replacePersonId,
-    });
-  };
-
-  const pickPerson = (
-    sectionIndex: number,
-    positionKey: string,
-    person: EditorPickerOption,
-  ) => {
-    const replacePersonId = picker
-      && picker.sectionIndex === sectionIndex
-      && picker.positionKey === positionKey
-      ? picker.replacePersonId
-      : null;
-    updatePosition(sectionIndex, positionKey, (current) => {
-      if (current.collaborators.some((item) => item.id === person.id)) {
-        return current;
-      }
-      const activeCount = current.collaborators.filter(
-        personOccupiesSlot,
-      ).length;
-      if (activeCount >= current.requiredCount) {
-        return current;
-      }
-      // O registro anterior (ausência/recusa) fica preservado no backend como
-      // SUBSTITUTED; na vaga aparece só a pessoa nova com "Substituindo <nome>".
-      const targetInactive = replacePersonId != null
-        ? current.collaborators.find(
-          (item) => item.id === replacePersonId
-            && !personOccupiesSlot(item)
-            && item.status !== 'SUBSTITUTED',
-        )
-        : undefined;
-      const added: EditorPerson = {
-        id: person.id,
-        name: person.name,
-        teamName: person.teamName,
-        status: 'PENDING',
-        replacesId: targetInactive?.id,
-        replacesName: targetInactive?.name,
-      };
-      if (targetInactive) {
+    const addVacancy = (sectionIndex: number, functionId: string) => {
+      const section = sections[sectionIndex];
+      const department = departmentMap.get(section.departmentId);
+      const fn = (department?.functions ?? []).find(
+        (item) => String(item.id) === functionId,
+      );
+      if (!fn) return;
+      updateSection(sectionIndex, (current) => {
+        const existing = current.positions.find(
+          (position) => position.functionId === functionId,
+        );
+        if (existing) {
+          return {
+            ...current,
+            positions: current.positions.map((position) => (
+              position.key === existing.key
+                ? { ...position, requiredCount: position.requiredCount + 1 }
+                : position
+            )),
+          };
+        }
         return {
           ...current,
-          collaborators: [
-            ...current.collaborators.filter(
-              (item) => item.id !== targetInactive.id,
-            ),
-            added,
+          positions: [
+            ...current.positions,
+            {
+              key: nextKey('position'),
+              functionId,
+              functionName: fn.name,
+              teamId: fn.team != null ? String(fn.team) : null,
+              teamName: (department?.teams ?? []).find(
+                (team) => team.id === fn.team,
+              )?.name,
+              requiredCount: 1,
+              collaborators: [],
+            },
           ],
         };
-      }
-      return {
-        ...current,
-        collaborators: [...current.collaborators, added],
-      };
-    });
-    setPicker(null);
-  };
-
-  const removePerson = (
-    sectionIndex: number,
-    positionKey: string,
-    personId: string,
-  ) => {
-    updatePosition(sectionIndex, positionKey, (current) => ({
-      ...current,
-      collaborators: current.collaborators.filter(
-        (person) => person.id !== personId,
-      ),
-    }));
-  };
-
-  const removeOpenSlot = (
-    sectionIndex: number,
-    positionKey: string,
-  ) => {
-    updatePosition(sectionIndex, positionKey, (current) => {
-      const minRequired = Math.max(current.collaborators.length, 1);
-      if (current.requiredCount <= minRequired) return current;
-      return { ...current, requiredCount: current.requiredCount - 1 };
-    });
-  };
-
-  const moveOrderItem = (key: string, direction: -1 | 1) => {
-    if (!scale?.can_reorder_groups) return;
-    const items = resolvedOrderItems.map((item) => ({ ...item }));
-    const index = items.findIndex(
-      (item) => `${item.kind}:${item.team ?? item.service_role}` === key,
-    );
-    const swapIndex = index + direction;
-    if (index < 0 || swapIndex < 0 || swapIndex >= items.length) return;
-    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
-    setOrderItems(items.map((item, position) => ({
-      ...item,
-      order: position + 1,
-    })));
-  };
-
-  const buildPayload = (): SchedulingScalePayload => {
-    const selected = sections.filter((section) => (
-      manageableIds.has(section.departmentId)
-    ));
-    const payload: SchedulingScalePayload = {
-      departments: selected.map((section) => ({
-        department: section.departmentId,
-        notes: section.notes,
-        positions: section.positions
-          .filter((position) => position.functionId)
-          .map((position, index) => ({
-            id: position.id,
-            function: Number(position.functionId),
-            team: position.teamId ? Number(position.teamId) : null,
-            required_count: Math.max(position.requiredCount, 1),
-            sort_order: index,
-            collaborators: position.collaborators.map(
-              (person) => Number(person.id),
-            ),
-            ...(position.collaborators.some((person) => person.replacesId)
-              ? {
-                substitutions: position.collaborators.flatMap(
-                  (person) => (
-                    person.replacesId
-                      ? [{
-                        original: Number(person.replacesId),
-                        substitute: Number(person.id),
-                      }]
-                      : []
-                  ),
-                ),
-              }
-              : {}),
-          })),
-        group_assignments: section.groupAssignments
-          .filter((group) => group.teamId)
-          .map((group) => ({ team: Number(group.teamId) })),
-        department_assignments: (
-          section.departmentAssignment
-            ? [{ department: section.departmentId }]
-            : []
-        ),
-      })),
-      moment_order: resolvedOrderItems.map((item) => ({
-        kind: item.kind,
-        id: Number(
-          item.kind === 'TEAM' ? item.team : item.service_role,
-        ),
-      })),
-      notes: scale?.notes ?? '',
+      });
     };
-    return payload;
-  };
 
-  const runSave = () => {
-    setSaving(true);
-    setError('');
-    setErrorCode('');
-    setSavedMessage('');
-    setPublishWarnings([]);
-    schedulingApi
-      .saveScale(activity.id, buildPayload())
-      .then((data) => {
-        applyScale({
-          ...data,
-          sections: data.sections.filter(
-            (section) => manageableIds.has(section.department),
+    const addGroupAssignmentForTeam = (
+      sectionIndex: number,
+      teamId: number | null,
+    ) => {
+      if (teamId == null) return;
+      updateSection(sectionIndex, (current) => {
+        if (
+          current.groupAssignments.some(
+            (group) => group.teamId === String(teamId),
+          )
+        ) {
+          return current;
+        }
+        return {
+          ...current,
+          groupAssignments: [
+            ...current.groupAssignments,
+            { key: nextKey('group'), teamId: String(teamId) },
+          ],
+        };
+      });
+    };
+
+    const openPicker = (
+      sectionIndex: number,
+      positionKey: string,
+      replacePersonId: string | null = null,
+    ) => {
+      setPicker({
+        sectionIndex,
+        positionKey,
+        showAll: false,
+        search: '',
+        replacePersonId,
+      });
+    };
+
+    const pickPerson = (
+      sectionIndex: number,
+      positionKey: string,
+      person: EditorPickerOption,
+    ) => {
+      const replacePersonId = picker
+        && picker.sectionIndex === sectionIndex
+        && picker.positionKey === positionKey
+        ? picker.replacePersonId
+        : null;
+      updatePosition(sectionIndex, positionKey, (current) => {
+        if (current.collaborators.some((item) => item.id === person.id)) {
+          return current;
+        }
+        const activeCount = current.collaborators.filter(
+          personOccupiesSlot,
+        ).length;
+        if (activeCount >= current.requiredCount) {
+          return current;
+        }
+        const targetInactive = replacePersonId != null
+          ? current.collaborators.find(
+            (item) => item.id === replacePersonId
+              && !personOccupiesSlot(item)
+              && item.status !== 'SUBSTITUTED',
+          )
+          : undefined;
+        const added: EditorPerson = {
+          id: person.id,
+          name: person.name,
+          teamName: person.teamName,
+          status: 'PENDING',
+          replacesId: targetInactive?.id,
+          replacesName: targetInactive?.name,
+        };
+        if (targetInactive) {
+          return {
+            ...current,
+            collaborators: [
+              ...current.collaborators.filter(
+                (item) => item.id !== targetInactive.id,
+              ),
+              added,
+            ],
+          };
+        }
+        return {
+          ...current,
+          collaborators: [...current.collaborators, added],
+        };
+      });
+      setPicker(null);
+    };
+
+    const removePerson = (
+      sectionIndex: number,
+      positionKey: string,
+      personId: string,
+    ) => {
+      updatePosition(sectionIndex, positionKey, (current) => ({
+        ...current,
+        collaborators: current.collaborators.filter(
+          (person) => person.id !== personId,
+        ),
+      }));
+    };
+
+    const removeOpenSlot = (
+      sectionIndex: number,
+      positionKey: string,
+    ) => {
+      updatePosition(sectionIndex, positionKey, (current) => {
+        const minRequired = Math.max(current.collaborators.length, 1);
+        if (current.requiredCount <= minRequired) return current;
+        return { ...current, requiredCount: current.requiredCount - 1 };
+      });
+    };
+
+    const handleRoleChange = (
+      roleKey: string,
+      updater: (role: ServiceRoleDraft) => ServiceRoleDraft,
+    ) => {
+      const currentRole = roleDrafts.find((role) => role.key === roleKey);
+      if (!currentRole) return;
+      const updated = updater(currentRole);
+      setRoleDrafts((current) => current.map((role) => (
+        role.key === roleKey ? updated : role
+      )));
+      if (currentRole.inWorshipOrder !== updated.inWorshipOrder) {
+        if (updated.inWorshipOrder) {
+          setOrderKeys((keys) => (
+            keys.includes(`ROLE:${roleKey}`)
+              ? keys
+              : [...keys, `ROLE:${roleKey}`]
+          ));
+        } else {
+          setOrderKeys((keys) => keys.filter(
+            (key) => key !== `ROLE:${roleKey}`,
+          ));
+        }
+        setAnnouncement('');
+      }
+      setRoleErrors((current) => {
+        if (!current[roleKey]) return current;
+        const next = { ...current };
+        delete next[roleKey];
+        return next;
+      });
+    };
+
+    const validateRoles = (): string | null => {
+      const errors: Record<string, string> = { ...roleErrors };
+      const counts = new Map<string, number>();
+      roleDrafts.forEach((role) => {
+        const normalized = role.name.trim().toLowerCase();
+        if (normalized) {
+          counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+        }
+      });
+      let firstInvalid: string | null = null;
+      roleDrafts.forEach((role) => {
+        const normalized = role.name.trim().toLowerCase();
+        if (!normalized) {
+          errors[role.key] = t.scheduling.serviceRoleNameRequired;
+          if (!firstInvalid) firstInvalid = role.key;
+          return;
+        }
+        if ((counts.get(normalized) ?? 0) > 1) {
+          errors[role.key] = t.scheduling.serviceRoleNameDuplicate;
+          if (!firstInvalid) firstInvalid = role.key;
+          return;
+        }
+        if (!hasRoleTarget(role)) {
+          errors[role.key] = t.scheduling.serviceRoleTargetRequired;
+          if (!firstInvalid) firstInvalid = role.key;
+        }
+      });
+      setRoleErrors(errors);
+      if (firstInvalid) setExpandedRoleKey(firstInvalid);
+      return firstInvalid;
+    };
+
+    const buildScalePayload = (
+      currentDrafts: ServiceRoleDraft[],
+    ): SchedulingScalePayload => {
+      const selected = sections.filter((section) => (
+        manageableIds.has(section.departmentId)
+      ));
+      const orderedKeys = resolveOrderedKeys(
+        selected, currentDrafts, orderKeys,
+      );
+      const momentOrder: Array<{
+        kind: 'TEAM' | 'SERVICE_ROLE';
+        id: number;
+      }> = [];
+      orderedKeys.forEach((key) => {
+        if (key.startsWith('TEAM:')) {
+          momentOrder.push({ kind: 'TEAM', id: Number(key.slice(5)) });
+          return;
+        }
+        const roleKey = key.slice(5);
+        const draft = currentDrafts.find((role) => role.key === roleKey);
+        if (draft?.id != null) {
+          momentOrder.push({ kind: 'SERVICE_ROLE', id: draft.id });
+        }
+      });
+      return {
+        departments: selected.map((section) => ({
+          department: section.departmentId,
+          notes: section.notes,
+          positions: section.positions
+            .filter((position) => position.functionId)
+            .map((position, index) => ({
+              id: position.id,
+              function: Number(position.functionId),
+              team: position.teamId ? Number(position.teamId) : null,
+              required_count: Math.max(position.requiredCount, 1),
+              sort_order: index,
+              collaborators: position.collaborators.map(
+                (person) => Number(person.id),
+              ),
+              ...(position.collaborators.some((person) => person.replacesId)
+                ? {
+                  substitutions: position.collaborators.flatMap(
+                    (person) => (
+                      person.replacesId
+                        ? [{
+                          original: Number(person.replacesId),
+                          substitute: Number(person.id),
+                        }]
+                        : []
+                    ),
+                  ),
+                }
+                : {}),
+            })),
+          group_assignments: section.groupAssignments
+            .filter((group) => group.teamId)
+            .map((group) => ({ team: Number(group.teamId) })),
+          department_assignments: (
+            section.departmentAssignment
+              ? [{ department: section.departmentId }]
+              : []
           ),
-        });
-        setSavedMessage(
-          data.exists === false
-            ? t.scheduling.scaleRemovedMessage
-            : data.status === 'PUBLISHED'
-              ? t.scheduling.scaleSavedPublished
-              : t.scheduling.scaleSavedDraft,
-        );
+        })),
+        moment_order: momentOrder,
+        notes: scale?.notes ?? '',
+      };
+    };
+
+    const persistChanges = async ({
+      forceScale = false,
+    }: { forceScale?: boolean } = {}): Promise<boolean> => {
+      const invalidRole = validateRoles();
+      if (invalidRole) return false;
+      const scaleNeedsSave = canManageScale && (forceScale || scaleDirty);
+      const rolesNeedSave = canManageRoles && rolesDirty;
+      if (!scaleNeedsSave && !rolesNeedSave) return true;
+      setSaving(true);
+      setError('');
+      setErrorCode('');
+      setSavedMessage('');
+      setPublishWarnings([]);
+      setOrderError('');
+      try {
+        let draftsNow = roleDrafts;
+        if (rolesNeedSave) {
+          const detail = await schedulingApi.updateActivity(activity.id, {
+            service_roles: serviceRolePayloads(roleDrafts),
+          });
+          draftsNow = mergeSavedRoles(
+            roleDrafts, detail.service_roles ?? [],
+          );
+          setRoleDrafts(draftsNow);
+          setSavedRoleDrafts(cloneRoles(draftsNow));
+          setRolesBaseline(rolesFingerprint(draftsNow));
+        }
+        if (scaleNeedsSave) {
+          const payload = buildScalePayload(draftsNow);
+          const data = await schedulingApi.saveScale(activity.id, payload);
+          applySavedScale(data, draftsNow);
+          setSavedMessage(
+            data.exists === false
+              ? t.scheduling.scaleRemovedMessage
+              : data.status === 'PUBLISHED'
+                ? t.scheduling.scaleSavedPublished
+                : t.scheduling.scaleSavedDraft,
+          );
+        } else if (rolesNeedSave) {
+          setSavedMessage(t.scheduling.serviceRolesSaved);
+        }
         onSaved?.();
-      })
-      .catch((saveError) => {
+        return true;
+      } catch (saveError) {
         const normalized = toSchedulingApiError(saveError);
         setError(normalized.detail);
         setErrorCode(normalized.code);
-      })
-      .finally(() => setSaving(false));
-  };
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    };
 
-  const save = () => {
-    if (isEmptyList) {
-      setDismantleConfirmOpen(true);
-      return;
-    }
-    runSave();
-  };
+    const requestSave = async (): Promise<boolean> => {
+      if (isEmptyList && scale?.exists) {
+        setDismantleConfirmOpen(true);
+        return false;
+      }
+      return persistChanges();
+    };
 
-  const confirmDismantle = () => {
-    setDismantleConfirmOpen(false);
-    runSave();
-  };
+    const confirmDismantle = () => {
+      setDismantleConfirmOpen(false);
+      void persistChanges();
+    };
 
-  const openPublishConfirm = () => {
-    if (!scale || saving || publishing || isPublished || isEmptyList) return;
-    setSaving(true);
-    setError('');
-    setErrorCode('');
-    setSavedMessage('');
-    setPublishWarnings([]);
-    schedulingApi
-      .saveScale(activity.id, buildPayload())
-      .then((data) => {
-        applyScale({
-          ...data,
-          sections: data.sections.filter(
-            (section) => manageableIds.has(section.department),
-          ),
-        });
-        setPublishOpen(true);
-      })
-      .catch((saveError) => {
-        const normalized = toSchedulingApiError(saveError);
-        setError(normalized.detail);
-        setErrorCode(normalized.code);
-      })
-      .finally(() => setSaving(false));
-  };
+    const openPublishConfirm = async () => {
+      if (
+        !scale || saving || publishing || isPublished || isEmptyList
+        || !canManageScale
+      ) return;
+      const ok = await persistChanges({ forceScale: true });
+      if (ok) setPublishOpen(true);
+    };
 
-  const publish = () => {
-    setPublishing(true);
-    setError('');
-    setErrorCode('');
-    setSavedMessage('');
-    schedulingApi
-      .publishScale(activity.id)
-      .then((data) => {
-        applyScale({
-          ...data,
-          sections: data.sections.filter(
-            (section) => manageableIds.has(section.department),
-          ),
-        });
-        setPublishWarnings(data.warnings ?? []);
-        setPublishOpen(false);
-        onSaved?.();
-      })
-      .catch((publishError) => {
-        const normalized = toSchedulingApiError(publishError);
-        setError(normalized.detail);
-        setErrorCode(normalized.code);
-        setPublishOpen(false);
-      })
-      .finally(() => setPublishing(false));
-  };
+    const publish = () => {
+      setPublishing(true);
+      setError('');
+      setErrorCode('');
+      setSavedMessage('');
+      schedulingApi
+        .publishScale(activity.id)
+        .then((data) => {
+          applySavedScale(data, roleDrafts);
+          setPublishWarnings(data.warnings ?? []);
+          setPublishOpen(false);
+          onSaved?.();
+          onPublished?.();
+        })
+        .catch((publishError) => {
+          const normalized = toSchedulingApiError(publishError);
+          setError(normalized.detail);
+          setErrorCode(normalized.code);
+          setPublishOpen(false);
+        })
+        .finally(() => setPublishing(false));
+    };
 
-  const discard = () => {
-    setSections(cloneSections(savedSections));
-    setOrderItems(savedOrderItems.map((item) => ({ ...item })));
-    setPicker(null);
-    setError('');
-    setErrorCode('');
-    setSavedMessage('');
-    setPublishWarnings([]);
-  };
+    const discard = () => {
+      setSections(cloneSections(savedSections));
+      setOrderKeys([...savedOrderKeys]);
+      setRoleDrafts(cloneRoles(savedRoleDrafts));
+      setExpandedRoleKey(null);
+      setRoleErrors({});
+      setPicker(null);
+      setError('');
+      setErrorCode('');
+      setOrderError('');
+      setSavedMessage('');
+      setPublishWarnings([]);
+      setAnnouncement('');
+    };
 
-  const isGroupLeader = departments.length > 0
-    && departments.every((department) => !department.can_manage);
-  const managedGroupNames = departments.flatMap((department) => (
-    (department.teams ?? [])
-      .filter((team) => (
-        team.is_active
-        && (department.managed_team_ids ?? []).includes(team.id)
-      ))
-      .map((team) => team.name)
-  ));
-
-  const departmentOptions = departments
-    .filter((department) => (
-      manageableIds.has(department.id)
-      && !sections.some(
-        (section) => section.departmentId === department.id,
-      )
-    ))
-    .map((department) => ({
-      value: String(department.id),
-      label: department.name,
+    useImperativeHandle(ref, () => ({
+      isDirty: () => dirty,
+      save: () => requestSave(),
+      discard,
     }));
 
-  const isPublished = scale?.status === 'PUBLISHED';
-  const canPublish = !saving && !publishing && !isPublished && !isEmptyList;
-  const dirty = sectionFingerprint(sections) !== baseline
-    || orderFingerprint(resolvedOrderItems) !== orderBaseline;
-  const editorTitle = isGroupLeader
-    ? t.scheduling.editGroupScaleTitle
-    : (scale?.exists
-      ? t.scheduling.editScaleAction
-      : t.scheduling.editScaleTitle);
-  const contextText = scale?.can_reorder_groups
-    ? t.scheduling.editorContextDirector
-    : isGroupLeader
+    const sensors = useSensors(
+      useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+      useSensor(KeyboardSensor, {
+        coordinateGetter: sortableKeyboardCoordinates,
+      }),
+    );
+
+    const applyDirectOrder = (
+      nextKeys: string[],
+      previousKeys: string[],
+    ) => {
+      const items: Array<{ kind: 'TEAM' | 'SERVICE_ROLE'; id: number }> = [];
+      for (const key of nextKeys) {
+        if (key.startsWith('TEAM:')) {
+          items.push({ kind: 'TEAM', id: Number(key.slice(5)) });
+          continue;
+        }
+        const roleKey = key.slice(5);
+        const draft = roleDrafts.find((role) => role.key === roleKey);
+        if (draft?.id == null) {
+          setOrderKeys(previousKeys);
+          setOrderError(t.scheduling.orderNeedsScaleError);
+          return;
+        }
+        items.push({ kind: 'SERVICE_ROLE', id: draft.id });
+      }
+      schedulingApi
+        .reorderActivity(activity.id, items)
+        .then(() => {
+          setSavedOrderKeys([...nextKeys]);
+          setOrderBaseline(orderFingerprint(nextKeys));
+          setOrderError('');
+        })
+        .catch((reorderError: unknown) => {
+          const normalized = toSchedulingApiError(reorderError);
+          setOrderKeys(previousKeys);
+          setOrderError(
+            normalized.status === 400
+              ? t.scheduling.orderNeedsScaleError
+              : (normalized.detail || t.scheduling.orderNeedsScaleError),
+          );
+        });
+    };
+
+    const applyOrderKeys = (
+      nextKeys: string[],
+      movedKey: string,
+      movedIndex: number,
+    ) => {
+      const previousKeys = resolvedKeys;
+      setOrderKeys(nextKeys);
+      const moved = resolvedMoments.find((moment) => moment.key === movedKey);
+      if (moved) {
+        setAnnouncement(
+          t.scheduling.orderMovedAnnouncement
+            .replace('{name}', moved.name)
+            .replace('{order}', String(movedIndex + 1)),
+        );
+      }
+      if (!canManageScale && canReorder) {
+        applyDirectOrder(nextKeys, previousKeys);
+      }
+    };
+
+    const moveMoment = (key: string, direction: -1 | 1) => {
+      if (!canReorder) return;
+      const index = resolvedKeys.indexOf(key);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= resolvedKeys.length) return;
+      const nextKeys = [...resolvedKeys];
+      [nextKeys[index], nextKeys[target]] = [
+        nextKeys[target], nextKeys[index],
+      ];
+      applyOrderKeys(nextKeys, key, target);
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+      if (!canReorder) return;
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = resolvedKeys.indexOf(String(active.id));
+      const newIndex = resolvedKeys.indexOf(String(over.id));
+      if (oldIndex < 0 || newIndex < 0) return;
+      const nextKeys = arrayMove(resolvedKeys, oldIndex, newIndex);
+      applyOrderKeys(nextKeys, String(active.id), newIndex);
+    };
+
+    const addRoleDraft = (
+      overrides: Partial<ServiceRoleDraft>,
+      expand = true,
+    ) => {
+      const draft = createServiceRoleDraft(overrides);
+      setRoleDrafts((current) => [...current, draft]);
+      if (draft.inWorshipOrder) {
+        setOrderKeys((keys) => [...keys, `ROLE:${draft.key}`]);
+      }
+      if (expand) setExpandedRoleKey(draft.key);
+      return draft;
+    };
+
+    const addSuggestion = (name: string) => {
+      if (!canManageRoles) return;
+      const normalized = name.trim().toLowerCase();
+      if (roleDrafts.some((role) => (
+        role.name.trim().toLowerCase() === normalized
+      ))) return;
+      let inWorshipOrder = true;
+      let targetType: ServiceRoleDraft['targetType'] = 'MEMBER';
+      if (normalized === t.scheduling.serviceRoleDirigenteName.toLowerCase()) {
+        inWorshipOrder = false;
+      } else if (
+        normalized === t.scheduling.serviceRoleOfertorioName.toLowerCase()
+      ) {
+        targetType = 'TEAM';
+      }
+      addRoleDraft({ name, inWorshipOrder, targetType });
+    };
+
+    const closeRoleEditor = (role: ServiceRoleDraft) => {
+      const name = role.name.trim();
+      if (!name) {
+        setRoleErrors((current) => ({
+          ...current,
+          [role.key]: t.scheduling.serviceRoleNameRequired,
+        }));
+        return;
+      }
+      const duplicate = roleDrafts.some((item) => (
+        item.key !== role.key
+        && item.name.trim().toLowerCase() === name.toLowerCase()
+      ));
+      if (duplicate) {
+        setRoleErrors((current) => ({
+          ...current,
+          [role.key]: t.scheduling.serviceRoleNameDuplicate,
+        }));
+        return;
+      }
+      setRoleErrors((current) => {
+        if (!current[role.key]) return current;
+        const next = { ...current };
+        delete next[role.key];
+        return next;
+      });
+      setExpandedRoleKey(null);
+    };
+
+    const confirmRemove = () => {
+      if (!removeTarget) return;
+      if (removeTarget.type === 'department') {
+        setSections((current) => current.filter(
+          (_, index) => index !== removeTarget.sectionIndex,
+        ));
+      } else if (removeTarget.type === 'group') {
+        updateSection(removeTarget.sectionIndex, (current) => ({
+          ...current,
+          groupAssignments: current.groupAssignments.filter(
+            (group) => group.key !== removeTarget.groupKey,
+          ),
+        }));
+      } else if (removeTarget.type === 'position') {
+        updateSection(removeTarget.sectionIndex, (current) => ({
+          ...current,
+          positions: current.positions.filter(
+            (position) => position.key !== removeTarget.positionKey,
+          ),
+        }));
+      } else {
+        setRoleDrafts((current) => current.filter(
+          (role) => role.key !== removeTarget.roleKey,
+        ));
+        setOrderKeys((keys) => keys.filter(
+          (key) => key !== `ROLE:${removeTarget.roleKey}`,
+        ));
+        if (expandedRoleKey === removeTarget.roleKey) {
+          setExpandedRoleKey(null);
+        }
+      }
+      setRemoveTarget(null);
+    };
+
+    const removeModalTitle = () => {
+      if (!removeTarget) return '';
+      if (removeTarget.type === 'department') {
+        return t.scheduling.confirmRemoveDepartmentTitle.replace(
+          '{department}', removeTarget.name,
+        );
+      }
+      if (removeTarget.type === 'group') {
+        return t.scheduling.confirmRemoveGroupTitle.replace(
+          '{group}', removeTarget.name,
+        );
+      }
+      if (removeTarget.type === 'position') {
+        return t.scheduling.confirmRemovePositionTitle.replace(
+          '{function}', removeTarget.name,
+        );
+      }
+      return t.scheduling.confirmRemoveServiceRoleTitle.replace(
+        '{name}', removeTarget.name.trim() || t.scheduling.serviceRoleName,
+      );
+    };
+
+    const removeModalDescription = () => {
+      if (!removeTarget) return '';
+      if (removeTarget.type === 'department') {
+        return t.scheduling.confirmRemoveDepartmentDescription;
+      }
+      if (removeTarget.type === 'group') {
+        return t.scheduling.confirmRemoveGroupDescription;
+      }
+      if (removeTarget.type === 'position') {
+        return t.scheduling.confirmRemovePositionDescription;
+      }
+      return t.scheduling.confirmRemoveServiceRoleDescription;
+    };
+
+    const removeModalAction = () => {
+      if (!removeTarget) return '';
+      if (removeTarget.type === 'department') {
+        return t.scheduling.removeDepartmentAction;
+      }
+      if (removeTarget.type === 'group') {
+        return t.scheduling.removeGroupUnitAction;
+      }
+      if (removeTarget.type === 'position') {
+        return t.scheduling.removePositionAction;
+      }
+      return t.scheduling.removeServiceRoleAction;
+    };
+
+    const isGroupLeader = canManageScale
+      && manageableDepartments.length > 0
+      && manageableDepartments.every((department) => !department.can_manage);
+    const managedGroupNames = manageableDepartments.flatMap((department) => (
+      (department.teams ?? [])
+        .filter((team) => (
+          team.is_active
+          && (department.managed_team_ids ?? []).includes(team.id)
+        ))
+        .map((team) => team.name)
+    ));
+    const contextText = isGroupLeader
       ? t.scheduling.editorContextGroup.replace(
         '{group}', managedGroupNames.join(', '),
       )
-      : t.scheduling.editorContextDepartment;
+      : t.scheduling.editorContextEditing;
+    const canPublish = canManageScale && !saving && !publishing
+      && !isPublished && !isEmptyList;
 
-  if (loading) {
-    return (
-      <Stack align="center" py="xl" gap="sm" role="status">
-        <Loader size="lg" />
-        <Text size="sm" c="dimmed">
-          {t.scheduling.loading}
-        </Text>
-      </Stack>
-    );
-  }
-
-  if (departments.length === 0) {
-    return (
-      <Alert color="yellow" title={t.scheduling.departmentDeniedTitle}>
-        {t.scheduling.departmentDeniedDescription}
-      </Alert>
-    );
-  }
-
-  const renderDepartmentSection = (
-    section: EditorSection,
-    sectionIndex: number,
-  ) => {
-    const department = departmentMap.get(section.departmentId);
-    if (!department) return null;
-    const deptCanManageAll = Boolean(department.can_manage)
-      || isScaleCoordinator;
-    const managedTeamIds = new Set(department.managed_team_ids ?? []);
-    const teamNameById = new Map<number, string>();
-    (department.teams ?? []).forEach((team) => {
-      teamNameById.set(team.id, team.name);
-    });
-    const allFunctions = (department.functions ?? []).map((item) => ({
-      id: String(item.id),
-      label: item.name,
-      team: item.team ?? null,
-      isActive: item.is_active,
-    }));
-    const functionNames = new Map<string, string>(
-      allFunctions.map((item) => [item.id, item.label]),
-    );
-    const persistedFunctionIds = new Set(
-      section.positions
-        .filter((position) => position.id && position.functionId)
-        .map((position) => position.functionId as string),
-    );
-    const allowedFunctions = allFunctions.filter((item) => (
-      (deptCanManageAll
-        || (item.team != null && managedTeamIds.has(item.team)))
-      && (item.isActive || persistedFunctionIds.has(item.id))
-    ));
-    const activeChipFunctions = allowedFunctions.filter(
-      (item) => item.isActive,
-    );
-    const collaboratorRows: CollaboratorRow[] = (
-      candidates[department.id] ?? []
-    ).filter((collaborator) => (
-      collaborator.is_active
-      && (deptCanManageAll
-        || (collaborator.team != null
-          && managedTeamIds.has(collaborator.team)))
-    )).map((collaborator) => ({
-      id: String(collaborator.id),
-      name: collaborator.name,
-      teamName: collaborator.team_name ?? '',
-      teamId: collaborator.team ?? null,
-      functionIds: new Set(
-        (collaborator.functions ?? [])
-          .filter((link) => link.is_active !== false)
-          .map((link) => link.function),
-      ),
-    }));
-    const sectionTeamIds = new Set<number>();
-    section.positions.forEach((position) => {
-      if (position.teamId) sectionTeamIds.add(Number(position.teamId));
-    });
-    section.groupAssignments.forEach((assignment) => {
-      sectionTeamIds.add(Number(assignment.teamId));
-    });
-    const scaleGroups = resolvedOrderItems
-      .filter((item) => (
-        item.kind === 'TEAM'
-        && item.team != null
-        && sectionTeamIds.has(item.team)
-      ))
-      .map((item) => ({
-        team: item.team as number,
-        name: item.name,
-        order: item.order,
-      }));
-    const blocks: EditorBlock[] = [];
-    const blocksByTeam = new Map<number, EditorBlock>();
-    scaleGroups.forEach((group) => {
-      const block: EditorBlock = {
-        team: group.team,
-        name: group.name,
-        order: group.order,
-        positions: section.positions.filter(
-          (position) => position.teamId === String(group.team),
-        ),
-        chips: activeChipFunctions
-          .filter((item) => item.team === group.team)
-          .map((item) => ({ id: item.id, label: item.label })),
-        groupUnit: section.groupAssignments.find(
-          (unit) => unit.teamId === String(group.team),
-        ),
-      };
-      blocks.push(block);
-      blocksByTeam.set(group.team, block);
-    });
-    activeChipFunctions.forEach((item) => {
-      if (item.team == null || blocksByTeam.has(item.team)) return;
-      const name = teamNameById.get(item.team)
-        ?? section.positions.find(
-          (position) => position.teamId === String(item.team),
-        )?.teamName
-        ?? String(item.team);
-      const block: EditorBlock = {
-        team: item.team,
-        name,
-        order: null,
-        positions: [],
-        chips: activeChipFunctions
-          .filter((fn) => fn.team === item.team)
-          .map((fn) => ({ id: fn.id, label: fn.label })),
-      };
-      blocks.push(block);
-      blocksByTeam.set(item.team, block);
-    });
-    const ungroupedPositions = section.positions.filter(
-      (position) => !position.teamId,
-    );
-    const ungroupedChips = activeChipFunctions
-      .filter((item) => item.team == null)
-      .map((item) => ({ id: item.id, label: item.label }));
-    if (ungroupedPositions.length > 0 || ungroupedChips.length > 0) {
-      blocks.push({
-        team: null,
-        name: t.scheduling.teamOptional,
-        order: null,
-        positions: ungroupedPositions,
-        chips: ungroupedChips,
-      });
+    if (loading) {
+      return (
+        <Stack align="center" py="xl" gap="sm" role="status">
+          <Loader size="lg" />
+          <Text size="sm" c="dimmed">
+            {t.scheduling.loading}
+          </Text>
+        </Stack>
+      );
     }
-    return (
-      <Card
-        key={section.departmentId}
-        withBorder
-        radius="md"
-        padding="md"
-      >
-        <Stack gap="md">
-          <Group justify="space-between" align="center" wrap="wrap">
-            <Group gap="xs">
-              <Text fw={700} component="h3">
-                {department.name}
-              </Text>
-              <Badge variant="light">
-                {t.scheduling.departmentScope}
-              </Badge>
-            </Group>
-            <Group gap="xs" wrap="wrap">
-              <Button
-                variant="subtle"
-                leftSection={<IconUserPlus size={16} aria-hidden="true" />}
-                onClick={() => setCollaboratorDepartment(department)}
+
+    const renderPickerFor = (
+      sectionIndex: number,
+      department: SchedulingDepartment,
+      departmentId: number,
+      position: EditorPosition,
+      block: EditorBlock,
+    ) => {
+      if (
+        !picker
+        || picker.sectionIndex !== sectionIndex
+        || picker.positionKey !== position.key
+      ) {
+        return null;
+      }
+      const deptCanManageAll = Boolean(department.can_manage)
+        || isScaleCoordinator;
+      const managedTeamIds = new Set(department.managed_team_ids ?? []);
+      const collaboratorRows: CollaboratorRow[] = (
+        candidates[departmentId] ?? []
+      ).filter((collaborator) => (
+        collaborator.is_active
+        && (
+          deptCanManageAll
+          || (collaborator.team != null
+            && managedTeamIds.has(collaborator.team))
+        )
+      )).map((collaborator) => ({
+        id: String(collaborator.id),
+        name: collaborator.name,
+        teamName: collaborator.team_name ?? '',
+        teamId: collaborator.team ?? null,
+        functionIds: new Set(
+          (collaborator.functions ?? [])
+            .filter((link) => link.is_active !== false)
+            .map((link) => link.function),
+        ),
+      }));
+      const rowsWithoutSelected = collaboratorRows.filter(
+        (row) => !position.collaborators.some(
+          (person) => person.id === row.id,
+        ),
+      );
+      const blockRows = block.team != null
+        ? rowsWithoutSelected.filter((row) => row.teamId === block.team)
+        : rowsWithoutSelected;
+      const options = (picker.showAll ? rowsWithoutSelected : blockRows)
+        .map(({ id, name, teamName }) => ({ id, name, teamName }));
+      return (
+        <PersonPickerInline
+          title={block.team != null
+            ? t.scheduling.pickerTitleGroup.replace('{group}', block.name)
+            : t.scheduling.pickerTitleDepartment}
+          options={options}
+          search={picker.search}
+          onSearchChange={(value) => setPicker((current) => (
+            current ? { ...current, search: value } : current
+          ))}
+          onPick={(person) => pickPerson(
+            sectionIndex, position.key, person,
+          )}
+          onClose={() => setPicker(null)}
+          showAll={picker.showAll}
+          onToggleShowAll={() => setPicker((current) => (
+            current ? { ...current, showAll: !current.showAll } : current
+          ))}
+          showAllLink={block.team != null}
+          emptyMessage={t.scheduling.noPeopleToPick}
+        />
+      );
+    };
+
+    const renderGroupBody = (block: EditorBlock) => {
+      const department = block.department;
+      const sectionIndex = block.sectionIndex;
+      const functionNames = new Map<string, string>(
+        (department.functions ?? []).map((fn) => [String(fn.id), fn.name]),
+      );
+      const deptCanManageAll = Boolean(department.can_manage)
+        || isScaleCoordinator;
+      if (!canManageScale) {
+        return (
+          <ul className="sched-readonly-positions">
+            {block.positions.map((position) => (
+              <li key={position.key}>
+                <strong>{position.functionName}</strong>
+                {' — '}
+                {position.collaborators.length > 0
+                  ? position.collaborators.map((p) => p.name).join(', ')
+                  : t.scheduling.positionOpenSlot}
+              </li>
+            ))}
+          </ul>
+        );
+      }
+      return (
+        <GroupBlockEditor
+          embedded
+          group={{
+            team: block.team,
+            name: block.name,
+            order: block.order,
+          }}
+          positions={block.positions}
+          functionOptions={block.chips}
+          groupUnit={block.groupUnit}
+          activePickerKey={
+            picker && picker.sectionIndex === sectionIndex
+              ? picker.positionKey
+              : null
+          }
+          onScaleWholeGroup={() => addGroupAssignmentForTeam(
+            sectionIndex, block.team,
+          )}
+          onRemoveGroupUnit={() => setRemoveTarget({
+            type: 'group',
+            sectionIndex,
+            groupKey: block.groupUnit?.key ?? '',
+            name: block.name,
+          })}
+          onAddVacancy={(functionId) => addVacancy(
+            sectionIndex, functionId,
+          )}
+          onOpenPicker={(positionKey, replacePersonId) => openPicker(
+            sectionIndex, positionKey, replacePersonId ?? null,
+          )}
+          onRemovePosition={(position) => {
+            setPicker(null);
+            setRemoveTarget({
+              type: 'position',
+              sectionIndex,
+              positionKey: position.key,
+              name: functionNames.get(position.functionId ?? '')
+                ?? position.functionName
+                ?? t.scheduling.functionLabel,
+            });
+          }}
+          onRemovePerson={(position, personId) => removePerson(
+            sectionIndex, position.key, personId,
+          )}
+          onRemoveOpenSlot={(position) => removeOpenSlot(
+            sectionIndex, position.key,
+          )}
+          renderPicker={(position) => renderPickerFor(
+            sectionIndex,
+            department,
+            department.id,
+            position,
+            block,
+          )}
+          functionNames={functionNames}
+        />
+      );
+    };
+
+    const renderDepartmentMenu = (
+      department: SchedulingDepartment,
+      sectionIndex: number,
+      section: EditorSection,
+    ) => {
+      if (!canManageScale) return null;
+      const deptCanManageAll = Boolean(department.can_manage)
+        || isScaleCoordinator;
+      return (
+        <Menu
+          position="bottom-end"
+          width={270}
+          withinPortal
+          transitionProps={{ duration: 0 }}
+        >
+          <Menu.Target>
+            <button
+              type="button"
+              className="sched-btn sched-btn--ghost sched-btn--icon sched-btn--sm"
+              aria-label={t.scheduling.departmentActionsAria.replace(
+                '{department}', department.name,
+              )}
+              style={{ minHeight: 48, minWidth: 48 }}
+            >
+              <IconDotsVertical size={16} aria-hidden="true" />
+            </button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item
+              onClick={() => setCollaboratorDepartment(department)}
+              style={{ minHeight: 48 }}
+            >
+              {deptCanManageAll
+                ? t.scheduling.addPersonToDepartment
+                : t.scheduling.addPersonToGroup}
+            </Menu.Item>
+            {deptCanManageAll && !section.departmentAssignment ? (
+              <Menu.Item
+                onClick={() => updateSection(sectionIndex, (current) => ({
+                  ...current,
+                  departmentAssignment: true,
+                  departmentAssignmentStatus: 'PENDING',
+                }))}
                 style={{ minHeight: 48 }}
               >
-                {deptCanManageAll
-                  ? t.scheduling.addPersonToDepartment
-                  : t.scheduling.addPersonToGroup}
-              </Button>
-              {deptCanManageAll ? (
-                <Button
-                  variant="subtle"
-                  color="red"
-                  leftSection={<IconTrash size={16} aria-hidden="true" />}
-                  onClick={() => setRemoveTarget({
-                    type: 'department',
-                    sectionIndex,
-                    name: department.name,
-                  })}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.removeDepartmentAction}
-                </Button>
-              ) : null}
-            </Group>
-          </Group>
-
-          {blocks.length === 0 ? (
-            <div className="sched-empty-state" data-testid="editor-empty-state">
-              <span className="sched-empty-icon" aria-hidden="true">
-                <IconUsers size={20} />
-              </span>
-              <p className="sched-empty-title">
-                {t.scheduling.groupBlockNoFunctions}
-              </p>
-              <p className="sched-empty-text">
-                {t.scheduling.groupNoFunctionsDescription}
-              </p>
-              <div className="sched-empty-actions">
-                <Button
-                  component={Link}
-                  href={`/escalas/departamento/${department.id}`}
-                  leftSection={<IconPlus size={16} aria-hidden="true" />}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.registerFunctionInGroupAction}
-                </Button>
-                <Button
-                  component={Link}
-                  href={backHref ?? `/escalas/atividade/${activity.id}`}
-                  variant="default"
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.backToActivityAction}
-                </Button>
-              </div>
-            </div>
-          ) : blocks.map((block) => (
-            <GroupBlockEditor
-              key={block.team ?? 'none'}
-              group={{
-                team: block.team,
-                name: block.name,
-                order: block.order,
-              }}
-              positions={block.positions}
-              functionOptions={block.chips}
-              groupUnit={block.groupUnit}
-              activePickerKey={
-                picker && picker.sectionIndex === sectionIndex
-                  ? picker.positionKey
-                  : null
-              }
-              onScaleWholeGroup={() => addGroupAssignmentForTeam(
-                sectionIndex, block.team,
-              )}
-              onRemoveGroupUnit={() => setRemoveTarget({
-                type: 'group',
-                sectionIndex,
-                groupKey: block.groupUnit?.key ?? '',
-                name: block.name,
-              })}
-              onAddVacancy={(functionId) => addVacancy(
-                sectionIndex, functionId,
-              )}
-              onOpenPicker={(positionKey, replacePersonId) => openPicker(
-                sectionIndex, positionKey, replacePersonId ?? null,
-              )}
-              onRemovePosition={(position) => {
-                setPicker(null);
-                setRemoveTarget({
-                  type: 'position',
+                {t.scheduling.scaleDepartmentWholeAction}
+              </Menu.Item>
+            ) : null}
+            {deptCanManageAll ? (
+              <Menu.Item
+                color="red"
+                onClick={() => setRemoveTarget({
+                  type: 'department',
                   sectionIndex,
-                  positionKey: position.key,
-                  name: functionNames.get(position.functionId ?? '')
-                    ?? position.functionName
-                    ?? t.scheduling.functionLabel,
-                });
-              }}
-              onRemovePerson={(position, personId) => removePerson(
-                sectionIndex, position.key, personId,
+                  name: department.name,
+                })}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.departmentMenuRemove}
+              </Menu.Item>
+            ) : null}
+          </Menu.Dropdown>
+        </Menu>
+      );
+    };
+
+    const renderRoleRow = (
+      draft: ServiceRoleDraft,
+      order: number | null,
+      dragProps?: {
+        dragHandle: React.ReactNode;
+        setNodeRef: (node: HTMLElement | null) => void;
+        style: React.CSSProperties;
+      },
+      canMove?: { up: boolean; down: boolean; onUp: () => void; onDown: () => void },
+    ) => {
+      const expanded = expandedRoleKey === draft.key;
+      const panelId = `service-role-panel-${draft.key}`;
+      const name = draft.name.trim() || t.scheduling.serviceRoleName;
+      const summary = roleTargetSummary(draft);
+      return (
+        <MomentRow
+          key={`ROLE:${draft.key}`}
+          testId="service-role-moment-row"
+          kind="SERVICE_ROLE"
+          name={name}
+          order={order}
+          subtitle={summary}
+          canReorder={canReorder && order != null}
+          canMoveUp={canMove?.up}
+          canMoveDown={canMove?.down}
+          onMoveUp={canMove?.onUp}
+          onMoveDown={canMove?.onDown}
+          dragHandle={dragProps?.dragHandle}
+          rowRef={dragProps?.setNodeRef}
+          style={dragProps?.style}
+          onToggle={canManageRoles
+            ? () => {
+              if (expanded) {
+                closeRoleEditor(draft);
+              } else {
+                setExpandedRoleKey(draft.key);
+              }
+            }
+            : undefined}
+          expanded={expanded}
+          panelId={canManageRoles ? panelId : undefined}
+        >
+          {expanded && canManageRoles ? (
+            <ServiceRoleInlineEditor
+              key={draft.key}
+              role={draft}
+              activityId={activity.id}
+              departments={departments}
+              idPrefix={`role-${draft.key}`}
+              nameError={visibleRoleErrors[draft.key]}
+              onChange={(updater) => handleRoleChange(draft.key, updater)}
+              onRemove={() => setRemoveTarget({
+                type: 'role',
+                roleKey: draft.key,
+                name,
+              })}
+              onDone={() => closeRoleEditor(draft)}
+            />
+          ) : null}
+        </MomentRow>
+      );
+    };
+
+    const renderTeamRow = (
+      moment: ResolvedMoment,
+      dragProps?: {
+        dragHandle: React.ReactNode;
+        setNodeRef: (node: HTMLElement | null) => void;
+        style: React.CSSProperties;
+      },
+      canMove?: { up: boolean; down: boolean; onUp: () => void; onDown: () => void },
+    ) => {
+      if (moment.teamId == null) return null;
+      const block = blocksByKey.get(`TEAM:${moment.teamId}`);
+      if (!block) return null;
+      const department = block.department;
+      const section = sections[block.sectionIndex];
+      const isFirstOfDept = firstMomentKeyByDept.get(department.id)
+        === moment.key;
+      const actions = isFirstOfDept && section
+        ? renderDepartmentMenu(department, block.sectionIndex, section)
+        : null;
+      return (
+        <MomentRow
+          key={moment.key}
+          testId={`moment-team-${block.team}`}
+          kind="TEAM"
+          name={block.name}
+          order={moment.order}
+          departmentName={department.name}
+          departmentColor={department.color}
+          canReorder={canReorder}
+          canMoveUp={canMove?.up}
+          canMoveDown={canMove?.down}
+          onMoveUp={canMove?.onUp}
+          onMoveDown={canMove?.onDown}
+          dragHandle={dragProps?.dragHandle}
+          rowRef={dragProps?.setNodeRef}
+          style={dragProps?.style}
+          actions={actions}
+        >
+          {renderGroupBody(block)}
+        </MomentRow>
+      );
+    };
+
+    const renderMoment = (moment: ResolvedMoment, index: number) => {
+      const canMove = {
+        up: canReorder && index > 0,
+        down: canReorder && index < resolvedMoments.length - 1,
+        onUp: () => moveMoment(moment.key, -1),
+        onDown: () => moveMoment(moment.key, 1),
+      };
+      const renderRow = (
+        dragProps?: {
+          dragHandle: React.ReactNode;
+          setNodeRef: (node: HTMLElement | null) => void;
+          style: React.CSSProperties;
+        },
+      ) => (
+        moment.kind === 'TEAM'
+          ? renderTeamRow(moment, dragProps, canMove)
+          : (() => {
+            const draft = roleDrafts.find(
+              (role) => role.key === moment.roleKey,
+            );
+            if (!draft) return null;
+            return renderRoleRow(draft, moment.order, dragProps, canMove);
+          })()
+      );
+      if (!canReorder) return renderRow();
+      return (
+        <SortableRow
+          key={moment.key}
+          id={moment.key}
+          disabled={false}
+          dragLabel={t.scheduling.dragHandleAria.replace(
+            '{name}', moment.name,
+          )}
+        >
+          {(dragHandle, setNodeRef, style) => renderRow({
+            dragHandle,
+            setNodeRef,
+            style,
+          })}
+        </SortableRow>
+      );
+    };
+
+    const outOfOrderRoles = roleDrafts.filter(
+      (role) => !role.inWorshipOrder,
+    );
+    const inScaleDepartmentIds = new Set(
+      sections.map((section) => section.departmentId),
+    );
+
+    return (
+      <Stack gap="md">
+        <EditorContextBar text={contextText} />
+        {scale?.exists ? (
+          <span className="sched-tag sched-tag--soft" style={{ alignSelf: 'flex-start' }}>
+            {scale.status === 'PUBLISHED'
+              ? t.scheduling.publishedVersionLabel.replace(
+                '{version}', String(scale.version),
+              )
+              : t.scheduling.draftVersionLabel.replace(
+                '{version}', String(scale.version),
               )}
-              onRemoveOpenSlot={(position) => removeOpenSlot(
-                sectionIndex, position.key,
-              )}
-              renderPicker={(position) => {
-                if (
-                  !picker
-                  || picker.sectionIndex !== sectionIndex
-                  || picker.positionKey !== position.key
-                ) {
-                  return null;
-                }
-                const rowsWithoutSelected = collaboratorRows.filter(
-                  (row) => !position.collaborators.some(
-                    (person) => person.id === row.id,
+          </span>
+        ) : null}
+
+        {isPublished ? (
+          <Text size="sm" c="dimmed">
+            {t.scheduling.editScalePublishedHelp}
+          </Text>
+        ) : null}
+
+        {!canManageScale ? (
+          <p className="sched-meta" style={{ margin: 0 }}>
+            {t.scheduling.scaleReadOnlyNote}
+          </p>
+        ) : null}
+
+        <p className="sched-meta" style={{ margin: 0 }}>
+          {canReorder
+            ? t.scheduling.orderStripHelpEditable
+            : t.scheduling.orderReadOnlyNote}
+        </p>
+        <p className="sched-sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+
+        {publishWarnings.length > 0 ? (
+          <Alert color="orange" title={t.scheduling.publishWarningsTitle}>
+            <Stack gap={4}>
+              <Text size="sm">{t.scheduling.publishWarningsDescription}</Text>
+              {publishWarnings.map((warning, index) => (
+                <Text key={`${warning}-${index}`} size="sm">
+                  {warning}
+                </Text>
+              ))}
+            </Stack>
+          </Alert>
+        ) : null}
+
+        <Card withBorder radius="md" padding="md" data-testid="editor-moments-card">
+          <Stack gap="md">
+            <Group justify="space-between" align="center">
+              <Text fw={700} component="h3" className="sched-card-title">
+                {t.scheduling.worshipOrder}
+              </Text>
+            </Group>
+
+            {outOfOrderRoles.length > 0 ? (
+              <div
+                className="sched-outside-order"
+                data-testid="editor-outside-order"
+              >
+                <p className="sched-role-title" style={{ margin: 0 }}>
+                  {t.scheduling.outsideOrderSubtitle}
+                </p>
+                {outOfOrderRoles.map((draft) => renderRoleRow(draft, null))}
+              </div>
+            ) : null}
+
+            {resolvedMoments.length > 0 ? (
+              canReorder ? (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext
+                    items={resolvedKeys}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div
+                      className="sched-moment-list"
+                      data-testid="editor-moment-list"
+                    >
+                      {resolvedMoments.map(renderMoment)}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                <div
+                  className="sched-moment-list"
+                  data-testid="editor-moment-list"
+                >
+                  {resolvedMoments.map(renderMoment)}
+                </div>
+              )
+            ) : (
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {t.scheduling.worshipMomentsEmptyTitle}
+              </p>
+            )}
+
+            {!canManageRoles && canManageScale ? (
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {t.scheduling.serviceRolesReadOnlyNote}
+              </p>
+            ) : null}
+
+            {canManageScale || canManageRoles ? (
+              <>
+                <AddToServicePanel
+                  open={addPanelOpen}
+                  onOpenChange={setAddPanelOpen}
+                  roles={roleDrafts}
+                  departments={manageableDepartments}
+                  inScaleDepartmentIds={inScaleDepartmentIds}
+                  canManageRoles={canManageRoles}
+                  canManageScale={canManageScale}
+                  onAddSuggestion={addSuggestion}
+                  onAddRole={(name) => {
+                    addRoleDraft({ name, inWorshipOrder: true });
+                  }}
+                  onAddDepartment={addSection}
+                />
+              </>
+            ) : null}
+          </Stack>
+        </Card>
+
+        {sections.length > 0 ? (
+          <Card
+            withBorder
+            radius="md"
+            padding="md"
+            data-testid="editor-departments-card"
+          >
+            <Stack gap="md">
+              <Text fw={700} component="h3" className="sched-card-title">
+                {t.scheduling.departmentsLabel}
+              </Text>
+              {sections.map((section, sectionIndex) => {
+                const department = departmentMap.get(section.departmentId);
+                if (!department) return null;
+                const deptCanManageAll = Boolean(department.can_manage)
+                  || isScaleCoordinator;
+                const hasMomentRow = firstMomentKeyByDept.has(department.id);
+                const ungroupedBlock = blocksByKey.get(
+                  `UNGROUPED:${section.departmentId}`,
+                );
+                const departmentTeamBlocks = Array.from(
+                  blocksByKey.values(),
+                ).filter((block) => (
+                  block.sectionIndex === sectionIndex
+                  && block.team != null
+                  && !resolvedKeys.includes(block.key)
+                ));
+                const activeFunctions = (department.functions ?? []).filter(
+                  (fn) => (
+                    fn.is_active
+                    && (
+                      deptCanManageAll
+                      || (
+                        fn.team != null
+                        && (department.managed_team_ids ?? []).includes(
+                          fn.team,
+                        )
+                      )
+                    )
                   ),
                 );
-                const blockRows = block.team != null
-                  ? rowsWithoutSelected.filter(
-                    (row) => row.teamId === block.team,
-                  )
-                  : rowsWithoutSelected;
-                const options = (picker.showAll
-                  ? rowsWithoutSelected
-                  : blockRows
-                ).map(({ id, name, teamName }) => ({ id, name, teamName }));
                 return (
-                  <PersonPickerInline
-                    title={block.team != null
-                      ? t.scheduling.pickerTitleGroup.replace(
-                        '{group}', block.name,
-                      )
-                      : t.scheduling.pickerTitleDepartment}
-                    options={options}
-                    search={picker.search}
-                    onSearchChange={(value) => setPicker((current) => (
-                      current ? { ...current, search: value } : current
-                    ))}
-                    onPick={(person) => pickPerson(
-                      sectionIndex, position.key, person,
+                  <div
+                    key={section.departmentId}
+                    className="sched-editor-department"
+                    data-testid={`editor-department-${department.id}`}
+                  >
+                    <div className="sched-dept-head">
+                      <span
+                        className="sched-dot"
+                        aria-hidden="true"
+                        style={{
+                          backgroundColor:
+                            department.color || 'var(--primary)',
+                        }}
+                      />
+                      <span className="sched-dept-name">
+                        {department.name}
+                      </span>
+                      {!hasMomentRow
+                        ? renderDepartmentMenu(
+                          department, sectionIndex, section,
+                        )
+                        : null}
+                    </div>
+
+                    {!canManageScale ? (
+                      <p className="sched-meta">
+                        {section.positions.length === 0
+                          ? t.scheduling.departmentStillNoVacancies.replace(
+                            '{department}', department.name,
+                          )
+                          : section.positions
+                            .map((position) => position.functionName)
+                            .join(', ')}
+                      </p>
+                    ) : (
+                      <>
+                        {ungroupedBlock ? (
+                          <GroupBlockEditor
+                            embedded
+                            group={{
+                              team: null,
+                              name: t.scheduling.teamOptional,
+                              order: null,
+                            }}
+                            positions={ungroupedBlock.positions}
+                            functionOptions={ungroupedBlock.chips}
+                            groupUnit={ungroupedBlock.groupUnit}
+                            activePickerKey={
+                              picker
+                              && picker.sectionIndex === sectionIndex
+                                ? picker.positionKey
+                                : null
+                            }
+                            onScaleWholeGroup={() => {}}
+                            onRemoveGroupUnit={() => {}}
+                            onAddVacancy={(functionId) => addVacancy(
+                              sectionIndex, functionId,
+                            )}
+                            onOpenPicker={(positionKey, replacePersonId) => (
+                              openPicker(
+                                sectionIndex,
+                                positionKey,
+                                replacePersonId ?? null,
+                              )
+                            )}
+                            onRemovePosition={(position) => {
+                              setPicker(null);
+                              setRemoveTarget({
+                                type: 'position',
+                                sectionIndex,
+                                positionKey: position.key,
+                                name: position.functionName
+                                  ?? t.scheduling.functionLabel,
+                              });
+                            }}
+                            onRemovePerson={(position, personId) => (
+                              removePerson(
+                                sectionIndex, position.key, personId,
+                              )
+                            )}
+                            onRemoveOpenSlot={(position) => removeOpenSlot(
+                              sectionIndex, position.key,
+                            )}
+                            renderPicker={(position) => renderPickerFor(
+                              sectionIndex,
+                              department,
+                              department.id,
+                              position,
+                              ungroupedBlock,
+                            )}
+                            functionNames={new Map(
+                              (department.functions ?? []).map((fn) => [
+                                String(fn.id), fn.name,
+                              ]),
+                            )}
+                          />
+                        ) : null}
+
+                        {departmentTeamBlocks.map((block) => (
+                          <GroupBlockEditor
+                            key={block.key}
+                            embedded
+                            group={{
+                              team: block.team,
+                              name: block.name,
+                              order: null,
+                            }}
+                            positions={block.positions}
+                            functionOptions={block.chips}
+                            groupUnit={block.groupUnit}
+                            activePickerKey={null}
+                            onScaleWholeGroup={() => addGroupAssignmentForTeam(
+                              sectionIndex, block.team,
+                            )}
+                            onRemoveGroupUnit={() => setRemoveTarget({
+                              type: 'group',
+                              sectionIndex,
+                              groupKey: block.groupUnit?.key ?? '',
+                              name: block.name,
+                            })}
+                            onAddVacancy={(functionId) => addVacancy(
+                              sectionIndex, functionId,
+                            )}
+                            onOpenPicker={() => {}}
+                            onRemovePosition={() => {}}
+                            onRemovePerson={() => {}}
+                            onRemoveOpenSlot={() => {}}
+                            renderPicker={() => null}
+                            functionNames={new Map(
+                              (department.functions ?? []).map((fn) => [
+                                String(fn.id), fn.name,
+                              ]),
+                            )}
+                          />
+                        ))}
+
+                        {!ungroupedBlock
+                          && departmentTeamBlocks.length === 0
+                          && activeFunctions.length === 0 ? (
+                            <div
+                              className="sched-dept-empty"
+                              data-testid={`editor-department-empty-${department.id}`}
+                            >
+                              <p className="sched-meta">
+                                {t.scheduling.departmentStillNoVacancies
+                                  .replace('{department}', department.name)}
+                              </p>
+                              <Link
+                                href={
+                                  `/escalas/departamento/${department.id}`
+                                  + `?tab=structure${
+                                    returnToHref
+                                      ? `&returnTo=${encodeURIComponent(returnToHref)}`
+                                      : ''
+                                  }`
+                                }
+                                className="sched-btn sched-btn--ghost sched-btn--sm"
+                                style={{
+                                  minHeight: 48,
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                <IconPlus size={14} aria-hidden="true" />
+                                {t.scheduling
+                                  .registerFunctionsInDepartmentAction
+                                  .replace('{department}', department.name)}
+                              </Link>
+                            </div>
+                          ) : null}
+
+                        {deptCanManageAll ? (
+                          <NoPeopleOption
+                            departmentName={department.name}
+                            active={section.departmentAssignment}
+                            status={section.departmentAssignmentStatus}
+                            onActivate={() => updateSection(
+                              sectionIndex,
+                              (current) => ({
+                                ...current,
+                                departmentAssignment: true,
+                                departmentAssignmentStatus: 'PENDING',
+                              }),
+                            )}
+                            onRemove={() => updateSection(
+                              sectionIndex,
+                              (current) => ({
+                                ...current,
+                                departmentAssignment: false,
+                                departmentAssignmentStatus: null,
+                              }),
+                            )}
+                          />
+                        ) : null}
+                      </>
                     )}
-                    onClose={() => setPicker(null)}
-                    showAll={picker.showAll}
-                    onToggleShowAll={() => setPicker((current) => (
-                      current ? { ...current, showAll: !current.showAll } : current
-                    ))}
-                    showAllLink={block.team != null}
-                    emptyMessage={t.scheduling.noPeopleToPick}
-                  />
+                  </div>
                 );
-              }}
-              functionNames={functionNames}
-            />
-          ))}
+              })}
+            </Stack>
+          </Card>
+        ) : null}
 
-          {deptCanManageAll ? (
-            <NoPeopleOption
-              departmentName={department.name}
-              active={section.departmentAssignment}
-              status={section.departmentAssignmentStatus}
-              onActivate={() => updateSection(sectionIndex, (current) => ({
-                ...current,
-                departmentAssignment: true,
-                departmentAssignmentStatus: 'PENDING',
-              }))}
-              onRemove={() => updateSection(sectionIndex, (current) => ({
-                ...current,
-                departmentAssignment: false,
-                departmentAssignmentStatus: null,
-              }))}
-            />
-          ) : null}
-        </Stack>
-      </Card>
-    );
-  };
+        {orderError ? (
+          <Alert color="orange" role="alert">
+            {orderError}
+          </Alert>
+        ) : null}
 
-  return (
-    <Stack gap="md">
-      <Group justify="space-between" align="flex-start" wrap="wrap">
-        <div>
-          <Text component="h2" fw={700} size="lg">
-            {editorTitle}
-          </Text>
-          {scale?.exists ? (
-            <span className="sched-tag sched-tag--soft" style={{ marginTop: 4 }}>
-              {scale.status === 'PUBLISHED'
-                ? t.scheduling.publishedVersionLabel.replace(
-                  '{version}', String(scale.version),
-                )
-                : t.scheduling.draftVersionLabel.replace(
-                  '{version}', String(scale.version),
-                )}
-            </span>
-          ) : null}
-        </div>
-        <Group gap="xs" wrap="wrap">
-          <Button
-            component={Link}
-            href={backHref ?? `/escalas/atividade/${activity.id}`}
-            variant="default"
-            leftSection={<IconArrowLeft size={16} aria-hidden="true" />}
-            style={{ minHeight: 48 }}
+        {error ? (
+          <Alert
+            color={errorCode === 'scheduling.time_conflict'
+              ? 'orange'
+              : 'red'}
+            title={errorCode === 'scheduling.time_conflict'
+              ? t.scheduling.conflictTitle
+              : t.scheduling.scaleSaveError}
           >
-            {t.scheduling.backToActivityAction}
-          </Button>
-        </Group>
-      </Group>
+            <Text size="sm">{error}</Text>
+          </Alert>
+        ) : null}
 
-      {isPublished ? (
-        <Text size="sm" c="dimmed">
-          {t.scheduling.editScalePublishedHelp}
-        </Text>
-      ) : null}
-
-      <EditorContextBar text={contextText} />
-
-      <OrderStrip
-        items={resolvedOrderItems.map((item) => ({
-          key: `${item.kind}:${item.team ?? item.service_role}`,
-          name: item.name,
-          kind: item.kind,
-        }))}
-        canReorder={Boolean(scale?.can_reorder_groups)}
-        onMove={moveOrderItem}
-        helpText={scale?.can_reorder_groups
-          ? t.scheduling.orderStripHelpEditable
-          : t.scheduling.orderStripHelpReadOnly}
-      />
-
-
-      {publishWarnings.length > 0 ? (
-        <Alert color="orange" title={t.scheduling.publishWarningsTitle}>
-          <Stack gap={4}>
-            <Text size="sm">{t.scheduling.publishWarningsDescription}</Text>
-            {publishWarnings.map((warning, index) => (
-              <Text key={`${warning}-${index}`} size="sm">
-                {warning}
-              </Text>
-            ))}
-          </Stack>
-        </Alert>
-      ) : null}
-
-      {sections.map(renderDepartmentSection)}
-
-      {!isGroupLeader && departmentOptions.length > 0 ? (
-        <FunctionChips
-          options={departmentOptions.map((option) => ({
-            id: option.value,
-            label: option.label,
-          }))}
-          onSelect={(selectedId) => addSection(String(selectedId))}
-          label={t.scheduling.addDepartmentSection}
-          ariaLabel={t.scheduling.addDepartmentSection}
-        />
-      ) : null}
-
-      {error ? (
-        <Alert
-          color={errorCode === 'scheduling.time_conflict' ? 'orange' : 'red'}
-          title={errorCode === 'scheduling.time_conflict'
-            ? t.scheduling.conflictTitle
-            : t.scheduling.scaleSaveError}
-        >
-          <Text size="sm">{error}</Text>
-        </Alert>
-      ) : null}
-
-      <EditorActionBar
-        dirty={dirty}
-        saving={saving}
-        publishing={publishing}
-        isPublished={isPublished}
-        canPublish={canPublish}
-        onSave={save}
-        onDiscard={discard}
-        onPublish={openPublishConfirm}
-      />
-
-      {savedMessage ? (
-        <SchedulingActionToast
-          message={savedMessage}
-          onClose={() => setSavedMessage('')}
-        />
-      ) : null}
-
-      <Modal
-        opened={removeTarget !== null}
-        onClose={() => setRemoveTarget(null)}
-        title={
-          removeTarget?.type === 'department'
-            ? t.scheduling.confirmRemoveDepartmentTitle.replace(
-              '{department}', removeTarget.name,
-            )
-            : removeTarget?.type === 'group'
-              ? t.scheduling.confirmRemoveGroupTitle.replace(
-                '{group}', removeTarget.name,
-              )
-              : removeTarget
-                ? t.scheduling.confirmRemovePositionTitle.replace(
-                  '{function}', removeTarget.name,
-                )
-                : ''
-        }
-        size="md"
-        classNames={{ content: 'scheduling-surface' }}
-        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            {removeTarget?.type === 'department'
-              ? t.scheduling.confirmRemoveDepartmentDescription
-              : removeTarget?.type === 'group'
-                ? t.scheduling.confirmRemoveGroupDescription
-                : t.scheduling.confirmRemovePositionDescription}
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              onClick={() => setRemoveTarget(null)}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              color="red"
-              onClick={() => {
-                if (!removeTarget) return;
-                if (removeTarget.type === 'department') {
-                  setSections((current) => current.filter(
-                    (_, index) => index !== removeTarget.sectionIndex,
-                  ));
-                } else if (removeTarget.type === 'group') {
-                  updateSection(
-                    removeTarget.sectionIndex,
-                    (current) => ({
-                      ...current,
-                      groupAssignments: current.groupAssignments.filter(
-                        (group) => group.key !== removeTarget.groupKey,
-                      ),
-                    }),
-                  );
-                } else {
-                  updateSection(
-                    removeTarget.sectionIndex,
-                    (current) => ({
-                      ...current,
-                      positions: current.positions.filter(
-                        (position) => position.key !== removeTarget.positionKey,
-                      ),
-                    }),
-                  );
-                }
-                setRemoveTarget(null);
-              }}
-              style={{ minHeight: 48 }}
-            >
-              {removeTarget?.type === 'department'
-                ? t.scheduling.removeDepartmentAction
-                : removeTarget?.type === 'group'
-                  ? t.scheduling.removeGroupUnitAction
-                  : t.scheduling.removePositionAction}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-
-      <Modal
-        opened={publishOpen}
-        onClose={() => setPublishOpen(false)}
-        title={t.scheduling.publishConfirmTitle}
-        classNames={{ content: 'scheduling-surface' }}
-      >
-        <Stack gap="md">
-          <Text size="sm">{t.scheduling.publishConfirmDescription}</Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              onClick={() => setPublishOpen(false)}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              onClick={publish}
-              loading={publishing}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.publishScale}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-
-      <Modal
-        opened={dismantleConfirmOpen}
-        onClose={() => setDismantleConfirmOpen(false)}
-        title={t.scheduling.confirmDismantleScaleTitle}
-        classNames={{ content: 'scheduling-surface' }}
-        closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            {t.scheduling.confirmDismantleScaleDescription}
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button
-              variant="default"
-              onClick={() => setDismantleConfirmOpen(false)}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.cancelAction}
-            </Button>
-            <Button
-              color="red"
-              onClick={confirmDismantle}
-              loading={saving}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.dismantleScaleAction}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-
-      {collaboratorDepartment ? (
-        <CollaboratorFormModal
-          opened={Boolean(collaboratorDepartment)}
-          onClose={() => setCollaboratorDepartment(null)}
-          department={collaboratorDepartment}
-          fixedTeamId={collaboratorDepartment.can_manage
-            ? null
-            : (collaboratorDepartment.managed_team_ids?.[0] ?? null)}
-          onSaved={() => {
-            const departmentId = collaboratorDepartment.id;
-            setCollaboratorDepartment(null);
-            setSavedMessage(t.scheduling.collaboratorSaved);
-            loadCandidateRows([departmentId]);
+        <EditorActionBar
+          dirty={dirty}
+          saving={saving}
+          publishing={publishing}
+          isPublished={isPublished}
+          canPublish={canPublish}
+          showPublish={canManageScale}
+          onSave={() => {
+            void requestSave();
+          }}
+          onDiscard={discard}
+          onPublish={() => {
+            void openPublishConfirm();
           }}
         />
-      ) : null}
-    </Stack>
-  );
-}
+
+        {savedMessage ? (
+          <SchedulingActionToast
+            message={savedMessage}
+            actionLabel={onGoToActivity
+              ? t.scheduling.serviceCardOpenActivity
+              : undefined}
+            onAction={onGoToActivity}
+            onClose={() => setSavedMessage('')}
+          />
+        ) : null}
+
+        <Modal
+          opened={removeTarget !== null}
+          onClose={() => setRemoveTarget(null)}
+          title={removeModalTitle()}
+          size="md"
+          classNames={{ content: 'scheduling-surface' }}
+          closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+        >
+          <Stack gap="md">
+            <Text size="sm">{removeModalDescription()}</Text>
+            <Group justify="flex-end" gap="sm">
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
+                onClick={() => setRemoveTarget(null)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.cancelAction}
+              </button>
+              <button
+                type="button"
+                className="sched-btn sched-btn--danger"
+                onClick={confirmRemove}
+                style={{ minHeight: 48 }}
+              >
+                {removeModalAction()}
+              </button>
+            </Group>
+          </Stack>
+        </Modal>
+
+        <Modal
+          opened={publishOpen}
+          onClose={() => setPublishOpen(false)}
+          title={t.scheduling.publishConfirmTitle}
+          classNames={{ content: 'scheduling-surface' }}
+        >
+          <Stack gap="md">
+            <Text size="sm">{t.scheduling.publishConfirmDescription}</Text>
+            <Group justify="flex-end" gap="sm">
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
+                onClick={() => setPublishOpen(false)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.cancelAction}
+              </button>
+              <button
+                type="button"
+                className="sched-btn sched-btn--primary"
+                onClick={publish}
+                disabled={publishing}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.publishScale}
+              </button>
+            </Group>
+          </Stack>
+        </Modal>
+
+        <Modal
+          opened={dismantleConfirmOpen}
+          onClose={() => setDismantleConfirmOpen(false)}
+          title={t.scheduling.confirmDismantleScaleTitle}
+          classNames={{ content: 'scheduling-surface' }}
+          closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
+        >
+          <Stack gap="md">
+            <Text size="sm">
+              {t.scheduling.confirmDismantleScaleDescription}
+            </Text>
+            <Group justify="flex-end" gap="sm">
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
+                onClick={() => setDismantleConfirmOpen(false)}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.cancelAction}
+              </button>
+              <button
+                type="button"
+                className="sched-btn sched-btn--danger"
+                onClick={confirmDismantle}
+                disabled={saving}
+                style={{ minHeight: 48 }}
+              >
+                {t.scheduling.dismantleScaleAction}
+              </button>
+            </Group>
+          </Stack>
+        </Modal>
+
+        {collaboratorDepartment ? (
+          <CollaboratorFormModal
+            opened={Boolean(collaboratorDepartment)}
+            onClose={() => setCollaboratorDepartment(null)}
+            department={collaboratorDepartment}
+            fixedTeamId={collaboratorDepartment.can_manage
+              ? null
+              : (collaboratorDepartment.managed_team_ids?.[0] ?? null)}
+            onSaved={() => {
+              const departmentId = collaboratorDepartment.id;
+              setCollaboratorDepartment(null);
+              setSavedMessage(t.scheduling.collaboratorSaved);
+              loadCandidateRows([departmentId]);
+            }}
+          />
+        ) : null}
+      </Stack>
+    );
+  },
+);
+
+export default ScaleEditor;

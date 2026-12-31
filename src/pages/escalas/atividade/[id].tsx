@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -37,16 +37,13 @@ import {
   PendingAcknowledgmentDialog,
 } from '../../../components/scheduling/PendingAcknowledgmentPanel';
 import ScaleCopySheet from '../../../components/scheduling/ScaleCopySheet';
-import ScaleEditor from '../../../components/scheduling/ScaleEditor';
+import ScaleEditor, {
+  type ScaleEditorHandle,
+} from '../../../components/scheduling/ScaleEditor';
 import { copyResultMessage } from '../../../components/scheduling/scaleCopyMessage';
 import SchedulingActionToast from '../../../components/scheduling/SchedulingActionToast';
 import SchedulingModuleNav from '../../../components/scheduling/SchedulingModuleNav';
 import ServiceRoleList from '../../../components/scheduling/ServiceRoleList';
-import ServiceRolesEditor, {
-  serviceRoleDraftsFromView,
-  serviceRolePayloads,
-  type ServiceRoleDraft,
-} from '../../../components/scheduling/ServiceRolesEditor';
 import StatusBadge from '../../../components/scheduling/StatusBadge';
 import SummaryStrip from '../../../components/scheduling/SummaryStrip';
 import UnitRow from '../../../components/scheduling/UnitRow';
@@ -136,12 +133,10 @@ export default function EscalaAtividadePage() {
   const [absenceTarget, setAbsenceTarget] = useState<UndoTarget | null>(null);
   const [ackModalOpen, setAckModalOpen] = useState(false);
   const [ackUndoing, setAckUndoing] = useState(false);
-  const [serviceRolesOpen, setServiceRolesOpen] = useState(false);
-  const [serviceRoleDrafts, setServiceRoleDrafts] = useState<
-    ServiceRoleDraft[]
-  >([]);
-  const [serviceRoleError, setServiceRoleError] = useState('');
-  const [savingServiceRoles, setSavingServiceRoles] = useState(false);
+  const editorRef = useRef<ScaleEditorHandle | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [editActivityOpen, setEditActivityOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyMode, setCopyMode] = useState<'repeat' | 'copy'>('repeat');
@@ -348,38 +343,6 @@ export default function EscalaAtividadePage() {
       .finally(() => setAckUndoing(false));
   };
 
-  const openServiceRoles = () => {
-    if (!activity) return;
-    setServiceRoleDrafts(
-      serviceRoleDraftsFromView(activity.service_roles),
-    );
-    setServiceRoleError('');
-    setServiceRolesOpen(true);
-  };
-
-  const saveServiceRoles = () => {
-    if (!activity) return;
-    setSavingServiceRoles(true);
-    setServiceRoleError('');
-    schedulingApi
-      .updateActivity(activity.id, {
-        service_roles: serviceRolePayloads(serviceRoleDrafts),
-      })
-      .then((data) => {
-        setActivity(data);
-        setServiceRolesOpen(false);
-        setActionError('');
-        setActionNotice(t.scheduling.serviceRolesSaved);
-      })
-      .catch((rolesError) => {
-        setServiceRoleError(
-          toSchedulingApiError(rolesError).detail
-          || t.scheduling.serviceRolesSaveError,
-        );
-      })
-      .finally(() => setSavingServiceRoles(false));
-  };
-
   const openEditActivity = () => {
     if (!activity) return;
     setEditRequiresScale(activity.requires_scale);
@@ -443,6 +406,39 @@ export default function EscalaAtividadePage() {
       fromQuery ? `&from=${encodeURIComponent(fromQuery)}` : ''
     }`
     : '';
+  const detailHref = activity
+    ? `/escalas/atividade/${activity.id}${
+      fromQuery ? `?from=${encodeURIComponent(fromQuery)}` : ''
+    }`
+    : '';
+  const finishHref = activity && Number.isFinite(fromDepartmentId)
+    ? `/escalas/departamento/${fromDepartmentId}`
+    : detailHref;
+  const requestFinishEditing = () => {
+    if (editorDirty) {
+      setFinishConfirmOpen(true);
+    } else {
+      router.push(finishHref);
+    }
+  };
+  const saveAndFinishEditing = () => {
+    if (finishing) return;
+    setFinishing(true);
+    editorRef.current
+      ?.save()
+      .then((saved) => {
+        if (saved) {
+          setFinishConfirmOpen(false);
+          router.push(finishHref);
+        }
+      })
+      .finally(() => setFinishing(false));
+  };
+  const discardAndFinishEditing = () => {
+    editorRef.current?.discard();
+    setFinishConfirmOpen(false);
+    router.push(finishHref);
+  };
 
   const sequence = activity
     ? buildWorshipSequence(
@@ -1015,11 +1011,10 @@ export default function EscalaAtividadePage() {
         <Container size="lg" py="md" className="scheduling-surface">
           <div className="sched-page-head">
             <div>
-              {!editing ? (
-                <Group
-                  component="nav"
-                  aria-label={t.scheduling.breadcrumbLabel}
-                  gap={6}
+              <Group
+                component="nav"
+                aria-label={t.scheduling.breadcrumbLabel}
+                gap={6}
                   wrap="wrap"
                   align="center"
                 >
@@ -1083,7 +1078,6 @@ export default function EscalaAtividadePage() {
                     {activity?.title ?? t.scheduling.activityTitle}
                   </Text>
                 </Group>
-              ) : null}
               <h1 className="sched-page-title">
                 {activity?.title ?? t.scheduling.activityTitle}
               </h1>
@@ -1123,6 +1117,19 @@ export default function EscalaAtividadePage() {
                     {effectiveStatus === 'SCALE_NOT_MOUNTED'
                       ? t.scheduling.manageScaleAction
                       : t.scheduling.editScaleAction}
+                  </Link>
+                ) : null}
+                {activity.requires_scale
+                  && !activity.can_manage_scale
+                  && activity.can_manage_service_roles
+                  && !activity.has_occurred ? (
+                  <Link
+                    href={editHref}
+                    className="sched-btn sched-btn--primary"
+                    style={{ minHeight: 48, textDecoration: 'none' }}
+                  >
+                    <IconEdit size={16} aria-hidden="true" />
+                    {t.scheduling.editServiceRolesAction}
                   </Link>
                 ) : null}
                 {activity.requires_scale
@@ -1181,6 +1188,23 @@ export default function EscalaAtividadePage() {
                     </Menu.Dropdown>
                   </Menu>
                 ) : null}
+              </div>
+            ) : editing && activity ? (
+              <div className="sched-head-actions">
+                <ActivityStatusBadge
+                  status={effectiveStatus ?? activity.status}
+                  size="lg"
+                  missingCount={missingTotal || undefined}
+                  pendingCount={pendingTotal || undefined}
+                />
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--secondary"
+                  onClick={requestFinishEditing}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.finishEditingAction}
+                </button>
               </div>
             ) : null}
           </div>
@@ -1266,17 +1290,39 @@ export default function EscalaAtividadePage() {
                       {t.scheduling.backToActivity}
                     </Anchor>
                   </Alert>
+                ) : !activity.can_manage_scale
+                  && !activity.can_manage_service_roles ? (
+                  <Alert
+                    color="yellow"
+                    title={t.scheduling.editorDeniedTitle}
+                  >
+                    <Text size="sm">
+                      {t.scheduling.editorDeniedDescription}
+                    </Text>
+                    <Anchor
+                      component={Link}
+                      href={detailHref}
+                      size="sm"
+                      style={{
+                        minHeight: 48,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {t.scheduling.backToActivity}
+                    </Anchor>
+                  </Alert>
                 ) : (
                   <ScaleEditor
+                    ref={editorRef}
                     activity={activity}
                     focusPositionId={focusSlotId}
                     replaceParticipationId={replaceParticipationId}
-                    backHref={fromQuery
-                      ? `/escalas/atividade/${activity.id}?from=${
-                        encodeURIComponent(fromQuery)
-                      }`
-                      : undefined}
+                    returnToHref={editHref}
+                    onDirtyChange={setEditorDirty}
                     onSaved={() => setReloadKey((value) => value + 1)}
+                    onGoToActivity={() => router.push(detailHref)}
+                    onPublished={() => router.push(detailHref)}
                   />
                 )
               ) : (
@@ -1377,18 +1423,6 @@ export default function EscalaAtividadePage() {
                           <h3 className="sched-card-title">
                             {t.scheduling.worshipOrder}
                           </h3>
-                          {activity.can_manage_service_roles
-                            && !activity.has_occurred ? (
-                            <button
-                              type="button"
-                              className="sched-btn sched-btn--ghost sched-btn--sm"
-                              onClick={openServiceRoles}
-                              style={{ minHeight: 48, marginLeft: 'auto' }}
-                            >
-                              <IconEdit size={14} aria-hidden="true" />
-                              {t.scheduling.editServiceRolesAction}
-                            </button>
-                          ) : null}
                           {activity.requires_scale
                             && activity.can_manage_scale
                             && !activity.has_occurred ? (
@@ -1397,9 +1431,7 @@ export default function EscalaAtividadePage() {
                               className="sched-btn sched-btn--ghost sched-btn--sm"
                               style={{
                                 minHeight: 48,
-                                marginLeft: activity.can_manage_service_roles
-                                  ? 0
-                                  : 'auto',
+                                marginLeft: 'auto',
                                 textDecoration: 'none',
                               }}
                             >
@@ -1807,19 +1839,10 @@ export default function EscalaAtividadePage() {
           ) : null}
 
           <Modal
-            opened={serviceRolesOpen}
-            onClose={() => setServiceRolesOpen(false)}
-            title={(
-              <>
-                <span className="sched-modal-title-text">
-                  {t.scheduling.serviceRolesEditTitle}
-                </span>
-                <span className="sched-modal-sub">
-                  {t.scheduling.serviceRolesEditDescription}
-                </span>
-              </>
-            )}
-            size="lg"
+            opened={finishConfirmOpen}
+            onClose={() => setFinishConfirmOpen(false)}
+            title={t.scheduling.finishEditingTitle}
+            size="md"
             centered
             classNames={{
               content: 'scheduling-surface sched-modal-content',
@@ -1831,34 +1854,34 @@ export default function EscalaAtividadePage() {
             closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
           >
             <div className="sched-modal-stack">
-              <ServiceRolesEditor
-                roles={serviceRoleDrafts}
-                onChange={setServiceRoleDrafts}
-              />
-              {serviceRoleError ? (
-                <Alert color="red" className="sched-modal-alert">
-                  {serviceRoleError}
-                </Alert>
-              ) : null}
+              <p className="sched-modal-text">
+                {t.scheduling.finishEditingDescription}
+              </p>
               <div className="sched-modal-foot">
                 <button
                   type="button"
                   className="sched-btn sched-btn--secondary"
-                  onClick={() => setServiceRolesOpen(false)}
+                  onClick={() => setFinishConfirmOpen(false)}
                   style={{ minHeight: 48 }}
                 >
-                  {t.scheduling.cancelAction}
+                  {t.scheduling.continueEditingAction}
+                </button>
+                <button
+                  type="button"
+                  className="sched-btn sched-btn--secondary"
+                  onClick={discardAndFinishEditing}
+                  style={{ minHeight: 48 }}
+                >
+                  {t.scheduling.discardAction}
                 </button>
                 <button
                   type="button"
                   className="sched-btn sched-btn--primary"
-                  onClick={saveServiceRoles}
-                  disabled={savingServiceRoles}
+                  onClick={saveAndFinishEditing}
+                  disabled={finishing}
                   style={{ minHeight: 48 }}
                 >
-                  {savingServiceRoles
-                    ? t.scheduling.savingScale
-                    : t.scheduling.serviceRolesSaveAction}
+                  {t.scheduling.saveAndFinishAction}
                 </button>
               </div>
             </div>

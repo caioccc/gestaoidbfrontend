@@ -34,6 +34,7 @@ interface GroupBlockEditorProps {
   onRemoveOpenSlot: (position: EditorPosition) => void;
   renderPicker: (position: EditorPosition) => React.ReactNode;
   functionNames: Map<string, string>;
+  embedded?: boolean;
 }
 
 function unitStatusKey(status?: SchedulingGroupAssignmentStatus): StatusKey {
@@ -61,10 +62,44 @@ export default function GroupBlockEditor({
   onRemoveOpenSlot,
   renderPicker,
   functionNames,
+  embedded = false,
 }: GroupBlockEditorProps) {
   const { t } = useLanguage();
   const hasActivePicker = positions.some(
     (position) => position.key === activePickerKey,
+  );
+
+  const groupActions = (
+    <>
+      {group.team != null && !groupUnit ? (
+        <span className="sched-gb-actions">
+          <button
+            type="button"
+            className="sched-btn sched-btn--ghost sched-btn--sm"
+            aria-label={`${t.scheduling.scaleWholeGroup}: ${group.name}`}
+            onClick={onScaleWholeGroup}
+            style={{ minHeight: 48 }}
+          >
+            <IconUsers size={14} aria-hidden="true" />
+            {t.scheduling.scaleWholeGroup}
+          </button>
+        </span>
+      ) : null}
+      {groupUnit ? (
+        <span className="sched-gb-unit">
+          <StatusBadge status={unitStatusKey(groupUnit.status)} />
+          <button
+            type="button"
+            className="sched-btn sched-btn--ghost sched-btn--sm"
+            aria-label={`${t.scheduling.removeGroupUnitAction}: ${group.name}`}
+            onClick={onRemoveGroupUnit}
+            style={{ minHeight: 48 }}
+          >
+            {t.scheduling.removeGroupUnitAction}
+          </button>
+        </span>
+      ) : null}
+    </>
   );
 
   return (
@@ -73,43 +108,20 @@ export default function GroupBlockEditor({
       data-testid={`group-block-${group.team ?? 'none'}`}
       aria-label={group.name}
     >
-      <div className="sched-gb-head">
-        {group.order != null ? (
-          <OrderBadge order={group.order} name={group.name} size="sm" />
-        ) : null}
-        <span className="sched-icon-box" aria-hidden="true">
-          <IconUsers size={15} />
-        </span>
-        <span className="sched-unit-name">{group.name}</span>
-        {group.team != null && !groupUnit ? (
-          <span className="sched-gb-actions">
-            <button
-              type="button"
-              className="sched-btn sched-btn--ghost sched-btn--sm"
-              aria-label={`${t.scheduling.scaleWholeGroup}: ${group.name}`}
-              onClick={onScaleWholeGroup}
-              style={{ minHeight: 48 }}
-            >
-              <IconUsers size={14} aria-hidden="true" />
-              {t.scheduling.scaleWholeGroup}
-            </button>
+      {embedded ? (
+        <div className="sched-gb-embedded-actions">{groupActions}</div>
+      ) : (
+        <div className="sched-gb-head">
+          {group.order != null ? (
+            <OrderBadge order={group.order} name={group.name} size="sm" />
+          ) : null}
+          <span className="sched-icon-box" aria-hidden="true">
+            <IconUsers size={15} />
           </span>
-        ) : null}
-        {groupUnit ? (
-          <span className="sched-gb-unit">
-            <StatusBadge status={unitStatusKey(groupUnit.status)} />
-            <button
-              type="button"
-              className="sched-btn sched-btn--ghost sched-btn--sm"
-              aria-label={`${t.scheduling.removeGroupUnitAction}: ${group.name}`}
-              onClick={onRemoveGroupUnit}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.removeGroupUnitAction}
-            </button>
-          </span>
-        ) : null}
-      </div>
+          <span className="sched-unit-name">{group.name}</span>
+          {groupActions}
+        </div>
+      )}
 
       {positions.length > 0 ? (
         <div className="sched-vaga-list">
