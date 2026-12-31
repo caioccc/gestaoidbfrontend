@@ -400,13 +400,12 @@ export default function DepartmentStructureCard({
   };
 
   const modalDefaultCount = (() => {
-    if (!functionModal || functionModal.defaultRequiredCount === '') {
-      return null;
-    }
-    const count = Number(functionModal.defaultRequiredCount);
-    return Number.isInteger(count) && count >= 1 && count <= 99
-      ? count
-      : null;
+    if (!functionModal) return null;
+    const parsed = Number(functionModal.defaultRequiredCount);
+    const valid = functionModal.defaultRequiredCount !== ''
+      && Number.isInteger(parsed) && parsed >= 1 && parsed <= 99;
+    if (!functionModal.usedInActivities) return valid ? parsed : 1;
+    return valid ? parsed : null;
   })();
 
   const saveFunction = () => {
@@ -481,7 +480,6 @@ export default function DepartmentStructureCard({
         : t.scheduling.functionSummaryCountMany
     ).replace('{count}', String(count));
     return [
-      t.scheduling.functionSummaryUsed,
       countLabel,
       item.rotation_enabled === false
         ? t.scheduling.functionSummaryRotationOff
@@ -1469,38 +1467,41 @@ export default function DepartmentStructureCard({
                 size="md"
                 classNames={SWITCH_CLASS_NAMES}
               />
-              <NumberInput
-                label={t.scheduling.functionDefaultRequiredCount}
-                description={t.scheduling.functionDefaultRequiredCountHelp}
-                value={functionModal.defaultRequiredCount}
-                onChange={(value) => {
-                  const parsed = typeof value === 'number'
-                    ? value
-                    : value === ''
-                      ? ''
-                      : Number(value);
-                  setFunctionModal({
-                    ...functionModal,
-                    defaultRequiredCount: parsed,
-                  });
-                }}
-                min={1}
-                max={99}
-                step={1}
-                size="md"
-                classNames={FIELD_CLASS_NAMES}
-              />
-              <Switch
-                label={t.scheduling.functionRotationEnabled}
-                description={t.scheduling.functionRotationEnabledHelp}
-                checked={functionModal.rotationEnabled}
-                onChange={(event) => setFunctionModal({
-                  ...functionModal,
-                  rotationEnabled: event.currentTarget.checked,
-                })}
-                size="md"
-                classNames={SWITCH_CLASS_NAMES}
-              />
+              {functionModal.usedInActivities ? (
+                <>
+                  <NumberInput
+                    label={t.scheduling.functionDefaultRequiredCount}
+                    value={functionModal.defaultRequiredCount}
+                    onChange={(value) => {
+                      const parsed = typeof value === 'number'
+                        ? value
+                        : value === ''
+                          ? ''
+                          : Number(value);
+                      setFunctionModal({
+                        ...functionModal,
+                        defaultRequiredCount: parsed,
+                      });
+                    }}
+                    min={1}
+                    max={99}
+                    step={1}
+                    size="md"
+                    classNames={FIELD_CLASS_NAMES}
+                  />
+                  <Switch
+                    label={t.scheduling.functionRotationEnabled}
+                    description={t.scheduling.functionRotationEnabledHelp}
+                    checked={functionModal.rotationEnabled}
+                    onChange={(event) => setFunctionModal({
+                      ...functionModal,
+                      rotationEnabled: event.currentTarget.checked,
+                    })}
+                    size="md"
+                    classNames={SWITCH_CLASS_NAMES}
+                  />
+                </>
+              ) : null}
             </div>
             {modalError ? (
               <div className="sched-modal-error" role="alert">

@@ -301,7 +301,7 @@ describe('editor de escala — rodízio de pessoas', () => {
     ));
     expect(await screen.findByText('Pessoa Rodízio A')).toBeTruthy();
     expect(screen.getByText('Pessoa Rodízio B')).toBeTruthy();
-    expect(screen.getByText('Rodízio preencheu 2 vagas.')).toBeTruthy();
+    expect(screen.getByText('Sugestões preencheram 2 vagas.')).toBeTruthy();
 
     const group = screen.getByTestId('group-block-2');
     expect(within(group).getAllByText('Aguardando confirmação')).toHaveLength(

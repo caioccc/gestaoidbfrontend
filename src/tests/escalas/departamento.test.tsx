@@ -771,25 +771,29 @@ describe('página do departamento', () => {
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     expect(await screen.findByText('Fotografia')).toBeTruthy();
     expect(screen.getByTestId('function-rotation-summary-11').textContent)
-      .toBe('Usada nos cultos · 2 pessoas por culto · Rodízio ligado');
+      .toBe('2 vagas por culto · Sugere pessoas');
     expect(screen.queryByTestId('function-rotation-summary-10')).toBeNull();
 
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Editar' })[0],
     );
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Para os cultos')).toBeTruthy();
+    expect(within(dialog).getByText('Vagas no culto')).toBeTruthy();
     const usedSwitch = within(dialog).getByRole('switch', {
-      name: /usada nos cultos/i,
+      name: /criar vaga no culto/i,
     });
     expect(usedSwitch).toHaveProperty('checked', false);
+    expect(within(dialog).queryByLabelText(/vagas por culto/i)).toBeNull();
+    expect(within(dialog).queryByRole('switch', {
+      name: /sugerir pessoas/i,
+    })).toBeNull();
     fireEvent.click(usedSwitch);
     fireEvent.change(
-      within(dialog).getByLabelText(/pessoas necessárias por culto/i),
+      within(dialog).getByLabelText(/vagas por culto/i),
       { target: { value: '3' } },
     );
     fireEvent.click(within(dialog).getByRole('switch', {
-      name: /rodízio de pessoas/i,
+      name: /sugerir pessoas/i,
     }));
     fireEvent.click(within(dialog).getByRole('button', {
       name: /salvar função/i,
@@ -808,7 +812,7 @@ describe('página do departamento', () => {
     expect(await screen.findByText('Função salva.')).toBeTruthy();
   });
 
-  it('grava Participa do rodízio pelo chip da pessoa preservando os vínculos', async () => {
+  it('grava Participa das sugestões pelo chip da pessoa preservando os vínculos', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       functions: [
@@ -848,13 +852,13 @@ describe('página do departamento', () => {
     await screen.findByRole('heading', { name: /Mídia Fictícia/i });
     fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
     const chips = await screen.findAllByRole('button', {
-      name: 'Participa do rodízio: Pessoa Fictícia',
+      name: 'Participa das sugestões: Pessoa Fictícia',
     });
     expect(chips).toHaveLength(1);
     expect(chips[0].getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Mesa de som')).toBeTruthy();
     expect(screen.getByText(
-      'Usada nos cultos · 1 pessoa por culto · Rodízio desligado',
+      '1 vaga por culto · Escolha manual',
     )).toBeTruthy();
 
     fireEvent.click(chips[0]);
@@ -868,7 +872,7 @@ describe('página do departamento', () => {
       },
     ));
     expect(
-      await screen.findByText('Rodízio atualizado para Pessoa Fictícia.'),
+      await screen.findByText('Sugestões atualizadas para Pessoa Fictícia.'),
     ).toBeTruthy();
     expect(apiMocks.getDepartment).toHaveBeenCalledTimes(2);
   });
@@ -933,7 +937,7 @@ describe('página do departamento', () => {
     expect(within(rows[0]).getByText('Pessoa Fictícia')).toBeTruthy();
     expect(within(rows[1]).getByText('Outra Pessoa Fictícia')).toBeTruthy();
     expect(within(rows[1]).getByRole('button', {
-      name: 'Participa do rodízio: Outra Pessoa Fictícia',
+      name: 'Participa das sugestões: Outra Pessoa Fictícia',
     }).getAttribute('aria-pressed')).toBe('false');
 
     fireEvent.click(within(rows[0]).getByRole('button', {
