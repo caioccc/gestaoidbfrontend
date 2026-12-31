@@ -36,6 +36,7 @@ import OrderBadge from '../../../components/scheduling/OrderBadge';
 import {
   PendingAcknowledgmentDialog,
 } from '../../../components/scheduling/PendingAcknowledgmentPanel';
+import ReasonDialog from '../../../components/scheduling/ReasonDialog';
 import ScaleCopySheet from '../../../components/scheduling/ScaleCopySheet';
 import ScaleEditor, {
   type ScaleEditorHandle,
@@ -132,6 +133,10 @@ export default function EscalaAtividadePage() {
   const [undoing, setUndoing] = useState(false);
   const [actionError, setActionError] = useState('');
   const [absenceTarget, setAbsenceTarget] = useState<UndoTarget | null>(null);
+  const [reasonTarget, setReasonTarget] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
   const [ackModalOpen, setAckModalOpen] = useState(false);
   const [ackUndoing, setAckUndoing] = useState(false);
   const editorRef = useRef<ScaleEditorHandle | null>(null);
@@ -575,13 +580,47 @@ export default function EscalaAtividadePage() {
     personName: string,
     personStatus: string,
     positionId: number,
+    absenceNoticeId?: number | null,
+    hasReason?: boolean,
   ) => {
-    if (!activity || !personStatus || activity.has_occurred) return null;
+    if (!activity || !personStatus) return null;
+    const content: React.ReactNode[] = [];
+    if (hasReason && absenceNoticeId) {
+      content.push(
+        <Button
+          key="reason"
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--neutral"
+          aria-label={`${t.scheduling.reasonAction}: ${personName}`}
+          onClick={() => setReasonTarget({
+            id: absenceNoticeId,
+            name: personName,
+          })}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.reasonAction}
+        </Button>,
+      );
+    }
+    if (activity.has_occurred) {
+      if (content.length === 0) return null;
+      return (
+        <div
+          role="group"
+          aria-label={t.scheduling.personActionsLabel.replace(
+            '{name}', personName,
+          )}
+          className="sched-row-actions"
+        >
+          {content}
+        </div>
+      );
+    }
     const published = activity.scale?.status === 'PUBLISHED';
     const canReplace = activity.can_manage_scale
       && participationNeedsReplacement(personStatus);
     const busy = busyParticipation === personParticipation;
-    const content: React.ReactNode[] = [];
     if (published && personStatus === 'PENDING') {
       content.push(
         <Button
@@ -678,30 +717,45 @@ export default function EscalaAtividadePage() {
     status: string,
     canUpdate: boolean | undefined,
     busy: boolean,
+    absenceNoticeId?: number | null,
+    hasReason?: boolean,
   ) => {
+    const content: React.ReactNode[] = [];
+    if (hasReason && absenceNoticeId) {
+      content.push(
+        <Button
+          key="reason"
+          size="xs"
+          variant="subtle"
+          className="sched-action-ghost sched-action-ghost--neutral"
+          aria-label={`${t.scheduling.reasonAction}: ${displayName}`}
+          onClick={() => setReasonTarget({
+            id: absenceNoticeId,
+            name: displayName,
+          })}
+          style={{ minHeight: 48 }}
+        >
+          {t.scheduling.reasonAction}
+        </Button>,
+      );
+    }
     if (
-      !activity
-      || !canUpdate
-      || activity.has_occurred
-      || activity.scale?.status !== 'PUBLISHED'
-      || !['PENDING', 'CONFIRMED'].includes(status)
-    ) return null;
-    const handleConfirm = kind === 'group'
-      ? () => confirmGroupPresence(assignmentId, displayName)
-      : () => confirmDepartmentPresence(assignmentId, displayName);
-    const handleUndo = kind === 'group'
-      ? () => undoGroupAssignment(assignmentId)
-      : () => undoDepartmentAssignment(assignmentId);
-    return (
-      <div
-        role="group"
-        aria-label={t.scheduling.personActionsLabel.replace(
-          '{name}', displayName,
-        )}
-        className="sched-row-actions"
-      >
-        {status === 'PENDING' ? (
+      activity
+      && canUpdate
+      && !activity.has_occurred
+      && activity.scale?.status === 'PUBLISHED'
+      && ['PENDING', 'CONFIRMED'].includes(status)
+    ) {
+      const handleConfirm = kind === 'group'
+        ? () => confirmGroupPresence(assignmentId, displayName)
+        : () => confirmDepartmentPresence(assignmentId, displayName);
+      const handleUndo = kind === 'group'
+        ? () => undoGroupAssignment(assignmentId)
+        : () => undoDepartmentAssignment(assignmentId);
+      if (status === 'PENDING') {
+        content.push(
           <Button
+            key="confirm"
             size="xs"
             variant="subtle"
             className="sched-action-ghost sched-action-ghost--good"
@@ -714,9 +768,12 @@ export default function EscalaAtividadePage() {
             style={{ minHeight: 48 }}
           >
             {t.scheduling.confirmPresenceAction}
-          </Button>
-        ) : (
+          </Button>,
+        );
+      } else {
+        content.push(
           <Button
+            key="undo"
             size="xs"
             variant="subtle"
             className="sched-action-ghost sched-action-ghost--neutral"
@@ -729,9 +786,12 @@ export default function EscalaAtividadePage() {
             style={{ minHeight: 48 }}
           >
             {t.scheduling.undoAction}
-          </Button>
-        )}
+          </Button>,
+        );
+      }
+      content.push(
         <Button
+          key="absence"
           size="xs"
           variant="subtle"
           className="sched-action-ghost sched-action-ghost--bad"
@@ -743,7 +803,19 @@ export default function EscalaAtividadePage() {
           style={{ minHeight: 48 }}
         >
           {t.scheduling.registerAbsenceAction}
-        </Button>
+        </Button>,
+      );
+    }
+    if (content.length === 0) return null;
+    return (
+      <div
+        role="group"
+        aria-label={t.scheduling.personActionsLabel.replace(
+          '{name}', displayName,
+        )}
+        className="sched-row-actions"
+      >
+        {content}
       </div>
     );
   };
@@ -812,11 +884,14 @@ export default function EscalaAtividadePage() {
                 size="sm"
               />
               {canAct || canReplace
+                || (person.has_reason && person.absence_notice_id)
                 ? renderPersonActions(
                   person.participation,
                   person.name,
                   person.status,
                   position.id,
+                  person.absence_notice_id,
+                  person.has_reason,
                 )
                 : null}
             </div>
@@ -879,6 +954,8 @@ export default function EscalaAtividadePage() {
           group.status,
           group.can_update_status,
           busyGroupAssignment === group.id,
+          group.absence_notice_id,
+          group.has_reason,
         )}
       />
     );
@@ -906,6 +983,8 @@ export default function EscalaAtividadePage() {
           assignment.status,
           assignment.can_update_status,
           busyDepartmentAssignment === assignment.id,
+          assignment.absence_notice_id,
+          assignment.has_reason,
         )}
       </span>
     );
@@ -2007,6 +2086,13 @@ export default function EscalaAtividadePage() {
             target={absenceTarget}
             onClose={() => setAbsenceTarget(null)}
             onSubmit={submitAbsence}
+          />
+
+          <ReasonDialog
+            opened={reasonTarget !== null}
+            noticeId={reasonTarget?.id ?? null}
+            targetName={reasonTarget?.name}
+            onClose={() => setReasonTarget(null)}
           />
 
           <UseScaleModal

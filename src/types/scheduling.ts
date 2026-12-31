@@ -149,6 +149,8 @@ export interface SchedulingPositionPerson {
   display_state: SchedulingPositionDisplayState | '';
   display_state_label: string;
   can_update_status?: boolean;
+  absence_notice_id?: number | null;
+  has_reason?: boolean;
 }
 
 export interface SchedulingDepartmentPosition {
@@ -174,6 +176,8 @@ export interface SchedulingGroupAssignment {
   state_label: string;
   presentation_order?: number | null;
   can_update_status?: boolean;
+  absence_notice_id?: number | null;
+  has_reason?: boolean;
 }
 
 export interface SchedulingDepartmentCoverage {
@@ -203,6 +207,8 @@ export interface SchedulingDepartmentAssignmentView {
   state_label: string;
   source?: SchedulingParticipationSource;
   can_update_status?: boolean;
+  absence_notice_id?: number | null;
+  has_reason?: boolean;
 }
 
 export interface SchedulingActivity {
@@ -638,6 +644,8 @@ export interface SchedulingParticipationPerson {
   can_update_status?: boolean;
   substituted_by_name?: string;
   replaces_name?: string;
+  absence_notice_id?: number | null;
+  has_reason?: boolean;
 }
 
 export interface SchedulingActivityPositionDetail {
@@ -665,6 +673,8 @@ export interface SchedulingActivityGroupAssignment {
   presentation_order?: number | null;
   source: SchedulingParticipationSource;
   can_update_status?: boolean;
+  absence_notice_id?: number | null;
+  has_reason?: boolean;
 }
 
 export interface SchedulingActivityDepartmentAssignment
@@ -825,6 +835,68 @@ export interface SchedulingSettings {
   contact_text: string;
   confirmation_required_default: boolean;
   updated_at?: string;
+}
+
+export interface SchedulingAbsenceNoticeReason {
+  id: number;
+  reason_text: string;
+  has_reason: boolean;
+}
+
+export interface SchedulingMyScheduleExport {
+  text: string;
+  version: number;
+  updated_at: string | null;
+  official_url: string;
+  church_name: string;
+  logo_url: string | null;
+  participations: SchedulingMyScheduleItem[];
+}
+
+export type SchedulingScopeRole =
+  | 'LEADER'
+  | 'COORDINATOR'
+  | 'SECRETARIAT';
+
+export interface SchedulingScopeUser {
+  id: number;
+  name: string;
+}
+
+export interface SchedulingDepartmentRoleEntry {
+  id: number;
+  department: number;
+  department_name: string;
+  user: number;
+  user_name: string;
+  role: SchedulingScopeRole;
+  role_label: string;
+  is_active: boolean;
+}
+
+export interface SchedulingSectorRoleEntry {
+  id: number;
+  sector: number;
+  sector_name: string;
+  user: number;
+  user_name: string;
+  role: SchedulingScopeRole;
+  role_label: string;
+  is_active: boolean;
+}
+
+export interface SchedulingDepartmentRolePayload {
+  department: number;
+  user: number;
+  role: SchedulingScopeRole;
+  is_active?: boolean;
+}
+
+export interface SchedulingSectorRolePayload {
+  sector: number;
+  user: number;
+  role: SchedulingScopeRole;
+  is_active?: boolean;
 }
 
 export interface SchedulingErrorPayload {

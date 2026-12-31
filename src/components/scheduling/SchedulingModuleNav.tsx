@@ -5,9 +5,11 @@ import {
   IconBuildingChurch,
   IconCalendarEvent,
   IconHistory,
+  IconSettings,
   IconSpeakerphone,
   IconUsers,
 } from '@tabler/icons-react';
+import { useAuth, useRoleHelpers } from '../../contexts/AuthContext';
 import { useLanguage } from '../../i18n';
 
 interface SchedulingModuleNavProps {
@@ -35,6 +37,13 @@ export default function SchedulingModuleNav({
 }: SchedulingModuleNavProps) {
   const { t } = useLanguage();
   const router = useRouter();
+  const auth = useAuth() as {
+    user?: Parameters<typeof useRoleHelpers>[0];
+  } | undefined;
+  const { hasRole } = useRoleHelpers(auth?.user ?? null);
+  const canManageSettings = hasRole(
+    'PASTOR', 'ADMIN_TECNICO', 'SECRETARIA',
+  );
 
   const workItems: NavItem[] = showChurchTab
     ? [
@@ -73,6 +82,14 @@ export default function SchedulingModuleNav({
       shortLabel: t.scheduling.navShortHistory,
       icon: IconHistory,
     },
+    ...(showChurchTab && canManageSettings
+      ? [{
+        href: '/escalas/configuracoes',
+        label: t.scheduling.settings,
+        shortLabel: t.scheduling.settings,
+        icon: IconSettings,
+      }]
+      : []),
   ];
   const items = [...workItems, ...personalItems];
 

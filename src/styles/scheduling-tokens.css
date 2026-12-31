@@ -3150,3 +3150,49 @@ main:has(.scheduling-surface) {
     min-width: 0;
   }
 }
+
+/* Movimento reduzido global do módulo (WCAG 2.3.3 / prefers-reduced-motion). */
+@media (prefers-reduced-motion: reduce) {
+  .scheduling-surface *,
+  .sched-modal-content *,
+  .sched-export-paper * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Telas de 320 px: nada de rolagem horizontal e textos quebram onde preciso. */
+@media (max-width: 20em) {
+  .scheduling-surface .sched-card,
+  .scheduling-surface .sched-card-body,
+  .sched-modal-content,
+  .sched-export-paper {
+    padding-left: 10px;
+    padding-right: 10px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scheduling-surface .sched-head-actions,
+  .scheduling-surface .sched-row-actions,
+  .sched-modal-foot,
+  .sched-field-row {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .scheduling-surface .sched-btn,
+  .sched-modal-content .sched-btn {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .scheduling-surface :where(.sched-card-title, .sched-person-name, .sched-meta),
+  .sched-export-paper :where(p, li) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

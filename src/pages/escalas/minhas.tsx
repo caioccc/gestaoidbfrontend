@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import {
   Alert,
@@ -21,9 +21,12 @@ import {
   IconClock,
   IconCopy,
   IconDownload,
+  IconFileTypePdf,
   IconRefresh,
   IconUserX,
 } from '@tabler/icons-react';
+import { toPng } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 import AuthGuard from '../../components/AuthGuard';
 import Layout from '../../components/Layout';
 import PageHeader from '../../components/PageHeader';
@@ -32,10 +35,14 @@ import SchedulingModuleNav from '../../components/scheduling/SchedulingModuleNav
 import { schedulingApi } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
 import type {
+  SchedulingMyScheduleExport,
   SchedulingMyScheduleItem,
   SchedulingParticipationStatus,
 } from '../../types/scheduling';
-import { formatActivityDate } from '../../utils/schedulingFormat';
+import {
+  formatActivityDate,
+  formatSchedulingTimestamp,
+} from '../../utils/schedulingFormat';
 import { copyToClipboard } from '../../utils/share';
 
 const STATUS_VISUAL: Record<
@@ -78,37 +85,18 @@ function participationStatusLabel(
   return item.status === 'PENDING' ? awaitingLabel : item.status_label;
 }
 
-function buildMyScheduleText(
-  items: SchedulingMyScheduleItem[],
-  t: ReturnType<typeof useLanguage>['t'],
-): string {
-  const lines: string[] = [t.scheduling.mySchedulesTitle, ''];
-  items.forEach((item) => {
-    const when = formatActivityDate(
-      item.date,
-      item.start_time,
-      t.scheduling.weekdayShort,
-      { withYear: true },
-    );
-    const status = participationStatusLabel(
-      item, t.scheduling.awaitingLeaderRecordLabel,
-    );
-    lines.push(`${when} — ${item.activity_title}`);
-    lines.push(
-      `${item.department_name} · ${item.function_name}`
-      + (item.team_name ? ` · ${item.team_name}` : ''),
-    );
-    lines.push(`${t.scheduling.statusLabel}: ${status}`);
-    if (item.location) {
-      lines.push(`${t.scheduling.myScheduleWhereLabel}: ${item.location}`);
-    }
-    lines.push('');
-  });
-  return lines.join('\n').trim();
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 }
 
 export default function MinhasEscalasPage() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const router = useRouter();
   const memberEntry = router.query.entry === 'member';
   const [items, setItems] = useState<SchedulingMyScheduleItem[]>([]);
@@ -116,7 +104,14 @@ export default function MinhasEscalasPage() {
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const [exportData, setExportData] = useState<SchedulingMyScheduleExport | null>(
+    null,
+  );
+  const [fileError, setFileError] = useState('');
   const [copied, setCopied] = useState(false);
+  const paperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -150,10 +145,26 @@ export default function MinhasEscalasPage() {
     const today = localIsoDate(new Date());
     return sortedItems.find((item) => item.date >= today)?.participation;
   }, [sortedItems]);
-  const exportText = useMemo(
-    () => buildMyScheduleText(sortedItems, t),
-    [sortedItems, t],
-  );
+
+  const loadExport = () => {
+    setExportLoading(true);
+    setExportError(false);
+    setExportData(null);
+    setCopied(false);
+    setFileError('');
+    schedulingApi
+      .myScheduleExport()
+      .then((data) => setExportData(data))
+      .catch(() => setExportError(true))
+      .finally(() => setExportLoading(false));
+  };
+
+  const openExport = () => {
+    setExportOpen(true);
+    loadExport();
+  };
+
+  const exportText = exportData?.text ?? '';
 
   const handleCopy = async () => {
     try {
@@ -164,7 +175,7 @@ export default function MinhasEscalasPage() {
     }
   };
 
-  const handleDownload = () => {
+  const handleDownloadText = () => {
     const blob = new Blob([exportText], {
       type: 'text/plain;charset=utf-8',
     });
@@ -174,6 +185,52 @@ export default function MinhasEscalasPage() {
     link.download = 'minhas-escalas.txt';
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportPaperPng = async () => {
+    if (!paperRef.current) return null;
+    return toPng(paperRef.current, {
+      pixelRatio: 2,
+      cacheBust: true,
+      backgroundColor: '#ffffff',
+    });
+  };
+
+  const handleDownloadImage = async () => {
+    setFileError('');
+    try {
+      const dataUrl = await exportPaperPng();
+      if (!dataUrl) return;
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = 'minha-escala.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setFileError(t.scheduling.myScheduleExportError);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setFileError('');
+    try {
+      const dataUrl = await exportPaperPng();
+      if (!dataUrl) return;
+      const node = paperRef.current;
+      const imgW = node?.offsetWidth || 380;
+      const imgH = node?.offsetHeight || 600;
+      const pageW = 190;
+      const pageH = 277;
+      const ratio = Math.min(pageW / imgW, pageH / imgH);
+      const width = imgW * ratio;
+      const height = imgH * ratio;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      pdf.addImage(dataUrl, 'PNG', 10, 10, width, height);
+      pdf.save('minha-escala.pdf');
+    } catch {
+      setFileError(t.scheduling.myScheduleExportError);
+    }
   };
 
   return (
@@ -190,7 +247,7 @@ export default function MinhasEscalasPage() {
           <Stack gap="md" mt="md">
             {loading ? (
               <Stack align="center" py="xl" gap="sm" role="status">
-                <Loader size="lg" />
+                <Loader size="lg" aria-hidden="true" />
                 <Text size="sm" c="dimmed">
                   {t.scheduling.myScheduleLoading}
                 </Text>
@@ -223,10 +280,8 @@ export default function MinhasEscalasPage() {
                 <Button
                   variant="light"
                   leftSection={<IconDownload size={16} aria-hidden="true" />}
-                  onClick={() => {
-                    setCopied(false);
-                    setExportOpen(true);
-                  }}
+                  aria-label={t.scheduling.myScheduleExportAria}
+                  onClick={openExport}
                   style={{ minHeight: 48 }}
                 >
                   {t.scheduling.myScheduleExportAction}
@@ -295,7 +350,6 @@ export default function MinhasEscalasPage() {
                                 t.scheduling.awaitingLeaderRecordLabel,
                               )}
                             </Badge>
-
                           </Group>
                         </Group>
 
@@ -328,50 +382,246 @@ export default function MinhasEscalasPage() {
             opened={exportOpen}
             onClose={() => setExportOpen(false)}
             title={t.scheduling.myScheduleExportTitle}
-            size="md"
+            size="lg"
             closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
             classNames={{ content: 'scheduling-surface' }}
           >
             <Stack gap="md">
-              <Text size="sm" c="dimmed">
-                {t.scheduling.myScheduleExportHint}
-              </Text>
-              <Textarea
-                value={exportText}
-                readOnly
-                rows={8}
-                aria-label={t.scheduling.myScheduleExportTitle}
-                styles={{ input: { minHeight: 48 } }}
-              />
-              {copied ? (
-                <Text size="sm" c="teal" role="status" aria-live="polite">
-                  {t.scheduling.myScheduleCopied}
-                </Text>
+              {exportLoading ? (
+                <Stack align="center" py="md" gap="sm" role="status">
+                  <Loader size="md" aria-hidden="true" />
+                  <Text size="sm" c="dimmed">
+                    {t.scheduling.myScheduleExportLoading}
+                  </Text>
+                </Stack>
               ) : null}
-              <Group justify="flex-end" gap="sm" wrap="wrap">
-                <Button
-                  variant="default"
-                  onClick={() => setExportOpen(false)}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.exportClose}
-                </Button>
-                <Button
-                  variant="light"
-                  leftSection={<IconDownload size={16} aria-hidden="true" />}
-                  onClick={handleDownload}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.myScheduleDownloadAction}
-                </Button>
-                <Button
-                  leftSection={<IconCopy size={16} aria-hidden="true" />}
-                  onClick={handleCopy}
-                  style={{ minHeight: 48 }}
-                >
-                  {t.scheduling.myScheduleCopyAction}
-                </Button>
-              </Group>
+
+              {!exportLoading && exportError ? (
+                <Alert color="red" role="alert">
+                  {t.scheduling.myScheduleExportError}
+                  <div style={{ marginTop: 8 }}>
+                    <Button
+                      variant="light"
+                      leftSection={
+                        <IconRefresh size={16} aria-hidden="true" />
+                      }
+                      onClick={loadExport}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.retry}
+                    </Button>
+                  </div>
+                </Alert>
+              ) : null}
+
+              {!exportLoading && !exportError && exportData ? (
+                <>
+                  <Stack gap={4}>
+                    <Text size="sm" fw={600}>
+                      {t.scheduling.myScheduleVersionLabel.replace(
+                        '{version}', String(exportData.version),
+                      )}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {t.scheduling.myScheduleUpdatedLabel.replace(
+                        '{date}',
+                        formatSchedulingTimestamp(
+                          exportData.updated_at, locale,
+                        ),
+                      )}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {t.scheduling.mySchedulePrivacyNote}
+                    </Text>
+                  </Stack>
+
+                  <Textarea
+                    value={exportText}
+                    readOnly
+                    rows={6}
+                    aria-label={t.scheduling.myScheduleExportTitle}
+                    styles={{ input: { minHeight: 48 } }}
+                  />
+
+                  {copied ? (
+                    <Text size="sm" c="teal" role="status" aria-live="polite">
+                      {t.scheduling.myScheduleCopied}
+                    </Text>
+                  ) : null}
+
+                  {fileError ? (
+                    <Alert color="red" role="alert">
+                      {fileError}
+                    </Alert>
+                  ) : null}
+
+                  <Group justify="flex-end" gap="sm" wrap="wrap">
+                    <Button
+                      variant="default"
+                      onClick={() => setExportOpen(false)}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.exportClose}
+                    </Button>
+                    <Button
+                      variant="light"
+                      leftSection={<IconDownload size={16} aria-hidden="true" />}
+                      onClick={handleDownloadText}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.myScheduleDownloadAction}
+                    </Button>
+                    <Button
+                      variant="light"
+                      leftSection={<IconDownload size={16} aria-hidden="true" />}
+                      onClick={handleDownloadImage}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.myScheduleDownloadImage}
+                    </Button>
+                    <Button
+                      variant="light"
+                      leftSection={
+                        <IconFileTypePdf size={16} aria-hidden="true" />
+                      }
+                      onClick={handleDownloadPdf}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.myScheduleDownloadPdf}
+                    </Button>
+                    <Button
+                      leftSection={<IconCopy size={16} aria-hidden="true" />}
+                      onClick={handleCopy}
+                      style={{ minHeight: 48 }}
+                    >
+                      {t.scheduling.myScheduleCopyAction}
+                    </Button>
+                  </Group>
+
+                  <div
+                    ref={paperRef}
+                    data-testid="my-schedule-export-paper"
+                    className="sched-export-paper"
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#16212E',
+                      border: '1px solid #dce2df',
+                      borderRadius: 14,
+                      padding: 16,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        marginBottom: 12,
+                      }}
+                    >
+                      {exportData.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={exportData.logo_url}
+                          alt={exportData.church_name}
+                          style={{
+                            width: 44,
+                            height: 44,
+                            objectFit: 'contain',
+                            borderRadius: 8,
+                          }}
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 10,
+                            backgroundColor: '#1F4468',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {initials(exportData.church_name)}
+                        </div>
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <p style={{ margin: 0, fontWeight: 700 }}>
+                          {exportData.church_name}
+                        </p>
+                        <p style={{ margin: 0, fontSize: 13, color: '#566270' }}>
+                          {t.scheduling.mySchedulesTitle}
+                          {' · '}
+                          {t.scheduling.myScheduleVersionLabel.replace(
+                            '{version}', String(exportData.version),
+                          )}
+                        </p>
+                        <p style={{ margin: 0, fontSize: 12, color: '#566270' }}>
+                          {t.scheduling.myScheduleUpdatedLabel.replace(
+                            '{date}',
+                            formatSchedulingTimestamp(
+                              exportData.updated_at, locale,
+                            ),
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <ul
+                      style={{
+                        listStyle: 'none',
+                        padding: 0,
+                        margin: 0,
+                        display: 'grid',
+                        gap: 10,
+                      }}
+                    >
+                      {exportData.participations.map((item) => (
+                        <li
+                          key={item.participation}
+                          style={{
+                            borderTop: '1px solid #e5e7eb',
+                            paddingTop: 8,
+                          }}
+                        >
+                          <p style={{ margin: 0, fontWeight: 600 }}>
+                            {formatActivityDate(
+                              item.date,
+                              item.start_time,
+                              t.scheduling.weekdayShort,
+                              { withYear: true },
+                            )}
+                            {' — '}
+                            {item.activity_title}
+                          </p>
+                          <p style={{ margin: 0, fontSize: 13 }}>
+                            {item.department_name} · {item.function_name}
+                            {item.team_name ? ` · ${item.team_name}` : ''}
+                          </p>
+                          <p style={{ margin: 0, fontSize: 13, color: '#566270' }}>
+                            {participationStatusLabel(
+                              item,
+                              t.scheduling.awaitingLeaderRecordLabel,
+                            )}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    <p
+                      style={{
+                        margin: '12px 0 0',
+                        fontSize: 12,
+                        color: '#566270',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {exportData.official_url}
+                    </p>
+                  </div>
+                </>
+              ) : null}
             </Stack>
           </Modal>
         </Container>

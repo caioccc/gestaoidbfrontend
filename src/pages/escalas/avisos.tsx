@@ -18,6 +18,7 @@ import Layout from '../../components/Layout';
 import PageHeader from '../../components/PageHeader';
 import SchedulingEmptyState from '../../components/scheduling/SchedulingEmptyState';
 import SchedulingModuleNav from '../../components/scheduling/SchedulingModuleNav';
+import ReasonDialog from '../../components/scheduling/ReasonDialog';
 import {
   schedulingApi,
   schedulingListItems,
@@ -51,6 +52,10 @@ export default function AvisosEscalasPage() {
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [reasonTarget, setReasonTarget] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -213,6 +218,22 @@ export default function AvisosEscalasPage() {
                         <div className="sched-card-foot">
                           <span className="sched-card-foot-note" />
                           <div className="sched-head-actions">
+                            {notice.has_reason ? (
+                              <button
+                                type="button"
+                                className="sched-btn sched-btn--ghost sched-btn--sm"
+                                aria-label={
+                                  `${t.scheduling.reasonAction}: ${targetLabel}`
+                                }
+                                onClick={() => setReasonTarget({
+                                  id: notice.id,
+                                  name: targetLabel,
+                                })}
+                                style={{ minHeight: 48 }}
+                              >
+                                {t.scheduling.reasonAction}
+                              </button>
+                            ) : null}
                             {notice.next_step === 'CHOOSE_SUBSTITUTE' ? (
                               <Link
                                 href={replaceHref}
@@ -265,6 +286,13 @@ export default function AvisosEscalasPage() {
               </ul>
             ) : null}
           </Stack>
+
+          <ReasonDialog
+            opened={reasonTarget !== null}
+            noticeId={reasonTarget?.id ?? null}
+            targetName={reasonTarget?.name}
+            onClose={() => setReasonTarget(null)}
+          />
         </Container>
       </Layout>
     </AuthGuard>

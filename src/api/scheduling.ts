@@ -5,6 +5,7 @@ import axios from 'axios';
 import apiClient from './client';
 import type {
   SchedulingAbsenceNotice,
+  SchedulingAbsenceNoticeReason,
   SchedulingAbsencePayload,
   SchedulingAbsenceResponse,
   SchedulingActivityDetail,
@@ -22,8 +23,12 @@ import type {
   SchedulingDepartment,
   SchedulingDepartmentFunction,
   SchedulingDepartmentPayload,
+  SchedulingDepartmentRoleEntry,
+  SchedulingDepartmentRolePayload,
   SchedulingErrorPayload,
+  SchedulingMyScheduleExport,
   SchedulingMyScheduleItem,
+  SchedulingScopeUser,
   SchedulingParticipationStatusResponse,
   SchedulingExportFormat,
   SchedulingExportPreview,
@@ -49,6 +54,8 @@ import type {
   SchedulingServiceRolePerson,
   SchedulingUseScaleCandidate,
   SchedulingSector,
+  SchedulingSectorRoleEntry,
+  SchedulingSectorRolePayload,
   SchedulingSettings,
   SchedulingTeam,
 } from '../types/scheduling';
@@ -370,6 +377,10 @@ export const schedulingApi = {
       `${BASE}/absence-notices/`,
       params,
     ),
+  getAbsenceNoticeReason: (id: number) =>
+    get<SchedulingAbsenceNoticeReason>(
+      `${BASE}/absence-notices/${id}/reason/`,
+    ),
 
   acknowledgePending: (
     activityId: number,
@@ -417,9 +428,46 @@ export const schedulingApi = {
       params,
     ),
   myScheduleExport: () =>
-    get<{ text: string; participations: SchedulingParticipation[] }>(
-      `${BASE}/my-schedule/export/`,
+    get<SchedulingMyScheduleExport>(`${BASE}/my-schedule/export/`),
+
+  listDepartmentRoles: () =>
+    get<SchedulingList<SchedulingDepartmentRoleEntry>>(
+      `${BASE}/department-roles/`,
     ),
+  createDepartmentRole: (payload: SchedulingDepartmentRolePayload) =>
+    post<SchedulingDepartmentRoleEntry>(
+      `${BASE}/department-roles/`,
+      payload,
+    ),
+  updateDepartmentRole: (
+    id: number,
+    payload: Partial<SchedulingDepartmentRolePayload>,
+  ) =>
+    patch<SchedulingDepartmentRoleEntry>(
+      `${BASE}/department-roles/${id}/`,
+      payload,
+    ),
+  deleteDepartmentRole: (id: number) =>
+    remove<void>(`${BASE}/department-roles/${id}/`),
+
+  listSectorRoles: () =>
+    get<SchedulingList<SchedulingSectorRoleEntry>>(
+      `${BASE}/sector-roles/`,
+    ),
+  createSectorRole: (payload: SchedulingSectorRolePayload) =>
+    post<SchedulingSectorRoleEntry>(`${BASE}/sector-roles/`, payload),
+  updateSectorRole: (
+    id: number,
+    payload: Partial<SchedulingSectorRolePayload>,
+  ) =>
+    patch<SchedulingSectorRoleEntry>(
+      `${BASE}/sector-roles/${id}/`,
+      payload,
+    ),
+  deleteSectorRole: (id: number) =>
+    remove<void>(`${BASE}/sector-roles/${id}/`),
+  listScopeUsers: () =>
+    get<SchedulingScopeUser[]>(`${BASE}/scope-users/`),
 
   listLegacy: (params?: { month?: string; department?: number }) =>
     get<SchedulingList<SchedulingLegacyScale>>(`${BASE}/legacy/`, params),
