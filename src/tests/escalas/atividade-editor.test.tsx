@@ -390,7 +390,7 @@ describe('editor da escala na página da atividade', () => {
     expect(payload.service_roles).toBeUndefined();
   });
 
-  it('pede confirmação com verbo específico ao remover departamento da escala', async () => {
+  it('remove departamento da escala direto no rascunho, sem modal', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByText(/Você está editando a escala/i);
@@ -402,33 +402,20 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(await screen.findByRole('menuitem', {
       name: /remover departamento da escala/i,
     }));
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText('Remover Mídia Fictícia da escala?'),
-    ).toBeTruthy();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /cancelar/i }),
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getAllByText('Mídia Fictícia').length)
-      .toBeGreaterThanOrEqual(1);
-    expect(screen.getByTestId('editor-department-1')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId(
+      'editor-department-1',
+    )).toBeNull());
   });
 
-  it('pede confirmação com verbo específico ao remover vaga', async () => {
+  it('remove vaga direto no rascunho, sem modal', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
       screen.getByRole('button', { name: 'Remover vaga de Fotografia' }),
     );
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText('Remover a vaga de Fotografia?'),
-    ).toBeTruthy();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /remover vaga/i }),
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
     ).toBeNull();
@@ -782,7 +769,7 @@ describe('editor da escala na página da atividade', () => {
     expect(payload.departments[0].group_assignments).toEqual([{ team: 2 }]);
   });
 
-  it('remove grupo com confirmação e verbos específicos', async () => {
+  it('remove grupo do culto direto, levando vagas e grupo-unidade para Departamentos', async () => {
     apiMocks.getScale.mockResolvedValue({
       ...schedulingScaleFixture,
       sections: [{
@@ -804,26 +791,46 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Remover grupo: Câmera' }),
     );
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText('Remover o grupo Câmera da escala?'),
-    ).toBeTruthy();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /remover grupo/i }),
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Remover grupo: Câmera' }),
     ).toBeNull();
     expect(
+      screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
+    ).toBeNull();
+    expect(
       screen.getByRole('button', { name: 'Escalar grupo: Câmera' }),
     ).toBeTruthy();
+    expect(screen.getByTestId('editor-department-1')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );
     await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
     const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments[0].positions).toEqual([]);
     expect(payload.departments[0].group_assignments).toEqual([]);
+  });
+
+  it('remove grupo com vagas sem grupo-unidade e devolve o bloco para Departamentos', async () => {
+    renderWithProviders(<EscalaAtividadePage />);
+    await screen.findByText(/Você está editando a escala/i);
+
+    expect(screen.getByTestId('moment-team-2')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remover grupo: Câmera' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('moment-team-2')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
+    ).toBeNull();
+    const departmentCard = screen.getByTestId('editor-department-1');
+    expect(within(departmentCard).getByTestId('group-block-2')).toBeTruthy();
+    expect(within(departmentCard).getByText('Câmera')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Escalar grupo: Câmera' }),
+    ).toBeTruthy();
   });
 
   it('mostra a ordem com setas e arrastar só para quem pode reordenar', async () => {
@@ -1050,17 +1057,7 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(await screen.findByRole('menuitem', {
       name: /remover departamento da escala/i,
     }));
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText('Remover Mídia Fictícia da escala?'),
-    ).toBeTruthy();
-    expect(within(dialog).queryByText(/remover a escala desta atividade/i))
-      .toBeNull();
-    fireEvent.click(
-      within(dialog).getByRole('button', {
-        name: /remover departamento/i,
-      }),
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.queryByTestId('editor-department-1'),
     ).toBeNull();
@@ -1107,12 +1104,7 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(await screen.findByRole('menuitem', {
       name: /remover departamento da escala/i,
     }));
-    const removeDialog = await screen.findByRole('dialog');
-    fireEvent.click(
-      within(removeDialog).getByRole('button', {
-        name: /remover departamento/i,
-      }),
-    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );

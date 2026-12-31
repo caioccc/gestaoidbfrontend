@@ -118,12 +118,6 @@ interface PickerState {
   replacePersonId: string | null;
 }
 
-type RemoveTarget =
-  | { type: 'department'; sectionIndex: number; name: string }
-  | { type: 'group'; sectionIndex: number; groupKey: string; name: string }
-  | { type: 'position'; sectionIndex: number; positionKey: string; name: string }
-  | { type: 'role'; roleKey: string; name: string };
-
 interface EditorBlock {
   key: string;
   sectionIndex: number;
@@ -412,7 +406,6 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [publishing, setPublishing] = useState(false);
-    const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
     const [error, setError] = useState('');
     const [errorCode, setErrorCode] = useState('');
     const [savedMessage, setSavedMessage] = useState('');
@@ -1501,89 +1494,57 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       setExpandedRoleKey(null);
     };
 
-    const confirmRemove = () => {
-      if (!removeTarget) return;
-      if (removeTarget.type === 'department') {
-        setSections((current) => current.filter(
-          (_, index) => index !== removeTarget.sectionIndex,
-        ));
-      } else if (removeTarget.type === 'group') {
-        updateSection(removeTarget.sectionIndex, (current) => ({
-          ...current,
-          groupAssignments: current.groupAssignments.filter(
-            (group) => group.key !== removeTarget.groupKey,
-          ),
-        }));
-      } else if (removeTarget.type === 'position') {
-        updateSection(removeTarget.sectionIndex, (current) => ({
-          ...current,
-          positions: current.positions.filter(
-            (position) => position.key !== removeTarget.positionKey,
-          ),
-        }));
-      } else {
-        setRoleDrafts((current) => current.filter(
-          (role) => role.key !== removeTarget.roleKey,
-        ));
-        setOrderKeys((keys) => keys.filter(
-          (key) => key !== `ROLE:${removeTarget.roleKey}`,
-        ));
-        if (expandedRoleKey === removeTarget.roleKey) {
-          setRoleOrderSnapshot(null);
-          setExpandedRoleKey(null);
-        }
-      }
-      setRemoveTarget(null);
+    // Remoções no editor são rascunho até salvar: aplicam-se direto, sem modal.
+    const removeDepartment = (sectionIndex: number) => {
+      setPicker(null);
+      setSections((current) => current.filter(
+        (_, index) => index !== sectionIndex,
+      ));
     };
 
-    const removeModalTitle = () => {
-      if (!removeTarget) return '';
-      if (removeTarget.type === 'department') {
-        return t.scheduling.confirmRemoveDepartmentTitle.replace(
-          '{department}', removeTarget.name,
-        );
-      }
-      if (removeTarget.type === 'group') {
-        return t.scheduling.confirmRemoveGroupTitle.replace(
-          '{group}', removeTarget.name,
-        );
-      }
-      if (removeTarget.type === 'position') {
-        return t.scheduling.confirmRemovePositionTitle.replace(
-          '{function}', removeTarget.name,
-        );
-      }
-      return t.scheduling.confirmRemoveServiceRoleTitle.replace(
-        '{name}', removeTarget.name.trim() || t.scheduling.serviceRoleName,
-      );
+    const removePosition = (sectionIndex: number, positionKey: string) => {
+      setPicker(null);
+      updateSection(sectionIndex, (current) => ({
+        ...current,
+        positions: current.positions.filter(
+          (position) => position.key !== positionKey,
+        ),
+      }));
     };
 
-    const removeModalDescription = () => {
-      if (!removeTarget) return '';
-      if (removeTarget.type === 'department') {
-        return t.scheduling.confirmRemoveDepartmentDescription;
-      }
-      if (removeTarget.type === 'group') {
-        return t.scheduling.confirmRemoveGroupDescription;
-      }
-      if (removeTarget.type === 'position') {
-        return t.scheduling.confirmRemovePositionDescription;
-      }
-      return t.scheduling.confirmRemoveServiceRoleDescription;
+    const removeGroup = (
+      sectionIndex: number,
+      teamId: number | null,
+    ) => {
+      if (teamId == null) return;
+      updateSection(sectionIndex, (current) => ({
+        ...current,
+        positions: current.positions.filter(
+          (position) => position.teamId !== String(teamId),
+        ),
+        groupAssignments: current.groupAssignments.filter(
+          (group) => group.teamId !== String(teamId),
+        ),
+      }));
     };
 
-    const removeModalAction = () => {
-      if (!removeTarget) return '';
-      if (removeTarget.type === 'department') {
-        return t.scheduling.removeDepartmentAction;
+    const removeRole = (roleKey: string) => {
+      setRoleDrafts((current) => current.filter(
+        (role) => role.key !== roleKey,
+      ));
+      setOrderKeys((keys) => keys.filter(
+        (key) => key !== `ROLE:${roleKey}`,
+      ));
+      setRoleErrors((current) => {
+        if (!current[roleKey]) return current;
+        const next = { ...current };
+        delete next[roleKey];
+        return next;
+      });
+      if (expandedRoleKey === roleKey) {
+        setRoleOrderSnapshot(null);
+        setExpandedRoleKey(null);
       }
-      if (removeTarget.type === 'group') {
-        return t.scheduling.removeGroupUnitAction;
-      }
-      if (removeTarget.type === 'position') {
-        return t.scheduling.removePositionAction;
-      }
-      return t.scheduling.removeServiceRoleAction;
     };
 
     const isGroupLeader = canManageScale
@@ -1729,29 +1690,16 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           onScaleWholeGroup={() => addGroupAssignmentForTeam(
             sectionIndex, block.team,
           )}
-          onRemoveGroupUnit={() => setRemoveTarget({
-            type: 'group',
-            sectionIndex,
-            groupKey: block.groupUnit?.key ?? '',
-            name: block.name,
-          })}
+          onRemoveGroupUnit={() => removeGroup(sectionIndex, block.team)}
           onAddVacancy={(functionId) => addVacancy(
             sectionIndex, functionId,
           )}
           onOpenPicker={(positionKey, replacePersonId) => openPicker(
             sectionIndex, positionKey, replacePersonId ?? null,
           )}
-          onRemovePosition={(position) => {
-            setPicker(null);
-            setRemoveTarget({
-              type: 'position',
-              sectionIndex,
-              positionKey: position.key,
-              name: functionNames.get(position.functionId ?? '')
-                ?? position.functionName
-                ?? t.scheduling.functionLabel,
-            });
-          }}
+          onRemovePosition={(position) => removePosition(
+            sectionIndex, position.key,
+          )}
           onRemovePerson={(position, personId) => removePerson(
             sectionIndex, position.key, personId,
           )}
@@ -1821,11 +1769,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
             {deptCanManageAll ? (
               <Menu.Item
                 color="red"
-                onClick={() => setRemoveTarget({
-                  type: 'department',
-                  sectionIndex,
-                  name: department.name,
-                })}
+                onClick={() => removeDepartment(sectionIndex)}
                 style={{ minHeight: 48 }}
               >
                 {t.scheduling.departmentMenuRemove}
@@ -1887,11 +1831,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
               idPrefix={`role-${draft.key}`}
               nameError={visibleRoleErrors[draft.key]}
               onChange={(updater) => handleRoleChange(draft.key, updater)}
-              onRemove={() => setRemoveTarget({
-                type: 'role',
-                roleKey: draft.key,
-                name,
-              })}
+              onRemove={() => removeRole(draft.key)}
               onDone={() => closeRoleEditor(draft)}
             />
           ) : null}
@@ -2244,16 +2184,9 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                                 replacePersonId ?? null,
                               )
                             )}
-                            onRemovePosition={(position) => {
-                              setPicker(null);
-                              setRemoveTarget({
-                                type: 'position',
-                                sectionIndex,
-                                positionKey: position.key,
-                                name: position.functionName
-                                  ?? t.scheduling.functionLabel,
-                              });
-                            }}
+                            onRemovePosition={(position) => removePosition(
+                              sectionIndex, position.key,
+                            )}
                             onRemovePerson={(position, personId) => (
                               removePerson(
                                 sectionIndex, position.key, personId,
@@ -2292,12 +2225,9 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                             onScaleWholeGroup={() => addGroupAssignmentForTeam(
                               sectionIndex, block.team,
                             )}
-                            onRemoveGroupUnit={() => setRemoveTarget({
-                              type: 'group',
-                              sectionIndex,
-                              groupKey: block.groupUnit?.key ?? '',
-                              name: block.name,
-                            })}
+                            onRemoveGroupUnit={() => removeGroup(
+                              sectionIndex, block.team,
+                            )}
                             onAddVacancy={(functionId) => addVacancy(
                               sectionIndex, functionId,
                             )}
@@ -2425,37 +2355,6 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
             onClose={() => setSavedMessage('')}
           />
         ) : null}
-
-        <Modal
-          opened={removeTarget !== null}
-          onClose={() => setRemoveTarget(null)}
-          title={removeModalTitle()}
-          size="md"
-          classNames={{ content: 'scheduling-surface' }}
-          closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
-        >
-          <Stack gap="md">
-            <Text size="sm">{removeModalDescription()}</Text>
-            <Group justify="flex-end" gap="sm">
-              <button
-                type="button"
-                className="sched-btn sched-btn--secondary"
-                onClick={() => setRemoveTarget(null)}
-                style={{ minHeight: 48 }}
-              >
-                {t.scheduling.cancelAction}
-              </button>
-              <button
-                type="button"
-                className="sched-btn sched-btn--danger"
-                onClick={confirmRemove}
-                style={{ minHeight: 48 }}
-              >
-                {removeModalAction()}
-              </button>
-            </Group>
-          </Stack>
-        </Modal>
 
         <Modal
           opened={publishOpen}

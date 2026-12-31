@@ -510,7 +510,7 @@ describe('editor convergente na página da atividade', () => {
       .toMatchObject({ name: 'Preletor', in_worship_order: false });
   });
 
-  it('remove função de culto com confirmação', async () => {
+  it('remove função de culto direto no rascunho, sem modal', async () => {
     apiMocks.getActivity.mockResolvedValue(baseActivity({
       service_roles: [roleView()],
     }));
@@ -524,14 +524,7 @@ describe('editor convergente na página da atividade', () => {
     fireEvent.click(within(editor).getByRole('button', {
       name: /remover função de culto/i,
     }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Remover a função de culto Preletor?'))
-      .toBeTruthy();
-    expect(within(dialog).getByText('A função sai da escala ao salvar.'))
-      .toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', {
-      name: /remover função de culto/i,
-    }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(screen.queryByTestId(
       'service-role-moment-row',
     )).toBeNull());

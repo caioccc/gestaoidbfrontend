@@ -1,5 +1,5 @@
 import React from 'react';
-import { IconUsers } from '@tabler/icons-react';
+import { IconTrash, IconUsers } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import FunctionChips from './FunctionChips';
 import OrderBadge from './OrderBadge';
@@ -68,6 +68,8 @@ export default function GroupBlockEditor({
   const hasActivePicker = positions.some(
     (position) => position.key === activePickerKey,
   );
+  const canRemoveGroup = group.team != null
+    && (positions.length > 0 || Boolean(groupUnit));
 
   const groupActions = (
     <>
@@ -88,16 +90,19 @@ export default function GroupBlockEditor({
       {groupUnit ? (
         <span className="sched-gb-unit">
           <StatusBadge status={unitStatusKey(groupUnit.status)} />
-          <button
-            type="button"
-            className="sched-btn sched-btn--ghost sched-btn--sm"
-            aria-label={`${t.scheduling.removeGroupUnitAction}: ${group.name}`}
-            onClick={onRemoveGroupUnit}
-            style={{ minHeight: 48 }}
-          >
-            {t.scheduling.removeGroupUnitAction}
-          </button>
         </span>
+      ) : null}
+      {canRemoveGroup ? (
+        <button
+          type="button"
+          className="sched-btn sched-btn--ghost sched-btn--sm sched-btn--danger-ghost"
+          aria-label={`${t.scheduling.removeGroupUnitAction}: ${group.name}`}
+          onClick={onRemoveGroupUnit}
+          style={{ minHeight: 48 }}
+        >
+          <IconTrash size={14} aria-hidden="true" />
+          {t.scheduling.removeGroupUnitAction}
+        </button>
       ) : null}
     </>
   );
