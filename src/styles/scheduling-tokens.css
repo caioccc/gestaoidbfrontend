@@ -1592,9 +1592,9 @@ main:has(.scheduling-surface) {
 
 .sched-role-below {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   padding-left: 36px;
 }
 
@@ -1617,7 +1617,7 @@ main:has(.scheduling-surface) {
 }
 
 .sched-role-person {
-  margin-left: auto;
+  margin-left: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1626,20 +1626,40 @@ main:has(.scheduling-surface) {
   color: var(--ink-2);
 }
 
-.sched-role-person--below {
-  margin-left: 0;
-}
-
-.sched-role-assignee {
-  margin-left: auto;
-  display: inline-flex;
+.sched-role-people-field {
+  display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  gap: 6px;
 }
 
-.sched-role-assignee .sched-role-person {
-  margin-left: 0;
+.sched-role-people-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sched-role-person-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.sched-role-person-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .sched-role-note {

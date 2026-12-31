@@ -74,6 +74,7 @@ import {
   hasRoleTarget,
   roleTargetSummary,
   rolesFingerprint,
+  serviceRoleDraftFromView,
   serviceRoleDraftsFromView,
   serviceRolePayloads,
   type ServiceRoleDraft,
@@ -384,23 +385,25 @@ function mergeSavedRoles(
   const savedById = new Map<number, SchedulingServiceRoleView>();
   saved.forEach((role) => savedById.set(role.id, role));
   const usedIds = new Set<number>();
+  const mergeDraft = (
+    draft: ServiceRoleDraft,
+    match: SchedulingServiceRoleView,
+  ): ServiceRoleDraft => {
+    const rebuilt = serviceRoleDraftFromView(match);
+    return {
+      ...draft,
+      targetType: rebuilt.targetType,
+      teamName: rebuilt.teamName || draft.teamName,
+      departmentName: rebuilt.departmentName || draft.departmentName,
+      people: rebuilt.people,
+    };
+  };
   const withIds = drafts.map((draft) => {
     if (draft.id == null) return draft;
     const match = savedById.get(draft.id);
     if (!match) return draft;
     usedIds.add(match.id);
-    return {
-      ...draft,
-      displayPerson: match.person ?? draft.displayPerson,
-      isVisitor: Boolean(match.is_visitor ?? draft.isVisitor),
-      memberName: match.member_name || draft.memberName,
-      teamName: match.team_name || draft.teamName,
-      departmentName: match.department_name || draft.departmentName,
-      assignedMemberName: match.assigned_member_name
-        || draft.assignedMemberName,
-      assignedManualName: match.assigned_manual_name
-        || draft.assignedManualName,
-    };
+    return mergeDraft(draft, match);
   });
   const unmatched = saved.filter((role) => !usedIds.has(role.id));
   return withIds.map((draft) => {
@@ -412,19 +415,7 @@ function mergeSavedRoles(
     if (index < 0) return draft;
     const match = unmatched[index];
     usedIds.add(match.id);
-    return {
-      ...draft,
-      id: match.id,
-      displayPerson: match.person ?? draft.displayPerson,
-      isVisitor: Boolean(match.is_visitor ?? draft.isVisitor),
-      memberName: match.member_name || draft.memberName,
-      teamName: match.team_name || draft.teamName,
-      departmentName: match.department_name || draft.departmentName,
-      assignedMemberName: match.assigned_member_name
-        || draft.assignedMemberName,
-      assignedManualName: match.assigned_manual_name
-        || draft.assignedManualName,
-    };
+    return { ...mergeDraft(draft, match), id: match.id };
   });
 }
 
@@ -830,6 +821,7 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
                 assigned_member_name: role.assigned_member_name,
                 assigned_manual_name: role.assigned_manual_name,
                 manual_name: role.manual_name,
+                people: role.people,
                 notes: role.notes,
               }))
           );

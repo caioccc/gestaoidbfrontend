@@ -69,6 +69,16 @@ export interface SchedulingOrderItem {
   order: number;
 }
 
+export interface SchedulingServiceRolePersonEntry {
+  id?: number | null;
+  member?: number | null;
+  member_name?: string;
+  manual_name?: string;
+  name?: string;
+  is_visitor?: boolean;
+  member_photo_url?: string | null;
+}
+
 export interface SchedulingServiceRoleView {
   id: number;
   name: string;
@@ -93,6 +103,7 @@ export interface SchedulingServiceRoleView {
   assigned_member_id?: number | null;
   manual_name?: string;
   notes?: string;
+  people?: SchedulingServiceRolePersonEntry[];
 }
 
 export interface SchedulingServiceRolePerson {
@@ -339,6 +350,7 @@ export interface SchedulingServiceRole {
   assigned_manual_name?: string;
   manual_name?: string;
   notes?: string;
+  people?: SchedulingServiceRolePersonEntry[];
 }
 
 export interface SchedulingParticipation {
@@ -457,6 +469,7 @@ export interface SchedulingServiceRolePayload {
   assigned_member?: number | null;
   assigned_manual_name?: string;
   manual_name?: string;
+  people?: Array<{ member?: number | null; manual_name?: string }>;
   notes?: string;
 }
 

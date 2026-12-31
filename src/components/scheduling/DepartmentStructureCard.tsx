@@ -388,13 +388,19 @@ export default function DepartmentStructureCard({
 
   const openEditFunction = (item: SchedulingDepartmentFunction) => {
     setModalError('');
+    const peopleCount = peopleForFunction(item.id).length;
+    const storedCount = item.default_required_count ?? 1;
+    const initialCount = Math.min(
+      Math.max(storedCount, peopleCount, 1),
+      99,
+    );
     setFunctionModal({
       mode: 'edit',
       functionItem: item,
       name: item.name,
       teamId: item.team != null ? String(item.team) : null,
       usedInActivities: Boolean(item.used_in_activities),
-      defaultRequiredCount: item.default_required_count ?? 1,
+      defaultRequiredCount: initialCount,
       rotationEnabled: item.rotation_enabled !== false,
     });
   };

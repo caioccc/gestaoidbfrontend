@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   SegmentedControl,
   Select,
@@ -9,7 +9,7 @@ import {
 import { IconTrash } from '@tabler/icons-react';
 import { useLanguage } from '../../i18n';
 import type { SchedulingDepartment } from '../../types/scheduling';
-import PersonOrManualField from './PersonOrManualField';
+import ServiceRolePeopleField from './ServiceRolePeopleField';
 import type { ServiceRoleDraft } from './serviceRoleDrafts';
 
 interface ServiceRoleInlineEditorProps {
@@ -71,11 +71,6 @@ export default function ServiceRoleInlineEditor({
     value: String(department.id),
     label: department.name,
   }));
-  const [assignedMode, setAssignedMode] = useState<'registry' | 'manual'>(
-    role.assignedManualName.trim() && role.assignedMemberId == null
-      ? 'manual'
-      : 'registry',
-  );
 
   return (
     <div
@@ -132,6 +127,10 @@ export default function ServiceRoleInlineEditor({
           onChange={(value) => {
             const next = value as 'MEMBER' | 'TEAM' | 'DEPARTMENT';
             onChange((current) => {
+              const wasPerson = current.targetType === 'MEMBER'
+                || current.targetType === 'MANUAL';
+              const wasStructural = current.targetType === 'TEAM'
+                || current.targetType === 'DEPARTMENT';
               if (next === 'MEMBER') {
                 return {
                   ...current,
@@ -140,33 +139,36 @@ export default function ServiceRoleInlineEditor({
                   teamName: '',
                   departmentId: null,
                   departmentName: '',
-                  assignedMemberId: null,
-                  assignedMemberName: '',
-                  assignedManualName: '',
+                  people: wasPerson ? current.people : [],
                 };
               }
               if (next === 'TEAM') {
                 return {
                   ...current,
                   targetType: 'TEAM',
-                  memberId: null,
-                  memberName: '',
-                  manualName: '',
                   departmentId: null,
                   departmentName: '',
-                  assignedMemberId: null,
-                  assignedMemberName: '',
-                  assignedManualName: '',
+                  teamId: current.targetType === 'TEAM'
+                    ? current.teamId
+                    : null,
+                  teamName: current.targetType === 'TEAM'
+                    ? current.teamName
+                    : '',
+                  people: wasStructural ? current.people : [],
                 };
               }
               return {
                 ...current,
                 targetType: 'DEPARTMENT',
-                memberId: null,
-                memberName: '',
-                manualName: '',
                 teamId: null,
                 teamName: '',
+                departmentId: current.targetType === 'DEPARTMENT'
+                  ? current.departmentId
+                  : null,
+                departmentName: current.targetType === 'DEPARTMENT'
+                  ? current.departmentName
+                  : '',
+                people: wasStructural ? current.people : [],
               };
             });
           }}
@@ -182,77 +184,57 @@ export default function ServiceRoleInlineEditor({
       </div>
 
       {targetKind === 'MEMBER' ? (
-        <PersonOrManualField
-          id={`${idPrefix}-member`}
-          label={t.scheduling.serviceRolePersonSearchLabel}
+        <ServiceRolePeopleField
+          label={t.scheduling.serviceRolePeopleLabel}
+          help={t.scheduling.serviceRolePeopleHelp}
           activityId={activityId}
-          mode={role.targetType === 'MANUAL' ? 'manual' : 'registry'}
-          onModeChange={(mode) => {
-            onChange((current) => {
-              if (mode === 'manual') {
-                return {
-                  ...current,
-                  targetType: 'MANUAL',
-                  memberId: null,
-                  memberName: '',
-                };
-              }
-              return {
-                ...current,
-                targetType: 'MEMBER',
-                manualName: '',
-              };
-            });
-          }}
-          selectedId={role.memberId}
-          selectedName={role.memberName}
-          selectedIsVisitor={role.isVisitor}
-          onSelect={(person) => {
-            onChange((current) => ({
-              ...current,
-              targetType: 'MEMBER',
-              memberId: person?.id ?? null,
-              memberName: person?.name ?? '',
-              manualName: '',
-              isVisitor: Boolean(person?.is_visitor),
-              displayPerson: person?.name ?? '',
-            }));
-          }}
-          manualName={role.manualName}
-          onManualNameChange={(value) => {
-            onChange((current) => ({
-              ...current,
-              targetType: 'MANUAL',
-              manualName: value,
-              memberId: null,
-              memberName: '',
-              isVisitor: Boolean(value.trim()),
-            }));
-          }}
+          people={role.people}
+          onChange={(people) => onChange((current) => ({
+            ...current,
+            targetType: people.length > 0
+              && people.every((person) => person.memberId == null)
+              ? 'MANUAL'
+              : 'MEMBER',
+            people,
+          }))}
+          idPrefix={`${idPrefix}-people`}
         />
       ) : null}
 
       {targetKind === 'TEAM' ? (
-        <Select
-          label={t.scheduling.serviceRoleGroupSearchLabel}
-          data={teamOptions}
-          value={role.teamId != null ? String(role.teamId) : null}
-          onChange={(value) => {
-            const team = departments.flatMap(
-              (department) => department.teams ?? [],
-            ).find((item) => String(item.id) === value);
-            onChange((current) => ({
+        <>
+          <Select
+            label={t.scheduling.serviceRoleGroupSearchLabel}
+            data={teamOptions}
+            value={role.teamId != null ? String(role.teamId) : null}
+            onChange={(value) => {
+              const team = departments.flatMap(
+                (department) => department.teams ?? [],
+              ).find((item) => String(item.id) === value);
+              onChange((current) => ({
+                ...current,
+                targetType: 'TEAM',
+                teamId: team?.id ?? null,
+                teamName: team?.name ?? '',
+              }));
+            }}
+            searchable
+            clearable
+            size="md"
+            classNames={FIELD_CLASS_NAMES}
+          />
+          <ServiceRolePeopleField
+            label={t.scheduling.assignedMemberLabel}
+            help={t.scheduling.serviceRoleResponsibleHelp}
+            activityId={activityId}
+            people={role.people}
+            onChange={(people) => onChange((current) => ({
               ...current,
-              targetType: 'TEAM',
-              teamId: team?.id ?? null,
-              teamName: team?.name ?? '',
-            }));
-          }}
-          searchable
-          clearable
-          size="md"
-          classNames={FIELD_CLASS_NAMES}
-        />
+              people,
+            }))}
+            idPrefix={`${idPrefix}-assigned-people`}
+          />
+        </>
       ) : null}
 
       {targetKind === 'DEPARTMENT' ? (
@@ -265,69 +247,29 @@ export default function ServiceRoleInlineEditor({
               const department = departments.find(
                 (item) => String(item.id) === value,
               );
-              setAssignedMode('registry');
               onChange((current) => ({
                 ...current,
                 targetType: 'DEPARTMENT',
                 departmentId: department?.id ?? null,
                 departmentName: department?.name ?? '',
-                assignedMemberId: null,
-                assignedMemberName: '',
-                assignedManualName: '',
+                people: [],
               }));
             }}
             searchable
             size="md"
             classNames={FIELD_CLASS_NAMES}
           />
-          <div className="sched-role-responsible">
-            <PersonOrManualField
-              id={`${idPrefix}-responsible`}
-              label={t.scheduling.assignedMemberLabel}
-              activityId={activityId}
-              mode={assignedMode}
-              onModeChange={(mode) => {
-                setAssignedMode(mode);
-                onChange((current) => {
-                  if (mode === 'manual') {
-                    return {
-                      ...current,
-                      assignedMemberId: null,
-                      assignedMemberName: '',
-                    };
-                  }
-                  return {
-                    ...current,
-                    assignedManualName: '',
-                  };
-                });
-              }}
-              selectedId={role.assignedMemberId}
-              selectedName={role.assignedMemberName}
-              onSelect={(person) => {
-                setAssignedMode('registry');
-                onChange((current) => ({
-                  ...current,
-                  assignedMemberId: person?.id ?? null,
-                  assignedMemberName: person?.name ?? '',
-                  assignedManualName: '',
-                }));
-              }}
-              manualName={role.assignedManualName}
-              onManualNameChange={(value) => {
-                onChange((current) => ({
-                  ...current,
-                  assignedManualName: value,
-                  assignedMemberId: null,
-                  assignedMemberName: '',
-                }));
-              }}
-              allowClear
-            />
-            <p className="sched-meta" style={{ margin: 0 }}>
-              {t.scheduling.serviceRoleResponsibleHelp}
-            </p>
-          </div>
+          <ServiceRolePeopleField
+            label={t.scheduling.assignedMemberLabel}
+            help={t.scheduling.serviceRoleResponsibleHelp}
+            activityId={activityId}
+            people={role.people}
+            onChange={(people) => onChange((current) => ({
+              ...current,
+              people,
+            }))}
+            idPrefix={`${idPrefix}-assigned-people`}
+          />
         </>
       ) : null}
 

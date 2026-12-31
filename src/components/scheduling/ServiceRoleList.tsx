@@ -18,6 +18,13 @@ interface ServiceRoleListProps {
   showTitle?: boolean;
 }
 
+interface DisplayPerson {
+  key: string;
+  name: string;
+  isVisitor: boolean;
+  photoUrl: string | null;
+}
+
 const TARGET_ICONS: Record<SchedulingServiceRoleTargetType, React.ReactNode> = {
   DEPARTMENT: <IconBuilding size={15} aria-hidden="true" />,
   TEAM: <IconUsers size={15} aria-hidden="true" />,
@@ -25,12 +32,53 @@ const TARGET_ICONS: Record<SchedulingServiceRoleTargetType, React.ReactNode> = {
   MANUAL: <IconUser size={15} aria-hidden="true" />,
 };
 
+function rolePeople(role: SchedulingServiceRoleView): DisplayPerson[] {
+  const targetType = role.target_type ?? 'MANUAL';
+  const isPersonTarget = targetType === 'MEMBER' || targetType === 'MANUAL';
+  if (Array.isArray(role.people)) {
+    return role.people
+      .map((person, index) => ({
+        key: `${role.id}-p-${person.id ?? index}`,
+        name: (
+          person.name
+          || person.member_name
+          || person.manual_name
+          || ''
+        ).trim(),
+        isVisitor: Boolean(person.is_visitor),
+        photoUrl: person.member_photo_url ?? null,
+      }))
+      .filter((person) => person.name);
+  }
+  const personLabel = isPersonTarget
+    ? role.person
+    : role.assigned_member_name;
+  if (personLabel) {
+    return [{
+      key: `${role.id}-legacy`,
+      name: personLabel,
+      isVisitor: Boolean(role.is_visitor),
+      photoUrl: (isPersonTarget
+        ? role.member_photo_url
+        : role.assigned_member_photo_url) ?? null,
+    }];
+  }
+  if (!isPersonTarget && role.assigned_manual_name) {
+    return [{
+      key: `${role.id}-legacy-manual`,
+      name: role.assigned_manual_name,
+      isVisitor: true,
+      photoUrl: null,
+    }];
+  }
+  return [];
+}
 
 /**
  * Funções de culto com a mesma gramática no cartão, no detalhe e na
- * exportação: ícone do tipo, nome, alvo (tag neutra ou colorida do
- * departamento) e pessoa. Quando o alvo é pessoa (membro ou nome manual),
- * a pessoa aparece abaixo do nome da função, com foto quando houver.
+ * exportação: ícone do tipo, nome e alvo (tag neutra ou colorida do
+ * departamento). As pessoas ficam sempre embaixo do nome da função, uma por
+ * linha, com foto quando houver, selo Visitante e a observação da função.
  */
 export default function ServiceRoleList({
   roles,
@@ -63,40 +111,12 @@ export default function ServiceRoleList({
           : targetType === 'TEAM'
             ? (role.team_name || role.person)
             : '';
-        const personLabel = isPersonTarget
-          ? role.person
-          : role.assigned_member_name;
-        const photoUrl = targetType === 'MEMBER'
-          ? role.member_photo_url
-          : role.assigned_member_photo_url;
         const deptColor = targetType === 'DEPARTMENT'
           ? (role.department_color || '')
           : '';
         const note = (role.notes ?? '').trim();
-
-        const personRow = personLabel ? (
-          <span
-            className={`sched-role-person${
-              isPersonTarget ? ' sched-role-person--below' : ''
-            }`}
-          >
-            <Avatar
-              src={photoUrl ?? undefined}
-              name={personLabel}
-              alt=""
-              size={28}
-              radius="xl"
-              aria-hidden="true"
-              data-testid={`service-role-assigned-${role.id}`}
-            />
-            <span>{personLabel}</span>
-            {role.is_visitor ? (
-              <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
-                {t.scheduling.visitorTag}
-              </span>
-            ) : null}
-          </span>
-        ) : null;
+        const people = rolePeople(role);
+        const hasBelow = people.length > 0 || Boolean(note);
 
         return (
           <div
@@ -138,18 +158,34 @@ export default function ServiceRoleList({
                   {targetName}
                 </span>
               ) : null}
-              {!isPersonTarget && (personRow || note) ? (
-                <span className="sched-role-assignee">
-                  {personRow}
-                  {note ? (
-                    <span className="sched-role-note">{note}</span>
-                  ) : null}
-                </span>
-              ) : null}
             </div>
-            {isPersonTarget && (personRow || note) ? (
+            {hasBelow ? (
               <div className="sched-role-below">
-                {personRow}
+                {people.map((person, index) => (
+                  <span
+                    key={person.key}
+                    className="sched-role-person"
+                    data-testid={`service-role-person-${role.id}-${index}`}
+                  >
+                    <Avatar
+                      src={person.photoUrl ?? undefined}
+                      name={person.name}
+                      alt=""
+                      size={28}
+                      radius="xl"
+                      aria-hidden="true"
+                      data-testid={people.length === 1
+                        ? `service-role-assigned-${role.id}`
+                        : `service-role-avatar-${role.id}-${index}`}
+                    />
+                    <span>{person.name}</span>
+                    {person.isVisitor ? (
+                      <span className="sched-tag sched-tag--soft sched-role-visitor-tag">
+                        {t.scheduling.visitorTag}
+                      </span>
+                    ) : null}
+                  </span>
+                ))}
                 {note ? (
                   <span className="sched-role-note">{note}</span>
                 ) : null}

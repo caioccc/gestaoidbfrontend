@@ -1,41 +1,70 @@
 import type {
   SchedulingServiceRolePayload,
+  SchedulingServiceRolePersonEntry,
   SchedulingServiceRoleTargetType,
   SchedulingServiceRoleView,
 } from '../../types/scheduling';
 
 export type ServiceRoleTargetType = 'MEMBER' | 'TEAM' | 'DEPARTMENT' | 'MANUAL';
 
+export interface ServiceRolePersonDraft {
+  key: string;
+  memberId: number | null;
+  memberName: string;
+  manualName: string;
+  isVisitor: boolean;
+  photoUrl?: string | null;
+}
+
 /**
  * Rascunho editável de função de culto no editor inline. `key` é estável
- * durante a edição (mesmo antes de existir `id` no servidor).
+ * durante a edição (mesmo antes de existir `id` no servidor). As pessoas
+ * ficam em `people`: para alvo pessoa são quem exerce a função; para alvo
+ * grupo/departamento são as pessoas responsáveis opcionais.
  */
 export interface ServiceRoleDraft {
   key: string;
   id?: number;
   name: string;
   targetType: ServiceRoleTargetType;
-  memberId: number | null;
-  memberName: string;
   teamId: number | null;
   teamName: string;
   departmentId: number | null;
   departmentName: string;
-  assignedMemberId: number | null;
-  assignedMemberName: string;
-  assignedManualName: string;
-  manualName: string;
+  people: ServiceRolePersonDraft[];
   notes: string;
   inWorshipOrder: boolean;
-  displayPerson: string;
-  isVisitor: boolean;
 }
 
 let roleKeySequence = 0;
+let personKeySequence = 0;
 
 export function nextServiceRoleKey(): string {
   roleKeySequence += 1;
   return `service-role-${roleKeySequence}`;
+}
+
+export function nextServiceRolePersonKey(): string {
+  personKeySequence += 1;
+  return `service-role-person-${personKeySequence}`;
+}
+
+export function personDisplayName(person: ServiceRolePersonDraft): string {
+  return person.memberName.trim() || person.manualName.trim();
+}
+
+export function createServiceRolePersonDraft(
+  overrides: Partial<ServiceRolePersonDraft> = {},
+): ServiceRolePersonDraft {
+  return {
+    key: nextServiceRolePersonKey(),
+    memberId: null,
+    memberName: '',
+    manualName: '',
+    isVisitor: false,
+    photoUrl: null,
+    ...overrides,
+  };
 }
 
 export function createServiceRoleDraft(
@@ -45,35 +74,106 @@ export function createServiceRoleDraft(
     key: nextServiceRoleKey(),
     name: '',
     targetType: 'MEMBER',
-    memberId: null,
-    memberName: '',
     teamId: null,
     teamName: '',
     departmentId: null,
     departmentName: '',
-    assignedMemberId: null,
-    assignedMemberName: '',
-    assignedManualName: '',
-    manualName: '',
+    people: [],
     notes: '',
     inWorshipOrder: true,
-    displayPerson: '',
-    isVisitor: false,
     ...overrides,
   };
+}
+
+function personDraftFromEntry(
+  entry: SchedulingServiceRolePersonEntry,
+): ServiceRolePersonDraft | null {
+  const memberId = entry.member ?? null;
+  const memberName = (entry.member_name || '').trim();
+  const manualName = (entry.manual_name || '').trim();
+  const name = (entry.name || memberName || manualName || '').trim();
+  if (!name) return null;
+  if (memberId != null) {
+    return createServiceRolePersonDraft({
+      memberId,
+      memberName: memberName || name,
+      isVisitor: Boolean(entry.is_visitor),
+      photoUrl: entry.member_photo_url ?? null,
+    });
+  }
+  return createServiceRolePersonDraft({
+    manualName: manualName || name,
+    isVisitor: entry.is_visitor !== false,
+    photoUrl: null,
+  });
+}
+
+export function peopleFromRoleView(
+  role: SchedulingServiceRoleView,
+  targetType: ServiceRoleTargetType,
+): ServiceRolePersonDraft[] {
+  if (Array.isArray(role.people)) {
+    return role.people
+      .map(personDraftFromEntry)
+      .filter((person): person is ServiceRolePersonDraft => person !== null);
+  }
+  const isPersonTarget = targetType === 'MEMBER' || targetType === 'MANUAL';
+  if (isPersonTarget) {
+    if (role.member_id != null) {
+      const name = (role.member_name
+        || role.person
+        || '').trim();
+      if (!name) return [];
+      return [createServiceRolePersonDraft({
+        memberId: role.member_id,
+        memberName: name,
+        isVisitor: Boolean(role.is_visitor),
+      })];
+    }
+    const manual = (role.manual_name || role.person || '').trim();
+    if (!manual) return [];
+    return [createServiceRolePersonDraft({
+      manualName: manual,
+      isVisitor: role.is_visitor !== false,
+    })];
+  }
+  if (role.assigned_member_id != null) {
+    const name = (role.assigned_member_name || '').trim();
+    if (!name) return [];
+    return [createServiceRolePersonDraft({
+      memberId: role.assigned_member_id,
+      memberName: name,
+      isVisitor: Boolean(role.is_visitor),
+    })];
+  }
+  const assignedManual = (role.assigned_manual_name || '').trim();
+  if (assignedManual) {
+    return [createServiceRolePersonDraft({
+      manualName: assignedManual,
+      isVisitor: true,
+    })];
+  }
+  const assignedName = (role.assigned_member_name || '').trim();
+  if (assignedName) {
+    return [createServiceRolePersonDraft({
+      manualName: assignedName,
+      isVisitor: false,
+    })];
+  }
+  return [];
 }
 
 export function serviceRoleDraftFromView(
   role: SchedulingServiceRoleView,
 ): ServiceRoleDraft {
   let targetType: ServiceRoleTargetType = 'MANUAL';
-  if (role.member_id) {
-    targetType = 'MEMBER';
-  } else if (role.team_id || role.team_name) {
+  if (role.team_id || role.team_name) {
     targetType = 'TEAM';
   } else if (role.department_id) {
     targetType = 'DEPARTMENT';
-  } else if (role.manual_name) {
+  } else if (role.member_id || role.target_type === 'MEMBER') {
+    targetType = 'MEMBER';
+  } else if (role.manual_name || role.target_type === 'MANUAL') {
     targetType = 'MANUAL';
   } else if (role.target_type) {
     targetType = role.target_type as ServiceRoleTargetType;
@@ -82,23 +182,14 @@ export function serviceRoleDraftFromView(
     id: role.id,
     name: role.name,
     targetType,
-    memberId: role.member_id ?? null,
-    memberName: role.member_name
-      ?? (targetType === 'MEMBER' ? role.person : ''),
     teamId: role.team_id ?? null,
     teamName: role.team_name
       || (targetType === 'TEAM' ? role.person : ''),
     departmentId: role.department_id ?? null,
     departmentName: role.department_name ?? '',
-    assignedMemberId: role.assigned_member_id ?? null,
-    assignedMemberName: role.assigned_member_name ?? '',
-    assignedManualName: role.assigned_manual_name ?? '',
-    manualName: role.manual_name
-      || (targetType === 'MANUAL' ? role.person : ''),
+    people: peopleFromRoleView(role, targetType),
     notes: role.notes ?? '',
     inWorshipOrder: role.in_worship_order !== false,
-    displayPerson: role.person ?? '',
-    isVisitor: Boolean(role.is_visitor),
   });
 }
 
@@ -111,32 +202,39 @@ export function serviceRoleDraftsFromView(
 export function serviceRolePayloads(
   roles: ServiceRoleDraft[],
 ): SchedulingServiceRolePayload[] {
-  return roles.map((role, index) => ({
-    ...(role.id ? { id: role.id } : {}),
-    name: role.name.trim(),
-    sort_order: index,
-    member: role.targetType === 'MEMBER' && role.memberId != null
-      ? Number(role.memberId)
-      : null,
-    team: role.targetType === 'TEAM' && role.teamId != null
-      ? Number(role.teamId)
-      : null,
-    department: role.targetType === 'DEPARTMENT' && role.departmentId != null
-      ? Number(role.departmentId)
-      : null,
-    assigned_member: role.targetType === 'DEPARTMENT'
-      && role.assignedMemberId != null
-      ? Number(role.assignedMemberId)
-      : null,
-    assigned_manual_name: role.targetType === 'DEPARTMENT'
-      ? role.assignedManualName.trim()
-      : '',
-    manual_name: role.targetType === 'MANUAL'
-      ? role.manualName.trim()
-      : '',
-    notes: role.notes.trim(),
-    in_worship_order: role.inWorshipOrder,
-  }));
+  return roles.map((role, index) => {
+    const isTeam = role.targetType === 'TEAM';
+    const isDepartment = role.targetType === 'DEPARTMENT';
+    const structural = isTeam || isDepartment;
+    const hasUnit = isTeam
+      ? role.teamId != null
+      : isDepartment && role.departmentId != null;
+    const people = structural && !hasUnit
+      ? []
+      : role.people
+        .map((person) => {
+          if (person.memberId != null && person.memberName.trim()) {
+            return { member: Number(person.memberId) };
+          }
+          const manualName = person.manualName.trim();
+          return manualName ? { manual_name: manualName } : null;
+        })
+        .filter((person): person is { member: number } | {
+          manual_name: string;
+        } => person !== null);
+    return {
+      ...(role.id ? { id: role.id } : {}),
+      name: role.name.trim(),
+      sort_order: index,
+      team: isTeam && role.teamId != null ? Number(role.teamId) : null,
+      department: isDepartment && role.departmentId != null
+        ? Number(role.departmentId)
+        : null,
+      people,
+      notes: role.notes.trim(),
+      in_worship_order: role.inWorshipOrder,
+    };
+  });
 }
 
 export function rolesFingerprint(roles: ServiceRoleDraft[]): string {
@@ -145,25 +243,23 @@ export function rolesFingerprint(roles: ServiceRoleDraft[]): string {
 
 /** Texto amigável do alvo/pessoa para a linha de leitura. */
 export function roleTargetSummary(role: ServiceRoleDraft): string {
-  if (role.targetType === 'MEMBER') {
-    return role.memberName.trim();
-  }
-  if (role.targetType === 'MANUAL') {
-    return role.manualName.trim();
-  }
+  const peopleNames = role.people
+    .map(personDisplayName)
+    .filter(Boolean)
+    .join(', ');
   if (role.targetType === 'TEAM') {
     return role.teamName.trim();
   }
-  const department = role.departmentName.trim();
-  const responsible = role.assignedMemberName.trim()
-    || role.assignedManualName.trim();
-  if (!responsible) return department;
-  return `${department} (${responsible})`;
+  if (role.targetType === 'DEPARTMENT') {
+    const department = role.departmentName.trim();
+    if (!peopleNames) return department;
+    return `${department} (${peopleNames})`;
+  }
+  return peopleNames;
 }
 
 export function hasRoleTarget(role: ServiceRoleDraft): boolean {
-  if (role.targetType === 'MEMBER') return role.memberId != null;
-  if (role.targetType === 'MANUAL') return Boolean(role.manualName.trim());
   if (role.targetType === 'TEAM') return role.teamId != null;
-  return role.departmentId != null;
+  if (role.targetType === 'DEPARTMENT') return role.departmentId != null;
+  return role.people.some((person) => Boolean(personDisplayName(person)));
 }

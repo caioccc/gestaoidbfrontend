@@ -16,6 +16,9 @@ interface PersonOrManualFieldProps {
   onSelect: (person: SchedulingServiceRolePerson | null) => void;
   manualName: string;
   onManualNameChange: (value: string) => void;
+  manualActionLabel?: string;
+  onManualAction?: () => void;
+  manualActionDisabled?: boolean;
   allowClear?: boolean;
   autoFocus?: boolean;
   id?: string;
@@ -37,6 +40,9 @@ export default function PersonOrManualField({
   onSelect,
   manualName,
   onManualNameChange,
+  manualActionLabel,
+  onManualAction,
+  manualActionDisabled = false,
   allowClear = false,
   autoFocus = false,
   id,
@@ -96,6 +102,17 @@ export default function PersonOrManualField({
             {t.scheduling.visitorTag}
           </span>
         ) : null}
+        {onManualAction ? (
+          <button
+            type="button"
+            className="sched-btn sched-btn--secondary sched-btn--sm"
+            onClick={onManualAction}
+            disabled={manualActionDisabled}
+            style={{ minHeight: 48 }}
+          >
+            {manualActionLabel ?? t.scheduling.serviceRoleAddPersonAction}
+          </button>
+        ) : null}
         <button
           type="button"
           className="sched-picker-link"
@@ -148,6 +165,8 @@ export default function PersonOrManualField({
               onClick={() => {
                 onSelect(person);
                 setQuery('');
+                setResults([]);
+                setSearched(false);
               }}
             >
               <span>{person.name}</span>
