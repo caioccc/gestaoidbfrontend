@@ -3450,10 +3450,23 @@ main:has(.scheduling-surface) {
 
 /* Organograma da igreja (Configurações → Lideranças e escopos) */
 .sched-org-dept-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sched-org-dept-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px 24px;
   align-items: start;
-  gap: 12px;
+}
+
+.sched-org-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .sched-org-dept-card {
@@ -3523,9 +3536,8 @@ main:has(.scheduling-surface) {
 
 .sched-org-teams {
   list-style: none;
-  margin: 2px 0 0;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;

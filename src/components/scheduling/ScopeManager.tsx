@@ -464,38 +464,50 @@ export default function ScopeManager() {
                 <IconArrowRight size={15} aria-hidden="true" />
               </Link>
 
-              <span className="sched-org-section-label">
-                <IconHeartHandshake size={15} aria-hidden="true" />
-                {t.scheduling.departmentLeadershipLabel}
-              </span>
-              {renderRoleList('department', entries)}
-
-              {teamsWithLeaders.length > 0 ? (
-                <ul className="sched-org-teams">
-                  {teamsWithLeaders.map((team) => (
-                    <li key={team.id} className="sched-org-team">
-                      <span className="sched-org-team-name">
-                        <IconUsers size={14} aria-hidden="true" />
-                        {team.name}
-                      </span>
-                      <span className="sched-org-leaders">
-                        {(team.leaders ?? []).map((leader) => (
-                          <span key={leader.id} className="sched-org-leader">
-                            <Avatar
-                              size={22}
-                              radius="xl"
-                              name={leader.name}
-                              alt=""
-                              aria-hidden="true"
-                            />
-                            {leader.name}
+              <div className="sched-org-dept-body">
+                <div className="sched-org-col">
+                  <span className="sched-org-section-label">
+                    <IconHeartHandshake size={15} aria-hidden="true" />
+                    {t.scheduling.departmentLeadershipLabel}
+                  </span>
+                  {renderRoleList('department', entries)}
+                </div>
+                {teamsWithLeaders.length > 0 ? (
+                  <div className="sched-org-col">
+                    <span className="sched-org-section-label">
+                      <IconUsers size={15} aria-hidden="true" />
+                      {t.scheduling.orgChartGroupsLabel}
+                    </span>
+                    <ul className="sched-org-teams">
+                      {teamsWithLeaders.map((team) => (
+                        <li key={team.id} className="sched-org-team">
+                          <span className="sched-org-team-name">
+                            <IconUsers size={14} aria-hidden="true" />
+                            {team.name}
                           </span>
-                        ))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+                          <span className="sched-org-leaders">
+                            {(team.leaders ?? []).map((leader) => (
+                              <span
+                                key={leader.id}
+                                className="sched-org-leader"
+                              >
+                                <Avatar
+                                  size={22}
+                                  radius="xl"
+                                  name={leader.name}
+                                  alt=""
+                                  aria-hidden="true"
+                                />
+                                {leader.name}
+                              </span>
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
             </article>
           );
         })}
