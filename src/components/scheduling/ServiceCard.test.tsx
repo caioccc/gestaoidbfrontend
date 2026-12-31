@@ -288,6 +288,80 @@ describe('ServiceCard', () => {
     expect(screen.queryByText('Fora da ordem do culto')).toBeNull();
   });
 
+  it('mostra liderança em Fora da ordem e demais funções fora da ordem em Departamentos', () => {
+    const base = schedulingActivityFixture.service_roles![0];
+    const activity: SchedulingActivity = {
+      ...schedulingActivityFixture,
+      departments: [],
+      coverage: {
+        required: 0, filled: 0, confirmed: 0, pending_confirmation: 0,
+      },
+      status: 'OPEN_SLOTS',
+      status_label: 'Falta 1 pessoa',
+      attention: [],
+      order_items: [
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 9,
+          name: 'Preletor',
+          order: 1,
+        },
+        {
+          kind: 'SERVICE_ROLE',
+          team: null,
+          service_role: 10,
+          name: 'Ofertório',
+          order: 2,
+        },
+      ],
+      service_roles: [
+        {
+          ...base,
+          id: 8,
+          name: 'Dirigente',
+          in_worship_order: false,
+          presentation_order: null,
+        },
+        {
+          ...base,
+          id: 11,
+          name: 'Apoio',
+          person: 'Pessoa Apoio Fictícia',
+          in_worship_order: false,
+          presentation_order: null,
+        },
+        {
+          ...base,
+          id: 9,
+          name: 'Preletor',
+          person: 'Pessoa Preletor Fictícia',
+          in_worship_order: true,
+          presentation_order: 1,
+        },
+        {
+          ...base,
+          id: 10,
+          name: 'Ofertório',
+          person: 'Pessoa Ofertírio Fictícia',
+          in_worship_order: true,
+          presentation_order: 2,
+        },
+      ],
+    };
+    renderWithProviders(
+      <ServiceCard activity={activity} defaultExpanded />,
+    );
+
+    const leadership = screen.getByTestId('worship-leadership');
+    expect(within(leadership).getByText('Fora da ordem')).toBeTruthy();
+    expect(within(leadership).getByText('Dirigente')).toBeTruthy();
+    expect(within(leadership).queryByText('Apoio')).toBeNull();
+    expect(screen.getByText('Funções fora da ordem')).toBeTruthy();
+    const outside = screen.getByTestId('worship-other-outside');
+    expect(within(outside).getByText('Apoio')).toBeTruthy();
+  });
+
   it('não duplica o divisor entre liderança e Funções de culto sem ordem unificada', () => {
     const departmentRole = schedulingActivityFixture.service_roles![0];
     const memberRole = schedulingActivityFixture.service_roles![1];

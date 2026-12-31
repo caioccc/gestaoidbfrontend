@@ -17,6 +17,26 @@ describe('textos do redesign de Escalas', () => {
     expect(pt.groupWhole).toBe('Grupo');
     expect(pt.scaleWholeGroup).toBe('Escalar grupo');
     expect(pt.scaleWithoutNames).toBe('Escalar sem nomear pessoas');
+    expect(pt.editActivityAction).toBe('Precisa de escala?');
+    expect(pt.editActivityTitle).toBe('Esta atividade precisa de escala?');
+    expect(pt.outsideOrderSubtitle).toBe('Fora da ordem');
+    expect(pt.otherServiceRolesSubtitle).toBe('Funções fora da ordem');
+    expect(pt.noFunctionsDefinedYet).toBe('Nenhuma função definida ainda.');
+    expect(pt.moreActionsLabel).toBe('Mais ações');
+    expect(pt.copyNoPreviousScale).toBe(
+      'Ainda não há uma escala anterior para repetir nesta atividade. Monte a primeira do zero.',
+    );
+    expect(pt.copyNoPreviousScaleDepartment).toBe(
+      'Ainda não há uma escala anterior deste departamento para repetir. Monte a primeira do zero.',
+    );
+    expect(pt.confirmDismantleScaleTitle)
+      .toBe('Remover a escala desta atividade?');
+    expect(pt.confirmDismantleScaleDescription)
+      .toBe('A atividade volta a “Escala não montada”.');
+    expect(pt.dismantleScaleAction).toBe('Remover escala');
+    expect(pt.scaleRemovedMessage).toBe('Escala removida desta atividade.');
+    expect(pt.copyReviewScaleAction).toBe('Revisar escala');
+    expect(pt.copyOpenActivityAction).toBe('Abrir atividade');
   });
 
   it('traduz as chaves novas em inglês e espanhol (sem cair no texto pt)', () => {
@@ -175,6 +195,32 @@ describe('textos do redesign de Escalas', () => {
     });
     // Em espanhol, “Última” coincide com o português.
     expect(es.copyLatestOriginBadge).toBe('Última');
+  });
+
+  it('traduz os textos de escala vazia, subtítulos e menu em pt, en e es', () => {
+    const keys = [
+      'editActivityAction',
+      'editActivityTitle',
+      'outsideOrderSubtitle',
+      'otherServiceRolesSubtitle',
+      'noFunctionsDefinedYet',
+      'moreActionsLabel',
+      'copyNoPreviousScale',
+      'copyNoPreviousScaleDepartment',
+      'copyOpenActivityAction',
+      'confirmDismantleScaleTitle',
+      'confirmDismantleScaleDescription',
+      'dismantleScaleAction',
+      'scaleRemovedMessage',
+    ] as const;
+    keys.forEach((key) => {
+      expect(en[key], `en.${key}`).not.toBe(pt[key]);
+      expect(es[key], `es.${key}`).not.toBe(pt[key]);
+    });
+    expect(pt.copyReviewScaleAction).toBe('Revisar escala');
+    expect(en.copyReviewScaleAction).toBe('Review schedule');
+    // Em espanhol, “Revisar escala” coincide com o português.
+    expect(es.copyReviewScaleAction).toBe('Revisar escala');
   });
 
   it('não usa caixa alta nos rótulos novos', () => {

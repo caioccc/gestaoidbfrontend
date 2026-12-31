@@ -41,6 +41,23 @@ describe('resolveActivityStatus', () => {
     })).toBe('SCALE_NOT_MOUNTED');
   });
 
+  it('função de culto conta como escala montada', () => {
+    expect(resolveActivityStatus({
+      status: 'OPEN_SLOTS',
+      requires_scale: true,
+      coverage: { required: 0, filled: 0, pending_confirmation: 0 },
+      departments: [],
+      service_roles: [{ person: 'Pessoa Fictícia', has_responsible: true }],
+    })).toBe('READY');
+    expect(resolveActivityStatus({
+      status: 'OPEN_SLOTS',
+      requires_scale: true,
+      coverage: { required: 0, filled: 0, pending_confirmation: 0 },
+      departments: [],
+      service_roles: [{ person: '', has_responsible: false }],
+    })).toBe('SERVICE_ROLE_OPEN');
+  });
+
   it('vira função de culto sem responsável quando ninguém falta e nada está pendente', () => {
     expect(resolveActivityStatus({
       status: 'OPEN_SLOTS',

@@ -953,7 +953,16 @@ describe('repetir a última escala no departamento', () => {
     apiMocks.getDepartment.mockResolvedValue(
       schedulingDepartmentDetailFixture,
     );
-    apiMocks.overview.mockResolvedValue(schedulingOverviewFixture);
+    apiMocks.overview.mockResolvedValue({
+      ...schedulingOverviewFixture,
+      summary: { activities: 1, attention: 1, ready: 0 },
+      activities: [{
+        ...schedulingPendingActivityFixture,
+        id: 101,
+        title: 'Culto da Noite Fictício',
+        date: '2026-12-13',
+      }],
+    });
     apiMocks.searchCandidates.mockResolvedValue({
       collaborators: [],
       directory: [],
@@ -1062,5 +1071,22 @@ describe('repetir a última escala no departamento', () => {
     expect(band.textContent).toContain(
       'Rascunho criado a partir de 07/12 · Culto Anterior Fictício. Revise as pessoas e publique.',
     );
+    const openActivity = within(band).getByRole('link', {
+      name: /abrir atividade/i,
+    });
+    expect(openActivity.getAttribute('href')).toBe(
+      '/escalas/atividade/101?from=department:1',
+    );
+  });
+
+  it('não oferece Repetir quando a escala do departamento está completa', async () => {
+    apiMocks.overview.mockResolvedValue(schedulingOverviewFixture);
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByText('Culto da Noite Fictício');
+
+    expect(screen.queryByRole('button', {
+      name: /repetir a última escala/i,
+    })).toBeNull();
+    expect(screen.getByRole('link', { name: /editar escala/i })).toBeTruthy();
   });
 });

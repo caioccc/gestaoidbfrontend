@@ -218,8 +218,8 @@ describe('editor da escala na página da atividade', () => {
       screen.getByRole('button', { name: /salvar alterações/i }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /copiar de outra atividade/i }),
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: /copiar de outra atividade/i }),
+    ).toBeNull();
     expect(
       screen.getByRole('link', { name: /voltar para a atividade/i }),
     ).toBeTruthy();
@@ -984,7 +984,7 @@ describe('editor da escala na página da atividade', () => {
     ).toBeTruthy();
   });
 
-  it('mostra o escopo do grupo, o aviso de contexto e o reuso da escala', async () => {
+  it('mostra o escopo do grupo, o aviso de contexto e sem cópia no editor', async () => {
     apiMocks.getDepartment.mockResolvedValue({
       ...schedulingDepartmentDetailFixture,
       can_manage: false,
@@ -1007,122 +1007,170 @@ describe('editor da escala na página da atividade', () => {
       screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
     ).toBeTruthy();
     expect(screen.queryByText(/sem conta/i)).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /copiar de outra atividade/i }),
+    ).toBeNull();
+  });
 
-    apiMocks.copyPreview.mockResolvedValue({
-      code: '',
-      has_previous: true,
-      previous: {
-        id: 41,
-        title: 'Culto Anterior Fictício',
-        date: '2026-12-07',
-        start_time: '09:00',
-      },
-      source: {
-        id: 41,
-        title: 'Culto Anterior Fictício',
-        date: '2026-12-07',
-        start_time: '09:00',
-      },
-      can_manage_service_roles: false,
-      departments: [],
-      service_roles: [],
-      skipped: [],
-      has_copyable: false,
+  it('salva sem erro ao remover o último departamento quando há funções de culto', async () => {
+    apiMocks.saveScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      sections: [],
     });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /editar escala/i });
     fireEvent.click(
-      screen.getByRole('button', { name: /copiar de outra atividade/i }),
+      screen.getByRole('button', { name: /remover departamento/i }),
     );
     const dialog = await screen.findByRole('dialog');
     expect(
-      await within(dialog).findByText('07/12 · Culto Anterior Fictício'),
+      within(dialog).getByText('Remover Mídia Fictícia da escala?'),
     ).toBeTruthy();
-    expect(within(dialog).getByText(
-      'Tudo o que está na escala de 07/12 já está nesta atividade.',
-    )).toBeTruthy();
-  });
-
-  it('copia de outra atividade pela prévia e mostra a faixa de contexto', async () => {
-    apiMocks.copyPreview.mockResolvedValue({
-      code: '',
-      has_previous: true,
-      previous: {
-        id: 41,
-        title: 'Culto Anterior Fictício',
-        date: '2026-12-07',
-        start_time: '09:00',
-      },
-      source: {
-        id: 41,
-        title: 'Culto Anterior Fictício',
-        date: '2026-12-07',
-        start_time: '09:00',
-      },
-      can_manage_service_roles: false,
-      departments: [{
-        id: 1,
-        name: 'Mídia Fictícia',
-        color: '#228be6',
-        positions_count: 1,
-        people_count: 1,
-        items: [{
-          kind: 'team',
-          team: 2,
-          name: 'Câmera',
-          already_present: false,
-          positions_count: 1,
-          people_count: 1,
-          has_group_assignment: false,
-          positions: [{
-            function: 10,
-            function_name: 'Fotografia',
-            required_count: 1,
-            people: ['Pessoa Fictícia'],
-          }],
-        }],
-      }],
-      service_roles: [],
-      skipped: [],
-      has_copyable: true,
-    });
-    apiMocks.copyScale.mockResolvedValue({
-      ...schedulingScaleFixture,
-      source: {
-        id: 41,
-        title: 'Culto Anterior Fictício',
-        date: '2026-12-07',
-        start_time: '09:00',
-      },
-      applied: {
-        created: true,
-        positions: 1,
-        people: 1,
-        group_assignments: 0,
-        department_assignments: 0,
-        service_roles: 0,
-        order_copied: false,
-      },
-      skipped: [],
-    });
-    renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    expect(within(dialog).queryByText(/remover a escala desta atividade/i))
+      .toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /remover departamento/i,
+      }),
+    );
+    expect(
+      screen.queryByRole('heading', { name: 'Mídia Fictícia' }),
+    ).toBeNull();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /copiar de outra atividade/i }),
+      screen.getByRole('button', { name: /salvar alterações/i }),
     );
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('07/12 · Culto Anterior Fictício');
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Copiar$/ }));
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalledTimes(1));
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments).toEqual([]);
+    expect(
+      screen.queryByText('Remover a escala desta atividade?'),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/esta lista não pode estar vazia/i),
+    ).toBeNull();
+  });
 
-    await waitFor(() => expect(apiMocks.copyScale).toHaveBeenCalledWith(
-      101,
-      41,
-      expect.objectContaining({ include_people: true }),
-    ));
-    const band = await screen.findByTestId('copy-context-band');
-    expect(band.getAttribute('role')).toBe('status');
-    expect(band.textContent).toContain(
-      'Rascunho criado a partir de 07/12 · Culto Anterior Fictício. Revise as pessoas e publique.',
+  it('pede confirmação ao salvar quando não sobra departamento nem função de culto', async () => {
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      service_roles: [],
+    });
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      service_roles: [],
+    });
+    apiMocks.saveScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      id: null,
+      exists: false,
+      sections: [],
+      service_roles: [],
+    });
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /editar escala/i });
+    fireEvent.click(
+      screen.getByRole('button', { name: /remover departamento/i }),
     );
+    const removeDialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(removeDialog).getByRole('button', {
+        name: /remover departamento/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+
+    const confirmTitle = await screen.findByText(
+      'Remover a escala desta atividade?',
+    );
+    const dialog = confirmTitle.closest('[role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    expect(within(dialog).getByText(
+      'A atividade volta a “Escala não montada”.',
+    )).toBeTruthy();
+    expect(apiMocks.saveScale).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /remover escala/i }),
+    );
+
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalledTimes(1));
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(payload.departments).toEqual([]);
+    expect(
+      await screen.findByText('Escala removida desta atividade.'),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/esta lista não pode estar vazia/i),
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /publicar escala/i }),
+    ).toHaveProperty('disabled', true);
+  });
+
+  it('adiciona dois departamentos em sequência no editor', async () => {
+    const louvorDepartment = {
+      ...schedulingDepartmentDetailFixture,
+      id: 2,
+      name: 'Louvor Fictício',
+      teams: [],
+      functions: [],
+      collaborators: [],
+    };
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      departments: [],
+      service_roles: [],
+    });
+    apiMocks.getScale.mockResolvedValue({
+      ...schedulingScaleFixture,
+      id: null,
+      exists: false,
+      sections: [],
+    });
+    apiMocks.listDepartments.mockResolvedValue([
+      schedulingDepartmentDetailFixture,
+      louvorDepartment,
+    ]);
+    apiMocks.getDepartment.mockImplementation(async (departmentId: number) => (
+      departmentId === 2
+        ? louvorDepartment
+        : schedulingDepartmentDetailFixture
+    ));
+
+    renderWithProviders(<EscalaAtividadePage />);
+
+    await screen.findByRole('heading', { name: /montar escala/i });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Mídia Fictícia' }),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Mídia Fictícia' }),
+    ).toBeTruthy();
+    const louvorChip = screen.getByRole('button', { name: 'Louvor Fictício' });
+    fireEvent.click(louvorChip);
+    expect(
+      await screen.findByRole('heading', { name: 'Louvor Fictício' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Mídia Fictícia' }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /salvar alterações/i }),
+    );
+    await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalledTimes(1));
+    const [, payload] = apiMocks.saveScale.mock.calls[0];
+    expect(
+      payload.departments.map(
+        (department: { department: number }) => department.department,
+      ),
+    ).toEqual([1, 2]);
   });
 
   it('mostra o estado vazio quando o grupo não tem funções e adiciona pessoa manual', async () => {

@@ -472,13 +472,42 @@ describe('ScaleCopySheet — prévia obrigatória de "Repetir a última escala"'
     renderSheet();
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(
-      'Ainda não há uma escala anterior deste departamento para repetir. Monte a primeira do zero.',
+      'Ainda não há uma escala anterior para repetir nesta atividade. Monte a primeira do zero.',
     )).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /^Copiar$/ }))
       .toBeNull();
     expect(within(dialog).getAllByRole('button', {
       name: /fechar|cancelar/i,
     }).length).toBeGreaterThan(0);
+  });
+
+  it('usa o texto de vazio do departamento quando aberto pelo departamento', async () => {
+    apiMocks.copyPreview.mockResolvedValue({
+      code: 'no_previous_scale',
+      has_previous: false,
+      previous: null,
+      source: null,
+      can_manage_service_roles: false,
+      departments: [],
+      service_roles: [],
+      skipped: [],
+      has_copyable: false,
+    });
+    renderSheet({ departmentId: 1 });
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(
+      'Ainda não há uma escala anterior deste departamento para repetir. Monte a primeira do zero.',
+    )).toBeTruthy();
+  });
+
+  it('abre com o título Copiar de outra atividade e usa o padrão de modal', async () => {
+    renderSheet({ mode: 'copy' });
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Copiar de outra atividade');
+    expect(within(dialog).queryByText('Repetir a última escala')).toBeNull();
+    expect(dialog.className).toContain('sched-modal-content');
+    expect(dialog.className).toContain('scheduling-surface');
+    expect(dialog.querySelector('.sched-modal-body')).toBeTruthy();
   });
 
   it('mostra tudo já está na escala e oferece escolher outra atividade', async () => {
