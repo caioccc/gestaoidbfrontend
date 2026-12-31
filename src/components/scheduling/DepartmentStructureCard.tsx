@@ -8,8 +8,10 @@ import {
   Group,
   Modal,
   MultiSelect,
+  NumberInput,
   Select,
   Stack,
+  Switch,
   Text,
   TextInput,
   ThemeIcon,
@@ -56,6 +58,15 @@ const MULTI_CLASS_NAMES = {
   inputField: 'sched-input-field',
 };
 
+const SWITCH_CLASS_NAMES = {
+  root: 'sched-switch-field',
+  body: 'sched-switch-body',
+  track: 'sched-switch-track',
+  thumb: 'sched-switch-thumb',
+  label: 'sched-switch-label',
+  description: 'sched-switch-desc',
+};
+
 interface DepartmentStructureCardProps {
   department: SchedulingDepartment;
   onChanged: () => void;
@@ -73,6 +84,9 @@ interface FunctionModalState {
   functionItem: SchedulingDepartmentFunction | null;
   name: string;
   teamId: string | null;
+  usedInActivities: boolean;
+  defaultRequiredCount: number | '';
+  rotationEnabled: boolean;
 }
 
 interface DeactivateTarget {
@@ -121,6 +135,9 @@ export default function DepartmentStructureCard({
   const [pickerFunctionId, setPickerFunctionId] = useState<number | null>(null);
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerSaving, setPickerSaving] = useState(false);
+  const [rotationSavingId, setRotationSavingId] = useState<number | null>(
+    null,
+  );
   const [leaderOptions, setLeaderOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -232,6 +249,7 @@ export default function DepartmentStructureCard({
       .map((link) => ({
         function: link.function,
         is_primary: Boolean(link.is_primary),
+        in_rotation: link.in_rotation !== false,
       }));
     const hasPrimary = existing.some((link) => link.is_primary);
     const personName = person.name || person.manual_name || '';
@@ -239,7 +257,7 @@ export default function DepartmentStructureCard({
       .updateCollaborator(person.id, {
         functions: [
           ...existing,
-          { function: item.id, is_primary: !hasPrimary },
+          { function: item.id, is_primary: !hasPrimary, in_rotation: true },
         ],
       })
       .then(() => {
@@ -361,6 +379,9 @@ export default function DepartmentStructureCard({
       functionItem: null,
       name: '',
       teamId: teamId != null ? String(teamId) : null,
+      usedInActivities: false,
+      defaultRequiredCount: 1,
+      rotationEnabled: true,
     });
   };
 
@@ -371,13 +392,26 @@ export default function DepartmentStructureCard({
       functionItem: item,
       name: item.name,
       teamId: item.team != null ? String(item.team) : null,
+      usedInActivities: Boolean(item.used_in_activities),
+      defaultRequiredCount: item.default_required_count ?? 1,
+      rotationEnabled: item.rotation_enabled !== false,
     });
   };
+
+  const modalDefaultCount = (() => {
+    if (!functionModal || functionModal.defaultRequiredCount === '') {
+      return null;
+    }
+    const count = Number(functionModal.defaultRequiredCount);
+    return Number.isInteger(count) && count >= 1 && count <= 99
+      ? count
+      : null;
+  })();
 
   const saveFunction = () => {
     if (!functionModal) return;
     const name = functionModal.name.trim();
-    if (!name) return;
+    if (!name || modalDefaultCount == null) return;
     setSaving(true);
     setModalError('');
     const team = functionModal.teamId ? Number(functionModal.teamId) : null;
@@ -387,10 +421,16 @@ export default function DepartmentStructureCard({
         name,
         team,
         is_active: true,
+        used_in_activities: functionModal.usedInActivities,
+        default_required_count: modalDefaultCount,
+        rotation_enabled: functionModal.rotationEnabled,
       })
       : schedulingApi.updateFunction(functionModal.functionItem!.id, {
         name,
         team,
+        used_in_activities: functionModal.usedInActivities,
+        default_required_count: modalDefaultCount,
+        rotation_enabled: functionModal.rotationEnabled,
       });
     request
       .then(() => {
@@ -429,6 +469,55 @@ export default function DepartmentStructureCard({
       .finally(() => setSaving(false));
   };
 
+  const rotationSummary = (
+    item: SchedulingDepartmentFunction,
+  ): string | null => {
+    if (!item.used_in_activities) return null;
+    const count = item.default_required_count ?? 1;
+    const countLabel = (
+      count === 1
+        ? t.scheduling.functionSummaryCountOne
+        : t.scheduling.functionSummaryCountMany
+    ).replace('{count}', String(count));
+    return [
+      t.scheduling.functionSummaryUsed,
+      countLabel,
+      item.rotation_enabled === false
+        ? t.scheduling.functionSummaryRotationOff
+        : t.scheduling.functionSummaryRotationOn,
+    ].join(' · ');
+  };
+
+  const toggleRotation = (
+    item: SchedulingDepartmentFunction,
+    person: SchedulingCollaborator,
+    next: boolean,
+  ) => {
+    setRotationSavingId(person.id);
+    setError('');
+    setNotice('');
+    const personName = person.name || person.manual_name || '';
+    const functions = (person.functions ?? [])
+      .filter((link) => link.is_active !== false)
+      .map((link) => ({
+        function: link.function,
+        is_primary: Boolean(link.is_primary),
+        in_rotation: link.function === item.id
+          ? next
+          : link.in_rotation !== false,
+      }));
+    schedulingApi
+      .updateCollaborator(person.id, { functions })
+      .then(() => {
+        setNotice(t.scheduling.rotationUpdated.replace('{name}', personName));
+        onChanged();
+      })
+      .catch((requestError) => {
+        setError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setRotationSavingId(null));
+  };
+
   const renderFunctionRow = (item: SchedulingDepartmentFunction) => {
     const people = peopleForFunction(item.id);
     const pickerOpen = pickerFunctionId === item.id;
@@ -453,24 +542,103 @@ export default function DepartmentStructureCard({
             <Text size="sm" fw={600}>
               {item.name}
             </Text>
+            {rotationSummary(item) ? (
+              <Text
+                size="xs"
+                c="dimmed"
+                data-testid={`function-rotation-summary-${item.id}`}
+              >
+                {rotationSummary(item)}
+              </Text>
+            ) : null}
             {people.length > 0 ? (
-              <Group gap={6} wrap="wrap">
-                {people.map((person) => (
-                  <Group key={person.id} gap={4} wrap="nowrap">
-                    <Avatar
-                      size={24}
-                      radius="xl"
-                      src={person.photo_url || undefined}
-                      name={person.name || person.manual_name || ''}
-                      alt=""
-                      aria-hidden="true"
-                    />
-                    <Text size="xs" c="dimmed">
-                      {person.name || person.manual_name}
-                    </Text>
-                  </Group>
-                ))}
-              </Group>
+              Boolean(item.used_in_activities)
+              && item.rotation_enabled !== false ? (
+                <div
+                  className="sched-rotation-row"
+                  data-testid={`function-rotation-row-${item.id}`}
+                >
+                  <span className="sched-rotation-label">
+                    {t.scheduling.rotationParticipantsLabel}
+                  </span>
+                  {people.map((person) => {
+                    const personName = person.name
+                      || person.manual_name
+                      || '';
+                    const link = (person.functions ?? []).find(
+                      (candidate) => candidate.function === item.id
+                        && candidate.is_active !== false,
+                    );
+                    const inRotation = link?.in_rotation !== false;
+                    const editable = canManageDepartment
+                      || (person.team != null
+                        && managedTeamIds.includes(person.team));
+                    if (!editable) {
+                      return (
+                        <span
+                          key={person.id}
+                          className="sched-rotation-chip sched-rotation-chip--static"
+                        >
+                          <Avatar
+                            size={22}
+                            radius="xl"
+                            src={person.photo_url || undefined}
+                            name={personName}
+                            alt=""
+                            aria-hidden="true"
+                          />
+                          <span>{personName}</span>
+                        </span>
+                      );
+                    }
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        className="sched-rotation-chip"
+                        aria-pressed={inRotation}
+                        aria-label={
+                          `${t.scheduling.rotationParticipantsLabel}: `
+                          + personName
+                        }
+                        disabled={saving || rotationSavingId === person.id}
+                        onClick={() => toggleRotation(
+                          item, person, !inRotation,
+                        )}
+                      >
+                        <Avatar
+                          size={22}
+                          radius="xl"
+                          src={person.photo_url || undefined}
+                          name={personName}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                        <span>{personName}</span>
+                        <IconCheck size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Group gap={6} wrap="wrap">
+                  {people.map((person) => (
+                    <Group key={person.id} gap={4} wrap="nowrap">
+                      <Avatar
+                        size={24}
+                        radius="xl"
+                        src={person.photo_url || undefined}
+                        name={person.name || person.manual_name || ''}
+                        alt=""
+                        aria-hidden="true"
+                      />
+                      <Text size="xs" c="dimmed">
+                        {person.name || person.manual_name}
+                      </Text>
+                    </Group>
+                  ))}
+                </Group>
+              )
             ) : (
               <Text size="xs" c="dimmed">
                 {t.scheduling.noPeopleInFunction}
@@ -1252,6 +1420,54 @@ export default function DepartmentStructureCard({
                 classNames={FIELD_CLASS_NAMES}
               />
             ) : null}
+            <div className="sched-function-for-services">
+              <Text component="h4" fw={700} size="sm" mt={0} mb={0}>
+                {t.scheduling.functionForServicesTitle}
+              </Text>
+              <Switch
+                label={t.scheduling.functionUsedInActivities}
+                description={t.scheduling.functionUsedInActivitiesHelp}
+                checked={functionModal.usedInActivities}
+                onChange={(event) => setFunctionModal({
+                  ...functionModal,
+                  usedInActivities: event.currentTarget.checked,
+                })}
+                size="md"
+                classNames={SWITCH_CLASS_NAMES}
+              />
+              <NumberInput
+                label={t.scheduling.functionDefaultRequiredCount}
+                description={t.scheduling.functionDefaultRequiredCountHelp}
+                value={functionModal.defaultRequiredCount}
+                onChange={(value) => {
+                  const parsed = typeof value === 'number'
+                    ? value
+                    : value === ''
+                      ? ''
+                      : Number(value);
+                  setFunctionModal({
+                    ...functionModal,
+                    defaultRequiredCount: parsed,
+                  });
+                }}
+                min={1}
+                max={99}
+                step={1}
+                size="md"
+                classNames={FIELD_CLASS_NAMES}
+              />
+              <Switch
+                label={t.scheduling.functionRotationEnabled}
+                description={t.scheduling.functionRotationEnabledHelp}
+                checked={functionModal.rotationEnabled}
+                onChange={(event) => setFunctionModal({
+                  ...functionModal,
+                  rotationEnabled: event.currentTarget.checked,
+                })}
+                size="md"
+                classNames={SWITCH_CLASS_NAMES}
+              />
+            </div>
             {modalError ? (
               <div className="sched-modal-error" role="alert">
                 {modalError}
@@ -1270,7 +1486,11 @@ export default function DepartmentStructureCard({
                 type="button"
                 className="sched-btn sched-btn--primary"
                 onClick={saveFunction}
-                disabled={saving || !functionModal.name.trim()}
+                disabled={
+                  saving
+                  || !functionModal.name.trim()
+                  || modalDefaultCount == null
+                }
                 style={{ minHeight: 48 }}
               >
                 {saving

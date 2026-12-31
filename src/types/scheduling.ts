@@ -281,6 +281,9 @@ export interface SchedulingDepartmentFunction {
   name: string;
   is_active: boolean;
   sort_order: number;
+  used_in_activities?: boolean;
+  default_required_count?: number;
+  rotation_enabled?: boolean;
 }
 
 export interface SchedulingCollaboratorFunction {
@@ -289,6 +292,7 @@ export interface SchedulingCollaboratorFunction {
   function_name?: string;
   is_primary?: boolean;
   is_active?: boolean;
+  in_rotation?: boolean;
   notes?: string;
 }
 
@@ -853,7 +857,32 @@ export interface SchedulingCollaboratorPayload {
   manual_phone?: string;
   team?: number | null;
   is_active?: boolean;
-  functions?: Array<{ function: number; is_primary?: boolean }>;
+  functions?: Array<{
+    function: number;
+    is_primary?: boolean;
+    in_rotation?: boolean;
+  }>;
+}
+
+export interface SchedulingRotationSuggestedPerson {
+  collaborator_id: number;
+  name: string;
+}
+
+export interface SchedulingRotationItem {
+  function: number;
+  rotation_enabled: boolean;
+  suggested: SchedulingRotationSuggestedPerson[];
+}
+
+export interface SchedulingRotationSuggestions {
+  items: SchedulingRotationItem[];
+}
+
+export interface SchedulingRotationRequestItem {
+  function: number;
+  count: number;
+  exclude_collaborator_ids?: number[];
 }
 
 export interface SchedulingImportRow {

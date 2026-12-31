@@ -49,7 +49,10 @@ import type {
   SchedulingActivityDetail,
   SchedulingCandidateCollaborator,
   SchedulingDepartment,
+  SchedulingDepartmentFunction,
   SchedulingOrderItem,
+  SchedulingRotationItem,
+  SchedulingRotationSuggestedPerson,
   SchedulingScale,
   SchedulingScalePayload,
   SchedulingScaleSection,
@@ -65,6 +68,7 @@ import NoPeopleOption from './NoPeopleOption';
 import PersonPickerInline from './PersonPickerInline';
 import SchedulingActionToast from './SchedulingActionToast';
 import ServiceRoleInlineEditor from './ServiceRoleInlineEditor';
+import { participationNeedsReplacement } from './statusVisuals';
 import {
   createServiceRoleDraft,
   hasRoleTarget,
@@ -159,6 +163,120 @@ function cloneSections(sections: EditorSection[]): EditorSection[] {
 
 function cloneRoles(roles: ServiceRoleDraft[]): ServiceRoleDraft[] {
   return roles.map((role) => ({ ...role }));
+}
+
+const DEFAULT_FUNCTION_COUNT = 1;
+const MAX_FUNCTION_COUNT = 99;
+
+function functionDefaultCount(fn: SchedulingDepartmentFunction): number {
+  const raw = fn.default_required_count ?? DEFAULT_FUNCTION_COUNT;
+  if (!Number.isFinite(raw) || raw < 1) return DEFAULT_FUNCTION_COUNT;
+  return Math.min(Math.max(Math.trunc(raw), 1), MAX_FUNCTION_COUNT);
+}
+
+function draftCollaboratorIds(sections: EditorSection[]): number[] {
+  const ids = new Set<number>();
+  sections.forEach((section) => {
+    section.positions.forEach((position) => {
+      position.collaborators.forEach((person) => {
+        const id = Number(person.id);
+        if (Number.isFinite(id)) ids.add(id);
+      });
+    });
+  });
+  return Array.from(ids);
+}
+
+function departmentUsedFunctions(
+  department: SchedulingDepartment,
+  options: { canManageAll: boolean; managedTeamIds: Set<number> },
+): SchedulingDepartmentFunction[] {
+  const activeTeamIds = new Set(
+    (department.teams ?? [])
+      .filter((team) => team.is_active)
+      .map((team) => team.id),
+  );
+  return (department.functions ?? [])
+    .filter((fn) => (
+      fn.is_active
+      && fn.used_in_activities === true
+      && (fn.team == null || activeTeamIds.has(fn.team))
+      && (
+        options.canManageAll
+        || (fn.team != null && options.managedTeamIds.has(fn.team))
+      )
+    ))
+    .sort((left, right) => (
+      (left.sort_order ?? 0) - (right.sort_order ?? 0)
+      || left.name.localeCompare(right.name)
+    ));
+}
+
+function positionOpenSlots(position: EditorPosition): number {
+  const activeCount = position.collaborators
+    .filter(personOccupiesSlot).length;
+  const replaceableCount = position.collaborators
+    .filter((person) => participationNeedsReplacement(
+      person.status ?? '',
+    )).length;
+  return Math.max(
+    position.requiredCount - activeCount - replaceableCount,
+    0,
+  );
+}
+
+function applyRotationSuggestions(
+  sections: EditorSection[],
+  departmentId: number,
+  items: SchedulingRotationItem[],
+): { sections: EditorSection[]; added: number } {
+  const byFunction = new Map<number, SchedulingRotationSuggestedPerson[]>();
+  items.forEach((item) => {
+    if (item.suggested.length > 0) {
+      byFunction.set(item.function, item.suggested);
+    }
+  });
+  if (byFunction.size === 0) return { sections, added: 0 };
+  const existingIds = new Set<number>(draftCollaboratorIds(sections));
+  let added = 0;
+  let anyChanged = false;
+  const nextSections = sections.map((section) => {
+    if (section.departmentId !== departmentId) return section;
+    let changed = false;
+    const positions = section.positions.map((position) => {
+      const functionId = Number(position.functionId);
+      if (!Number.isFinite(functionId)) return position;
+      const suggestions = byFunction.get(functionId);
+      if (!suggestions || suggestions.length === 0) return position;
+      let openSlots = positionOpenSlots(position);
+      if (openSlots <= 0) return position;
+      const collaborators = [...position.collaborators];
+      suggestions.forEach((suggestion) => {
+        if (openSlots <= 0) return;
+        if (existingIds.has(suggestion.collaborator_id)) return;
+        collaborators.push({
+          id: String(suggestion.collaborator_id),
+          name: suggestion.name,
+          status: 'PENDING',
+        });
+        existingIds.add(suggestion.collaborator_id);
+        openSlots -= 1;
+        added += 1;
+      });
+      if (collaborators.length === position.collaborators.length) {
+        return position;
+      }
+      changed = true;
+      return { ...position, collaborators };
+    });
+    if (!changed) return section;
+    anyChanged = true;
+    return { ...section, positions };
+  });
+  return {
+    sections: anyChanged ? nextSections : sections,
+    added,
+  };
 }
 
 function sectionFingerprint(sections: EditorSection[]): string {
@@ -417,6 +535,11 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
     const canReorder = Boolean(
       activity.can_reorder_groups ?? scale?.can_reorder_groups ?? false,
     );
+    const sectionsRef = useRef<EditorSection[]>([]);
+
+    useEffect(() => {
+      sectionsRef.current = sections;
+    }, [sections]);
 
     const departmentMap = useMemo(() => {
       const map = new Map<number, SchedulingDepartment>();
@@ -448,6 +571,48 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
             }));
           });
       });
+    };
+
+    const syncRotation = (
+      departmentId: number,
+      items: Array<{ function: SchedulingDepartmentFunction; count: number }>,
+      excludeIds: number[],
+    ) => {
+      const requestItems = items
+        .filter(({ function: fn, count }) => (
+          fn.rotation_enabled !== false && count > 0
+        ))
+        .map(({ function: fn, count }) => ({
+          function: fn.id,
+          count,
+          exclude_collaborator_ids: excludeIds,
+        }));
+      if (requestItems.length === 0) return;
+      schedulingApi
+        .suggestRotation(activity.id, {
+          department: departmentId,
+          items: requestItems,
+        })
+        .then((response) => {
+          const result = applyRotationSuggestions(
+            sectionsRef.current,
+            departmentId,
+            response.items ?? [],
+          );
+          if (result.added <= 0) return;
+          sectionsRef.current = result.sections;
+          setSections(result.sections);
+          setAnnouncement(
+            result.added === 1
+              ? t.scheduling.rotationFilledOne
+              : t.scheduling.rotationFilledMany.replace(
+                '{count}', String(result.added),
+              ),
+          );
+        })
+        .catch(() => {
+          // Sem sugestões: as vagas continuam abertas para escolha manual.
+        });
     };
 
     const mapSectionData = (
@@ -916,18 +1081,54 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
       if (sections.some((section) => section.departmentId === numericId)) {
         return;
       }
+      const department = departmentMap.get(numericId);
+      const deptCanManageAll = Boolean(department?.can_manage)
+        || isScaleCoordinator;
+      const managedTeamIds = new Set(
+        department?.managed_team_ids ?? [],
+      );
+      const usedFunctions = department
+        ? departmentUsedFunctions(department, {
+          canManageAll: deptCanManageAll,
+          managedTeamIds,
+        })
+        : [];
+      const teamNameById = new Map<number, string>();
+      (department?.teams ?? []).forEach((team) => {
+        teamNameById.set(team.id, team.name);
+      });
+      const positions: EditorPosition[] = usedFunctions.map((fn) => ({
+        key: nextKey('position'),
+        functionId: String(fn.id),
+        functionName: fn.name,
+        teamId: fn.team != null ? String(fn.team) : null,
+        teamName: fn.team != null ? teamNameById.get(fn.team) : undefined,
+        requiredCount: functionDefaultCount(fn),
+        collaborators: [],
+      }));
       setSections((current) => [
         ...current,
         {
           departmentId: numericId,
           notes: '',
-          positions: [],
+          positions,
           groupAssignments: [],
           departmentAssignment: false,
           departmentAssignmentStatus: null,
         },
       ]);
       loadCandidateRows([numericId]);
+      const rotationItems = usedFunctions
+        .filter((fn) => fn.rotation_enabled !== false)
+        .map((fn) => ({
+          function: fn,
+          count: functionDefaultCount(fn),
+        }));
+      if (rotationItems.length > 0) {
+        syncRotation(
+          numericId, rotationItems, draftCollaboratorIds(sections),
+        );
+      }
     };
 
     const addVacancy = (sectionIndex: number, functionId: string) => {
@@ -937,6 +1138,20 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
         (item) => String(item.id) === functionId,
       );
       if (!fn) return;
+      const existingPosition = section.positions.find(
+        (position) => position.functionId === functionId,
+      );
+      const newRequiredCount = existingPosition
+        ? existingPosition.requiredCount + 1
+        : 1;
+      const activeCount = existingPosition
+        ? existingPosition.collaborators.filter(personOccupiesSlot).length
+        : 0;
+      const replaceableCount = existingPosition
+        ? existingPosition.collaborators.filter(
+          (person) => participationNeedsReplacement(person.status ?? ''),
+        ).length
+        : 0;
       updateSection(sectionIndex, (current) => {
         const existing = current.positions.find(
           (position) => position.functionId === functionId,
@@ -969,6 +1184,18 @@ const ScaleEditor = forwardRef<ScaleEditorHandle, ScaleEditorProps>(
           ],
         };
       });
+      if (fn.rotation_enabled !== false) {
+        const missing = Math.max(
+          newRequiredCount - activeCount - replaceableCount, 0,
+        );
+        if (missing > 0) {
+          syncRotation(
+            section.departmentId,
+            [{ function: fn, count: missing }],
+            draftCollaboratorIds(sections),
+          );
+        }
+      }
     };
 
     const addGroupAssignmentForTeam = (

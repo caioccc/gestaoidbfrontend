@@ -2565,6 +2565,71 @@ main:has(.scheduling-surface) {
   min-height: 36px;
 }
 
+.sched-function-for-services {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sched-rotation-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.sched-rotation-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sched-rotation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.sched-rotation-chip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.sched-rotation-chip[aria-pressed="false"] {
+  border-style: dashed;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.sched-rotation-chip[aria-pressed="false"] svg {
+  opacity: 0.3;
+}
+
+.sched-rotation-chip--static {
+  cursor: default;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.sched-rotation-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .sched-picker-foot {
   display: flex;
   align-items: center;
@@ -2694,7 +2759,8 @@ main:has(.scheduling-surface) {
   .sched-mnav-item,
   .sched-subtab,
   .sched-ord-btn,
-  .sched-pick-chip {
+  .sched-pick-chip,
+  .sched-rotation-chip {
     min-height: var(--touch-target);
   }
 

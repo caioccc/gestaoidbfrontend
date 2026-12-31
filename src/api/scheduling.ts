@@ -43,6 +43,8 @@ import type {
   SchedulingPendingAcknowledgmentResponse,
   SchedulingScale,
   SchedulingScalePayload,
+  SchedulingRotationRequestItem,
+  SchedulingRotationSuggestions,
   SchedulingScopeParam,
   SchedulingServiceRolePerson,
   SchedulingUseScaleCandidate,
@@ -160,6 +162,16 @@ export const schedulingApi = {
     post<SchedulingScale>(
       `${BASE}/activities/${activityId}/scale/publish/`,
     ),
+  suggestRotation: (
+    activityId: number,
+    payload: {
+      department: number;
+      items: SchedulingRotationRequestItem[];
+    },
+  ) => post<SchedulingRotationSuggestions>(
+    `${BASE}/activities/${activityId}/rotation-suggestions/`,
+    payload,
+  ),
   copyPreview: (
     activityId: number,
     source: 'latest' | number = 'latest',
