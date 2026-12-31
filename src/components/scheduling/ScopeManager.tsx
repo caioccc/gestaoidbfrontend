@@ -462,18 +462,29 @@ export default function ScopeManager() {
       <Modal
         opened={removeTarget !== null}
         onClose={() => setRemoveTarget(null)}
-        title={t.scheduling.scopesRemoveTitle}
+        title={(
+          <span className="sched-modal-title-text">
+            {t.scheduling.scopesRemoveTitle}
+          </span>
+        )}
         size="md"
-        classNames={{ content: 'scheduling-surface' }}
+        centered
+        classNames={{
+          content: 'scheduling-surface sched-modal-content',
+          header: 'sched-modal-header',
+          title: 'sched-modal-title',
+          body: 'sched-modal-body',
+          close: 'sched-modal-close',
+        }}
         closeButtonProps={{ 'aria-label': t.scheduling.scopesRemoveCancel }}
       >
         {removeTarget ? (
-          <Stack gap="md">
-            <Text size="sm">
+          <div className="sched-modal-stack">
+            <p className="sched-modal-text">
               {t.scheduling.scopesRemoveDescription.replace(
                 '{target}', removeTarget.targetName,
               )}
-            </Text>
+            </p>
             <div className="sched-modal-foot">
               <button
                 type="button"
@@ -493,7 +504,7 @@ export default function ScopeManager() {
                 {t.scheduling.scopesRemoveConfirm}
               </button>
             </div>
-          </Stack>
+          </div>
         ) : null}
       </Modal>
     </section>

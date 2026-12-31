@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Loader, Modal, Stack, Text } from '@mantine/core';
+import { Loader, Modal } from '@mantine/core';
 import { IconLock, IconRefresh } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import { useLanguage } from '../../i18n';
@@ -54,9 +54,6 @@ export default function ReasonDialog({
     };
   }, [opened, noticeId, reloadKey]);
 
-  const title = targetName
-    ? t.scheduling.reasonDialogNamed.replace('{name}', targetName)
-    : t.scheduling.reasonDialogTitle;
   const hasText = Boolean(
     state === 'ready' && reason?.has_reason
     && (reason.reason_text ?? '').trim(),
@@ -66,60 +63,78 @@ export default function ReasonDialog({
     <Modal
       opened={opened && noticeId !== null}
       onClose={onClose}
-      title={title}
+      title={(
+        <span className="sched-modal-title">
+          <span className="sched-modal-title-text">
+            {t.scheduling.reasonDialogTitle}
+          </span>
+          {targetName ? (
+            <span className="sched-modal-sub">{targetName}</span>
+          ) : null}
+        </span>
+      )}
       size="md"
-      classNames={{ content: 'scheduling-surface' }}
+      centered
       withCloseButton={false}
+      classNames={{
+        content: 'scheduling-surface sched-modal-content',
+        header: 'sched-modal-header',
+        title: 'sched-modal-title',
+        body: 'sched-modal-body',
+      }}
     >
-      <Stack gap="md">
+      <div className="sched-modal-stack">
+        <p className="sched-modal-text">
+          {t.scheduling.reasonDialogHint}
+        </p>
+
         {state === 'loading' ? (
-          <Stack align="center" gap="sm" py="md" role="status">
-            <Loader size="md" aria-hidden="true" />
-            <Text size="sm" c="dimmed">
-              {t.scheduling.reasonLoading}
-            </Text>
-          </Stack>
+          <div className="sched-reason-state" role="status">
+            <Loader size="sm" aria-hidden="true" />
+            <span>{t.scheduling.reasonLoading}</span>
+          </div>
         ) : null}
 
         {state === 'forbidden' ? (
-          <Alert
-            color="yellow"
-            role="alert"
-            icon={<IconLock size={18} aria-hidden="true" />}
-          >
-            {t.scheduling.reasonForbidden}
-          </Alert>
+          <div className="sched-modal-warning" role="alert">
+            <span className="sched-modal-row">
+              <IconLock size={16} aria-hidden="true" />
+              <span>{t.scheduling.reasonForbidden}</span>
+            </span>
+          </div>
         ) : null}
 
         {state === 'error' ? (
-          <Stack gap="sm">
-            <Alert color="red" role="alert">
+          <>
+            <div className="sched-modal-error" role="alert">
               {t.scheduling.reasonError}
-            </Alert>
-            <Button
-              variant="light"
-              leftSection={<IconRefresh size={16} aria-hidden="true" />}
-              onClick={() => setReloadKey((value) => value + 1)}
-              style={{ minHeight: 48 }}
-            >
-              {t.scheduling.reasonRetry}
-            </Button>
-          </Stack>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="sched-btn sched-btn--secondary"
+                onClick={() => setReloadKey((value) => value + 1)}
+                style={{ minHeight: 48 }}
+              >
+                <IconRefresh size={16} aria-hidden="true" />
+                {t.scheduling.reasonRetry}
+              </button>
+            </div>
+          </>
         ) : null}
 
         {state === 'ready' ? (
           hasText ? (
-            <div
-              className="sched-card"
-              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-              aria-label={t.scheduling.reasonDialogTitle}
-            >
-              <Text size="sm">{reason?.reason_text}</Text>
+            <div className="sched-reason-block">
+              <span className="sched-reason-label">
+                {t.scheduling.reasonFieldLabel}
+              </span>
+              <p className="sched-reason-text">{reason?.reason_text}</p>
             </div>
           ) : (
-            <Text size="sm" c="dimmed">
+            <p className="sched-modal-text sched-reason-empty">
               {t.scheduling.reasonEmpty}
-            </Text>
+            </p>
           )
         ) : null}
 
@@ -133,7 +148,7 @@ export default function ReasonDialog({
             {t.scheduling.reasonClose}
           </button>
         </div>
-      </Stack>
+      </div>
     </Modal>
   );
 }
