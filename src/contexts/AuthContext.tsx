@@ -7,6 +7,7 @@ import { resolvePostLoginRoute } from '../utils/authRedirect';
 import type { CFOCapabilities, CFORole, Role } from '../types';
 
 export interface UserSessionChurch {
+  disabled_features?: string[];
   id: number;
   name: string;
   code?: string | null;

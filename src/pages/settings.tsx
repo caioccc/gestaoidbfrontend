@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import ChurchSettingsTabs from '../components/ChurchSettingsTabs';
 import ChurchProfileForm from '../components/ChurchProfileForm';
 import { useLanguage } from '../i18n';
 import { useFeedback } from '../hooks/useFeedback';
@@ -62,16 +63,18 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title={t.settingsPage.title} />
-      <ChurchProfileForm
-        loading={loading}
-        initialValues={profile ?? undefined}
-        saving={saving}
-        onSave={handleSave}
-        responsibleEmail={profile?.responsible_email}
-        onResetPassword={handleResetPassword}
-        canResetPassword={isAdmin || !hasRole('SECRETARIA')}
-        readOnly={readOnly}
-      />
+      <ChurchSettingsTabs churchId={user?.church?.id}>
+        <ChurchProfileForm
+          loading={loading}
+          initialValues={profile ?? undefined}
+          saving={saving}
+          onSave={handleSave}
+          responsibleEmail={profile?.responsible_email}
+          onResetPassword={handleResetPassword}
+          canResetPassword={isAdmin || !hasRole('SECRETARIA')}
+          readOnly={readOnly}
+        />
+      </ChurchSettingsTabs>
     </>
   );
 }

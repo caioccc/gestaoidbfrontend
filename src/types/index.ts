@@ -19,6 +19,7 @@ export type Role =
   | 'LIDER_GC';
 
 export interface Church {
+  disabled_features?: string[];
   id: number;
   name: string;
   church_type: ChurchType;

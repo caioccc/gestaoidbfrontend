@@ -75,6 +75,8 @@ import { accountsApi } from "../api/accounts";
 import { Church, ChurchType } from "../types";
 import ContentContextHeader from "./ContentContextHeader";
 import NotificationBell from "./NotificationBell";
+import { useDisabledFeatures } from "../hooks/useDisabledFeatures";
+import { isRouteDisabled } from "../utils/features";
 
 const LOCALES: { value: SupportedLocale; label: string }[] = [
   { value: "pt-br", label: "PT-BR" },
@@ -173,6 +175,7 @@ function SidebarContent({
   };
 
   const hasChurch = !!user?.church;
+  const { disabled: disabledFeatures } = useDisabledFeatures();
   const isAdminWithoutChurch = !!user?.is_staff && !hasChurch;
   // Um admin (aprovador) sem igreja só vê as seções de gestão financeira
   // quando está dentro de uma igreja específica. Na lista de igrejas,
@@ -682,11 +685,15 @@ function SidebarContent({
       : (gcLeaderOnly || gcGeneralOnly)
         ? filterSections((href) => allowedForGcLeader.has(href))
         : sections;
+  // Módulos desativados para a igreja saem do menu, inclusive para o admin
+  const enabledSections = effectiveSections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !isRouteDisabled(i.href, disabledFeatures)) }))
+    .filter((s) => s.items.length > 0);
 
   return (
     <ScrollArea>
       <Flex direction="column" gap={4} p="xs">
-        {effectiveSections
+        {enabledSections
           .filter((section) => !section.requiresChurch || showChurchSections)
           .map((section) => {
             const visibleItems = section.items.filter(

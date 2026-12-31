@@ -28,6 +28,7 @@ import { useRouter } from 'next/router';
 import { MantineProvider, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { Notifications } from '@mantine/notifications';
+import FeatureGate from '../components/FeatureGate';
 import { AuthProvider } from '../contexts/AuthContext';
 import { useAuth, useRoleHelpers } from '../contexts/AuthContext';
 import { LanguageProvider, useLanguage, SupportedLocale } from '../i18n';
@@ -215,7 +216,9 @@ function RouteGate({
       allow={isCfoRoute ? canAccessCfo : undefined}
     >
       <Layout>
-        <Component {...pageProps} />
+        <FeatureGate>
+          <Component {...pageProps} />
+        </FeatureGate>
       </Layout>
     </AuthGuard>
   );

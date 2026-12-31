@@ -12,6 +12,7 @@ import {
 } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import PageHeader from '../../../components/PageHeader';
+import ChurchSettingsTabs from '../../ChurchSettingsTabs';
 import ChurchProfileForm from '../../../components/ChurchProfileForm';
 import { useLanguage } from '../../../i18n';
 import { useFeedback } from '../../../hooks/useFeedback';
@@ -104,14 +105,16 @@ export default function SettingsSection({
     <>
       <PageHeader title={t.settingsPage.title} description={churchLabel} />
 
-      <ChurchProfileForm
-        loading={loading}
-        initialValues={profile ?? undefined}
-        saving={saving}
-        onSave={handleSave}
-        responsibleEmail={profile?.responsible_email}
-        onResetPassword={staffAccess ? handleResetPassword : undefined}
-      />
+      <ChurchSettingsTabs churchId={churchId}>
+        <ChurchProfileForm
+          loading={loading}
+          initialValues={profile ?? undefined}
+          saving={saving}
+          onSave={handleSave}
+          responsibleEmail={profile?.responsible_email}
+          onResetPassword={staffAccess ? handleResetPassword : undefined}
+        />
+      </ChurchSettingsTabs>
 
       {staffAccess && (
         <Paper withBorder radius="md" p="md" mt="lg" style={{ borderColor: 'var(--mantine-color-red-4)' }}>
