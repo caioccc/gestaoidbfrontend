@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/router';
 import {
   Alert,
   Button,
@@ -90,11 +91,16 @@ function buildColumns(
   return result;
 }
 
+type SettingsTab = 'church' | 'scopes';
+
 export default function ConfiguracoesEscalasPage() {
   const { t } = useLanguage();
+  const router = useRouter();
   const labels = useMemo(() => columnLabels(t), [t]);
 
-  const [tab, setTab] = useState<'church' | 'scopes'>('church');
+  const [tab, setTab] = useState<SettingsTab>(
+    router.query.tab === 'scopes' ? 'scopes' : 'church',
+  );
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -113,6 +119,30 @@ export default function ConfiguracoesEscalasPage() {
     tone: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (router.query.tab === 'scopes') {
+      setTab('scopes');
+    } else if (router.query.tab === 'church' || router.query.tab === undefined) {
+      setTab('church');
+    }
+  }, [router.query.tab]);
+
+  const changeTab = (value: string | null) => {
+    const next: SettingsTab = value === 'scopes' ? 'scopes' : 'church';
+    setTab(next);
+    const query = { ...router.query };
+    if (next === 'scopes') {
+      query.tab = 'scopes';
+    } else {
+      delete query.tab;
+    }
+    router.replace(
+      { pathname: router.pathname, query },
+      undefined,
+      { shallow: true },
+    );
+  };
 
   useEffect(() => {
     let active = true;
@@ -245,9 +275,7 @@ export default function ConfiguracoesEscalasPage() {
             {!loading && !denied && !loadError ? (
               <Tabs
                 value={tab}
-                onChange={(value) => setTab(
-                  (value as 'church' | 'scopes') ?? 'church',
-                )}
+                onChange={changeTab}
                 keepMounted={false}
                 className="scheduling-subtabs"
               >

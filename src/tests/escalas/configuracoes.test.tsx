@@ -9,11 +9,17 @@ const apiMocks = vi.hoisted(() => ({
   updateSettings: vi.fn(),
 }));
 
+const routerState = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  replace: vi.fn(),
+}));
+
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/configuracoes',
-    query: {},
+    query: routerState.query,
     push: vi.fn(),
+    replace: routerState.replace,
   }),
 }));
 vi.mock('next/link', async () => {
@@ -70,6 +76,7 @@ const SETTINGS_FIXTURE = {
 describe('página Configurações de escalas', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    routerState.query = {};
     apiMocks.getSettings.mockResolvedValue(SETTINGS_FIXTURE);
     apiMocks.updateSettings.mockImplementation(
       (payload: Record<string, unknown>) => Promise.resolve({
@@ -184,5 +191,43 @@ describe('página Configurações de escalas', () => {
 
     expect(await screen.findByText('Coluna do PDF inválida.')).toBeTruthy();
     expect(screen.getByLabelText(/Versículo/i)).toBeTruthy();
+  });
+
+  it('persiste a aba na URL ao alternar e abre direto pela URL ao recarregar', async () => {
+    const first = renderWithProviders(<ConfiguracoesEscalasPage />);
+    await screen.findByLabelText(/Versículo/i);
+
+    fireEvent.click(screen.getByRole('tab', {
+      name: 'Lideranças e escopos',
+    }));
+    expect(routerState.replace).toHaveBeenCalledWith(
+      {
+        pathname: '/escalas/configuracoes',
+        query: { tab: 'scopes' },
+      },
+      undefined,
+      { shallow: true },
+    );
+    first.unmount();
+
+    routerState.query = { tab: 'scopes' };
+    renderWithProviders(<ConfiguracoesEscalasPage />);
+
+    expect(await screen.findByTestId('scope-manager-stub')).toBeTruthy();
+    expect(
+      (screen.getByRole('tab', { name: 'Lideranças e escopos' })
+        .getAttribute('aria-selected')),
+    ).toBe('true');
+    expect(screen.queryByLabelText(/Versículo/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Igreja' }));
+    expect(routerState.replace).toHaveBeenLastCalledWith(
+      {
+        pathname: '/escalas/configuracoes',
+        query: {},
+      },
+      undefined,
+      { shallow: true },
+    );
   });
 });
