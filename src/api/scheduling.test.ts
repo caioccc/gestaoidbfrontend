@@ -102,6 +102,33 @@ describe('cliente de API de escalas', () => {
     expect(scale.version).toBe(1);
   });
 
+  it('grava a ordem dos momentos no endpoint /order/', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { activity: 101, version: 1, order_items: [] },
+    });
+
+    await schedulingApi.reorderActivity(101, [
+      { kind: 'TEAM', id: 3 },
+      { kind: 'SERVICE_ROLE', id: 9 },
+    ]);
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/order/',
+      { items: [{ kind: 'TEAM', id: 3 }, { kind: 'SERVICE_ROLE', id: 9 }] },
+    );
+  });
+
+  it('busca pessoas da igreja para funções de culto com atividade e termo', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] });
+
+    await schedulingApi.searchServiceRolePeople(101, 'Ana');
+
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/api/scheduling/service-role-people/',
+      { params: { activity: 101, search: 'Ana' } },
+    );
+  });
+
   it('exercita todos os endpoints tipados do contrato', async () => {
     const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
     Object.values(client).forEach((method) => {
@@ -119,6 +146,8 @@ describe('cliente de API de escalas', () => {
       () => schedulingApi.getScale(1),
       () => schedulingApi.saveScale(1, { departments: [], service_roles: [] }),
       () => schedulingApi.publishScale(1),
+      () => schedulingApi.reorderActivity(1, [{ kind: 'TEAM', id: 2 }]),
+      () => schedulingApi.searchServiceRolePeople(1, 'Ana'),
       () => schedulingApi.copyPreview(1),
       () => schedulingApi.copyPreview(1, 2, false),
       () => schedulingApi.copyCandidates(1, '2026-12'),

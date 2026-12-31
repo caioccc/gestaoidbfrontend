@@ -242,4 +242,91 @@ describe('textos do redesign de Escalas', () => {
       expect(value, key).not.toBe(value.toLocaleUpperCase('pt-BR'));
     });
   });
+
+  it('traduz a edição convergente (inline, adicionar ao culto, ordem) em pt, en e es', () => {
+    const keys = [
+      'finishEditingAction',
+      'finishEditingTitle',
+      'finishEditingDescription',
+      'saveAndFinishAction',
+      'continueEditingAction',
+      'editorDeniedTitle',
+      'editorDeniedDescription',
+      'editorContextEditing',
+      'serviceRolesReadOnlyNote',
+      'scaleReadOnlyNote',
+      'orderReadOnlyNote',
+      'addToServiceTitle',
+      'addToServiceDoneAction',
+      'addToServiceSuggestions',
+      'addToServiceAddSuggestionAction',
+      'addToServiceAlreadyInService',
+      'addToServiceOtherRole',
+      'addToServiceAddAction',
+      'addToServiceInScale',
+      'serviceRoleNameRequired',
+      'serviceRoleNameDuplicate',
+      'serviceRoleTargetRequired',
+      'serviceRoleWorshipOrderSwitch',
+      'serviceRoleWorshipOrderSwitchHelp',
+      'serviceRolePersonSearchLabel',
+      'serviceRoleNotListedAction',
+      'serviceRoleChooseFromRegistryAction',
+      'serviceRolePersonNameLabel',
+      'serviceRoleResponsibleHelp',
+      'serviceRoleNotesLabel',
+      'serviceRoleNotesPlaceholder',
+      'serviceRoleDoneAction',
+      'collapseAction',
+      'dragHandleAria',
+      'orderMovedAnnouncement',
+      'orderNeedsScaleError',
+      'registerFunctionsInDepartmentAction',
+      'departmentActionsAria',
+      'departmentStillNoVacancies',
+      'departmentMenuRemove',
+    ] as const;
+    keys.forEach((key) => {
+      expect(en[key], `en.${key}`).not.toBe(pt[key]);
+      expect(es[key], `es.${key}`).not.toBe(pt[key]);
+    });
+    // Em espanhol, alguns rótulos coincidem com o português.
+    expect(pt.serviceRoleGroupSearchLabel).toBe('Grupo · Departamento');
+    expect(es.serviceRoleGroupSearchLabel).toBe('Grupo · Departamento');
+    expect(en.serviceRoleGroupSearchLabel).toBe('Group · Department');
+    expect(es.serviceRoleDepartmentLabel).toBe('Departamento');
+    expect(es.addToServiceDepartment).toBe('Departamento');
+    expect(es.addToServiceDepartmentSearch).toBe('Buscar departamento');
+    expect(pt.useThisScaleChooseAction).toBe('Usar escala');
+    expect(es.useThisScaleChooseAction).toBe('Usar escala');
+    expect(pt.serviceRoleWorshipOrderSwitch)
+      .toBe('Faz parte dos Momentos do culto');
+    expect(pt.addToServiceTitle).toBe('Adicionar ao culto');
+    expect(pt.orderMovedAnnouncement).toBe('{name} agora é o {order}º momento.');
+    expect(pt.confirmRemoveServiceRoleDescription)
+      .toBe('A função sai da escala ao salvar.');
+    expect(pt.orderStripHelpEditable).toBe(
+      'Use as setas para mudar a ordem dos Momentos do culto. A ordem aparece na agenda, no detalhe e na exportação.',
+    );
+  });
+
+  it('traduz os textos do Card 3 (reuso e retorno) em pt, en e es', () => {
+    const keys = [
+      'useThisScaleAction',
+      'useThisScaleEmpty',
+      'useThisScaleLoadError',
+      'useThisScaleListLabel',
+      'copyAllMonthsAction',
+      'copySearchPlaceholder',
+      'copyCandidatesEmptySearch',
+      'copyCandidatesEmptyGeneral',
+      'returnToActivityEditing',
+    ] as const;
+    keys.forEach((key) => {
+      expect(en[key], `en.${key}`).not.toBe(pt[key]);
+      expect(es[key], `es.${key}`).not.toBe(pt[key]);
+    });
+    expect(pt.useThisScaleChooseAction).toBe('Usar escala');
+    expect(es.useThisScaleChooseAction).toBe('Usar escala');
+  });
 });

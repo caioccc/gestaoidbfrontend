@@ -859,74 +859,37 @@ describe('confirmação pela liderança no detalhe da atividade', () => {
     expect(screen.queryByText('Confirmado pela liderança')).toBeNull();
   });
 
-  it('abre o modal de funções de culto com sugestões quando não há funções', async () => {
+  it('leva quem só edita funções de culto para a edição da atividade', async () => {
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       can_manage_service_roles: true,
+      can_manage_scale: false,
       service_roles: [],
     });
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
-    fireEvent.click(
-      screen.getByRole('button', { name: /editar funções de culto/i }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Sugestões')).toBeTruthy();
-    expect(within(dialog).getByText('Nenhuma função de culto cadastrada.'))
-      .toBeTruthy();
-    expect(within(dialog).queryByDisplayValue('Dirigente')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dirigente' }));
-    expect(within(dialog).getByDisplayValue('Dirigente')).toBeTruthy();
-    expect(within(dialog).getByText('Nova função')).toBeTruthy();
-    expect(within(dialog).getByRole('button', {
-      name: /Dirigente.*Já adicionada/i,
-    })).toHaveProperty('disabled', true);
+    const link = screen.getByRole('link', {
+      name: /editar funções de culto/i,
+    });
+    expect(link.getAttribute('href')).toBe('/escalas/atividade/101?edit=1');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('permite à gestão da igreja editar as funções de culto do evento', async () => {
+  it('não mostra o link só de funções quando a pessoa também gerencia a escala', async () => {
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
-      can_manage_service_roles: true,
-    });
-    apiMocks.updateActivity.mockResolvedValue({
-      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
       can_manage_service_roles: true,
     });
     renderWithProviders(<EscalaAtividadePage />);
 
     await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
-    fireEvent.click(
-      screen.getByRole('button', { name: /editar funções de culto/i }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Funções de culto')).toBeTruthy();
-    expect(within(dialog).getByText('Informar nome')).toBeTruthy();
-    expect(
-      within(dialog).getByText('Pessoa responsável (opcional)'),
-    ).toBeTruthy();
-    expect(within(dialog).getByDisplayValue('Dirigente do culto')).toBeTruthy();
-    fireEvent.change(
-      within(dialog).getByDisplayValue('Pessoa Visitante Fictícia'),
-      { target: { value: 'Pessoa Fictícia Atualizada' } },
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', {
-        name: /salvar funções de culto/i,
-      }),
-    );
-
-    await waitFor(() => expect(apiMocks.updateActivity).toHaveBeenCalled());
-    const [activityId, payload] = apiMocks.updateActivity.mock.calls[0];
-    expect(activityId).toBe(101);
-    expect(payload.service_roles).toHaveLength(3);
-    expect(payload.service_roles[1]).toMatchObject({
-      name: 'Preletor',
-      manual_name: 'Pessoa Fictícia Atualizada',
-    });
-    expect(
-      await screen.findByText('Funções de culto salvas.'),
-    ).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /editar escala/i }).length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('link', {
+      name: /editar funções de culto/i,
+    })).toBeNull();
   });
 
   it('leva Escalar pessoa para a vaga certa no editor', async () => {
@@ -1818,10 +1781,10 @@ describe('funções de culto na atividade', () => {
     expect(within(departmentsCard).getByText('Teste2')).toBeTruthy();
     const orderCard = screen.getByTestId('worship-order');
     expect(within(orderCard).queryByText('Teste2')).toBeNull();
-    expect(within(orderCard).getByRole('button', {
-      name: /editar funções de culto/i,
-    })).toBeTruthy();
     expect(screen.queryByTestId('worship-other-roles')).toBeNull();
+    expect(screen.getByRole('link', {
+      name: /editar funções de culto/i,
+    }).getAttribute('href')).toBe('/escalas/atividade/101?edit=1');
   });
 
   it('oferece Editar/Montar escala no cabeçalho de Momentos do culto', async () => {
@@ -1851,22 +1814,23 @@ describe('funções de culto na atividade', () => {
     expect(link.getAttribute('href')).toBe('/escalas/atividade/101?edit=1');
   });
 
-  it('mantém o botão de editar funções de culto em Momentos do culto mesmo sem funções', async () => {
+  it('oferece Editar funções de culto no cabeçalho mesmo sem funções', async () => {
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       can_manage_service_roles: true,
+      can_manage_scale: false,
       departments: [],
       order_items: [],
       service_roles: [],
     });
     renderWithProviders(<EscalaAtividadePage />);
-    const orderCard = await screen.findByTestId('worship-order');
-    expect(within(orderCard).getByRole('button', {
-      name: /editar funções de culto/i,
-    })).toBeTruthy();
+    await screen.findByRole('heading', { name: /Culto da Noite Fictício/i });
     expect(screen.queryByTestId('worship-other-roles')).toBeNull();
     expect(screen.getByTestId('worship-order-empty')).toBeTruthy();
     expect(screen.getByTestId('activity-departments-empty')).toBeTruthy();
+    expect(screen.getByRole('link', {
+      name: /editar funções de culto/i,
+    }).getAttribute('href')).toBe('/escalas/atividade/101?edit=1');
   });
 
   it('mostra o vazio do departamento com ação Editar escala para quem gere', async () => {
@@ -1955,39 +1919,4 @@ describe('funções de culto na atividade', () => {
     })).toBeTruthy();
   });
 
-  it('adiciona uma nova função sem sobrescrever a função salva', async () => {
-    renderWithProviders(<EscalaAtividadePage />);
-    const edit = await screen.findByRole('button', {
-      name: /editar funções de culto/i,
-    });
-    fireEvent.click(edit);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Função salva')).toBeTruthy();
-    expect(within(dialog).getAllByLabelText('Nome da função')).toHaveLength(1);
-
-    fireEvent.click(within(dialog).getByRole('button', {
-      name: /adicionar função de culto/i,
-    }));
-    expect(within(dialog).getByText('Nova função')).toBeTruthy();
-    const inputs = within(dialog).getAllByLabelText('Nome da função');
-    expect(inputs).toHaveLength(2);
-    fireEvent.change(inputs[1], { target: { value: 'Teste23' } });
-    fireEvent.click(within(dialog).getByRole('button', {
-      name: /salvar funções de culto/i,
-    }));
-
-    await waitFor(() => expect(apiMocks.updateActivity).toHaveBeenCalled());
-    const payload = apiMocks.updateActivity.mock.calls[0][1];
-    expect(payload.service_roles).toHaveLength(2);
-    expect(payload.service_roles[0]).toMatchObject({
-      id: 7,
-      name: 'Teste2',
-      in_worship_order: false,
-    });
-    expect(payload.service_roles[1]).toMatchObject({
-      name: 'Teste23',
-      in_worship_order: true,
-    });
-    expect(payload.service_roles[1].id).toBeUndefined();
-  });
 });

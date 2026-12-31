@@ -18,6 +18,8 @@ const apiMocks = vi.hoisted(() => ({
   saveScale: vi.fn(),
   publishScale: vi.fn(),
   reorderActivityGroups: vi.fn(),
+  reorderActivity: vi.fn(),
+  searchServiceRolePeople: vi.fn(),
   copyScale: vi.fn(),
   copyPreview: vi.fn(),
   copyCandidates: vi.fn(),
@@ -31,12 +33,13 @@ const apiMocks = vi.hoisted(() => ({
 const routerQuery = vi.hoisted(
   () => ({ id: '101', edit: '1' } as Record<string, string>),
 );
+const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
     pathname: '/escalas/atividade/[id]',
     query: routerQuery,
-    push: vi.fn(),
+    push: routerMock.push,
   }),
 }));
 vi.mock('next/link', async () => {
@@ -69,6 +72,8 @@ vi.mock('../../api/scheduling', () => ({
     saveScale: apiMocks.saveScale,
     publishScale: apiMocks.publishScale,
     reorderActivityGroups: apiMocks.reorderActivityGroups,
+    reorderActivity: apiMocks.reorderActivity,
+    searchServiceRolePeople: apiMocks.searchServiceRolePeople,
     copyScale: apiMocks.copyScale,
     copyPreview: apiMocks.copyPreview,
     copyCandidates: apiMocks.copyCandidates,
@@ -160,6 +165,12 @@ describe('editor da escala na página da atividade', () => {
       version: 1,
       group_order: [],
     });
+    apiMocks.reorderActivity.mockResolvedValue({
+      activity: 101,
+      version: 1,
+      order_items: [],
+    });
+    apiMocks.searchServiceRolePeople.mockResolvedValue([]);
     apiMocks.overview.mockResolvedValue({
       month: '2026-12',
       scope: { type: 'department', department: 1 },
@@ -182,11 +193,11 @@ describe('editor da escala na página da atividade', () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(
-      await screen.findByRole('heading', { name: /editar escala/i }),
+      await screen.findByText(/Você está editando a escala/i),
     ).toBeTruthy();
-    expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
+    expect(screen.getAllByText('Mídia Fictícia').length)
+      .toBeGreaterThanOrEqual(1);
     const block = screen.getByTestId('group-block-2');
-    expect(within(block).getByText('Câmera')).toBeTruthy();
     expect(within(block).getAllByText('Fotografia').length)
       .toBeGreaterThanOrEqual(1);
     const personName = within(block).getByText('Pessoa Fictícia');
@@ -205,12 +216,17 @@ describe('editor da escala na página da atividade', () => {
     ).toBeTruthy();
     expect(screen.getByText('Momentos do culto')).toBeTruthy();
     expect(
-      screen.getByText(/a ordem é por culto e aparece na agenda/i),
+      screen.getByText('A ordem é definida por quem dirige o culto.'),
     ).toBeTruthy();
     expect(screen.queryByText(/servidor/i)).toBeNull();
-    expect(
-      screen.getByRole('button', { name: /adicionar pessoa ao departamento/i }),
-    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
+    );
+    expect(await screen.findByRole('menuitem', {
+      name: 'Adicionar pessoa ao departamento',
+    })).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /publicar escala/i }),
     ).toBeTruthy();
@@ -221,7 +237,7 @@ describe('editor da escala na página da atividade', () => {
       screen.queryByRole('button', { name: /copiar de outra atividade/i }),
     ).toBeNull();
     expect(
-      screen.getByRole('link', { name: /voltar para a atividade/i }),
+      screen.getByRole('button', { name: /concluir edição/i }),
     ).toBeTruthy();
     // Sem formulário legado: função/grupo/vagas/pessoas não são campos.
     expect(screen.queryByLabelText('Pessoas')).toBeNull();
@@ -241,7 +257,7 @@ describe('editor da escala na página da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /montar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
       screen.getByRole('button', { name: /publicar escala/i }),
     );
@@ -256,7 +272,11 @@ describe('editor da escala na página da atividade', () => {
   it('salva as alterações do rascunho com a escala por toque', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
+    const block = screen.getByTestId('group-block-2');
+    fireEvent.click(
+      within(block).getByRole('button', { name: 'Fotografia' }),
+    );
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );
@@ -275,7 +295,7 @@ describe('editor da escala na página da atividade', () => {
           id: 4,
           function: 10,
           team: 2,
-          required_count: 1,
+          required_count: 2,
           collaborators: [7],
         },
       ],
@@ -286,7 +306,7 @@ describe('editor da escala na página da atividade', () => {
   it('publica com aviso de pendência, sem dizer que está escala completa', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
       screen.getByRole('button', { name: /publicar escala/i }),
     );
@@ -313,8 +333,12 @@ describe('editor da escala na página da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     expect(screen.queryByText(/capacitação|competência/i)).toBeNull();
+    const block = screen.getByTestId('group-block-2');
+    fireEvent.click(
+      within(block).getByRole('button', { name: 'Fotografia' }),
+    );
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );
@@ -341,7 +365,7 @@ describe('editor da escala na página da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     expect(
       screen.getByText(/passam a valer para quem consulta assim que você salva/i),
     ).toBeTruthy();
@@ -349,6 +373,10 @@ describe('editor da escala na página da atividade', () => {
     expect(
       screen.queryByRole('button', { name: /publicar escala/i }),
     ).toBeNull();
+    const block = screen.getByTestId('group-block-2');
+    fireEvent.click(
+      within(block).getByRole('button', { name: 'Fotografia' }),
+    );
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );
@@ -365,10 +393,15 @@ describe('editor da escala na página da atividade', () => {
   it('pede confirmação com verbo específico ao remover departamento da escala', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
-      screen.getByRole('button', { name: /remover departamento/i }),
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
     );
+    fireEvent.click(await screen.findByRole('menuitem', {
+      name: /remover departamento da escala/i,
+    }));
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByText('Remover Mídia Fictícia da escala?'),
@@ -376,33 +409,16 @@ describe('editor da escala na página da atividade', () => {
     fireEvent.click(
       within(dialog).getByRole('button', { name: /cancelar/i }),
     );
-    expect(screen.getByText('Mídia Fictícia')).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /remover departamento/i }),
-    );
-    const confirmDialog = await screen.findByRole('dialog');
-    fireEvent.click(
-      within(confirmDialog).getByRole('button', {
-        name: /remover departamento/i,
-      }),
-    );
-    await waitFor(() => expect(
-      screen.queryByRole('heading', { name: 'Mídia Fictícia' }),
-    ).toBeNull());
-    expect(
-      screen.queryByRole('button', { name: 'Remover vaga de Fotografia' }),
-    ).toBeNull();
-    // O departamento sai da escala e pode ser adicionado de novo pelos chips.
-    expect(
-      screen.getByRole('button', { name: 'Mídia Fictícia' }),
-    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getAllByText('Mídia Fictícia').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('editor-department-1')).toBeTruthy();
   });
 
   it('pede confirmação com verbo específico ao remover vaga', async () => {
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
       screen.getByRole('button', { name: 'Remover vaga de Fotografia' }),
     );
@@ -469,12 +485,12 @@ describe('editor da escala na página da atividade', () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(
-      await screen.findByRole('heading', { name: /editar escala/i }),
+      await screen.findByText(/Você está editando a escala/i),
     ).toBeTruthy();
     expect(screen.getByText('Missões Fictícia')).toBeTruthy();
     expect(apiMocks.getDepartment).toHaveBeenCalledWith(4);
     expect(
-      screen.getAllByRole('button', { name: /remover departamento/i }),
+      screen.getAllByRole('button', { name: /ações do departamento/i }),
     ).toHaveLength(2);
   });
 
@@ -516,7 +532,7 @@ describe('editor da escala na página da atividade', () => {
     });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Escolher pessoa: Fotografia' }),
@@ -564,7 +580,7 @@ describe('editor da escala na página da atividade', () => {
 
   it('remove uma pessoa da vaga e deixa o lugar aberto', async () => {
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -603,7 +619,7 @@ describe('editor da escala na página da atividade', () => {
     });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     const block = screen.getByTestId('group-block-2');
     expect(
@@ -667,45 +683,52 @@ describe('editor da escala na página da atividade', () => {
     });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
-    const cameraBlock = screen.getByTestId('group-block-2');
-    const somBlock = screen.getByTestId('group-block-3');
-    const noGroupBlock = screen.getByTestId('group-block-none');
-    expect(within(noGroupBlock).getByText('Sem grupo')).toBeTruthy();
+    expect(screen.getByTestId('group-block-2')).toBeTruthy();
+    expect(screen.getByTestId('group-block-3')).toBeTruthy();
+    expect(screen.getByTestId('group-block-none')).toBeTruthy();
 
     fireEvent.click(
-      within(cameraBlock).getByRole('button', { name: 'Fotografia' }),
+      within(screen.getByTestId('group-block-2')).getByRole('button', {
+        name: 'Fotografia',
+      }),
     );
     expect(
-      within(cameraBlock).getByRole('button', {
+      within(screen.getByTestId('group-block-2')).getByRole('button', {
         name: 'Escolher pessoa: Fotografia',
       }),
     ).toBeTruthy();
 
     // Mais pessoas na mesma função: outro toque na função abre mais uma vaga.
     fireEvent.click(
-      within(cameraBlock).getByRole('button', { name: 'Fotografia' }),
+      within(screen.getByTestId('group-block-2')).getByRole('button', {
+        name: 'Fotografia',
+      }),
     );
     expect(
-      within(cameraBlock).getAllByRole('button', {
+      within(screen.getByTestId('group-block-2')).getAllByRole('button', {
         name: 'Escolher pessoa: Fotografia',
       }),
     ).toHaveLength(2);
 
     fireEvent.click(
-      within(somBlock).getByRole('button', { name: 'Operador de som' }),
+      within(screen.getByTestId('group-block-3')).getByRole('button', {
+        name: 'Operador de som',
+      }),
     );
     fireEvent.click(
-      within(noGroupBlock).getByRole('button', { name: 'Mesa de som' }),
+      within(screen.getByTestId('group-block-none')).getByRole('button', {
+        name: 'Mesa de som',
+      }),
     );
     expect(
-      within(somBlock).getByRole('button', {
+      within(screen.getByTestId('group-block-3')).getByRole('button', {
         name: 'Escolher pessoa: Operador de som',
       }),
     ).toBeTruthy();
     expect(
-      within(noGroupBlock).getByRole('button', {
+      within(screen.getByTestId('group-block-none')).getByRole('button', {
         name: 'Escolher pessoa: Mesa de som',
       }),
     ).toBeTruthy();
@@ -725,7 +748,7 @@ describe('editor da escala na página da atividade', () => {
 
   it('escala o grupo sem duplicar e envia group_assignments', async () => {
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Escalar grupo: Câmera' }),
@@ -767,7 +790,7 @@ describe('editor da escala na página da atividade', () => {
     });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Remover grupo: Câmera' }),
@@ -794,7 +817,7 @@ describe('editor da escala na página da atividade', () => {
     expect(payload.departments[0].group_assignments).toEqual([]);
   });
 
-  it('mostra a ordem com setas só para quem pode reordenar e sem falar em servidor', async () => {
+  it('mostra a ordem com setas e arrastar só para quem pode reordenar', async () => {
     const departmentWithTeams = {
       ...schedulingDepartmentDetailFixture,
       teams: [
@@ -815,8 +838,15 @@ describe('editor da escala na página da atividade', () => {
     apiMocks.listDepartments.mockResolvedValue([departmentWithTeams]);
     apiMocks.getDepartment.mockResolvedValue(departmentWithTeams);
     apiMocks.searchCandidates.mockResolvedValue(PEOPLE_BY_DEPARTMENT);
+    apiMocks.getActivity.mockResolvedValue({
+      ...schedulingActivityDetailFixture,
+      can_manage_scale: true,
+      can_reorder_groups: true,
+      service_roles: [],
+    });
     const twoGroupScale = {
       ...schedulingScaleFixture,
+      service_roles: [],
       can_reorder_groups: true,
       sections: [{
         ...schedulingScaleFixture.sections[0],
@@ -834,57 +864,50 @@ describe('editor da escala na página da atividade', () => {
             participations: [],
           },
         ],
-        group_order: [
-          { team: 2, team_name: 'Câmera', order: 1 },
-          { team: 3, team_name: 'Som', order: 2 },
-        ],
       }],
     };
     apiMocks.getScale.mockResolvedValue(twoGroupScale);
-    apiMocks.reorderActivityGroups.mockResolvedValue({
-      activity: 101,
-      version: 1,
-      group_order: [
-        { team: 3, team_name: 'Som', order: 1 },
-        { team: 2, team_name: 'Câmera', order: 2 },
-      ],
-    });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
-    expect(screen.getByText(/só quem dirige o culto/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Use as setas para mudar a ordem dos Momentos do culto/i),
+    ).toBeTruthy();
     expect(screen.queryByText(/servidor/i)).toBeNull();
-    // A ordem única inclui funções de culto além dos grupos.
-    expect(screen.getByTestId('order-strip').textContent)
-      .toContain('Dirigente do culto');
+    expect(screen.getByTestId('moment-team-2').textContent).toContain('1º');
+    expect(screen.getByTestId('moment-team-3').textContent).toContain('2º');
+    expect(
+      screen.getByRole('button', { name: 'Arrastar Câmera para reordenar' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId('order-strip'),
+    ).toBeNull();
+
     fireEvent.click(
       screen.getByRole('button', { name: 'Mover Som para cima' }),
     );
-    await waitFor(() => {
-      const pills = screen.getByTestId('order-strip').querySelectorAll(
-        '.sched-order-pill',
-      );
-      expect(pills[0].textContent).toContain('Som');
-      expect(pills[1].textContent).toContain('Câmera');
-    });
+    expect(screen.getByTestId('moment-team-3').textContent).toContain('1º');
+    expect(screen.getByTestId('moment-team-2').textContent).toContain('2º');
+    expect(screen.getByText('Som agora é o 1º momento.')).toBeTruthy();
+
     fireEvent.click(
       screen.getByRole('button', { name: /salvar alterações/i }),
     );
     await waitFor(() => expect(apiMocks.saveScale).toHaveBeenCalled());
     const [, payload] = apiMocks.saveScale.mock.calls[0];
-    expect(payload.moment_order[0]).toEqual({ kind: 'TEAM', id: 3 });
-    expect(payload.moment_order[1]).toEqual({ kind: 'TEAM', id: 2 });
-    expect(payload.moment_order[2]).toEqual({
-      kind: 'SERVICE_ROLE',
-      id: 1,
-    });
+    expect(payload.moment_order).toEqual([
+      { kind: 'TEAM', id: 3 },
+      { kind: 'TEAM', id: 2 },
+    ]);
   });
 
-  it('mostra a ordem dos momentos e permite reordenar antes de a escala existir', async () => {
+  it('mostra Fora da ordem e permite reordenar a sequência com funções de culto', async () => {
     apiMocks.getActivity.mockResolvedValue({
       ...schedulingActivityDetailFixture,
       can_manage_scale: true,
+      can_manage_service_roles: true,
+      can_reorder_groups: true,
       departments: [],
       service_roles: [
         {
@@ -920,22 +943,6 @@ describe('editor da escala na página da atividade', () => {
           has_responsible: true,
         },
       ],
-      order_items: [
-        {
-          kind: 'SERVICE_ROLE',
-          team: null,
-          service_role: 9,
-          name: 'Preletor',
-          order: 1,
-        },
-        {
-          kind: 'SERVICE_ROLE',
-          team: null,
-          service_role: 10,
-          name: 'Ofertório',
-          order: 2,
-        },
-      ],
     });
     apiMocks.getScale.mockResolvedValue({
       id: null,
@@ -953,34 +960,35 @@ describe('editor da escala na página da atividade', () => {
       can_reorder_groups: true,
       order_items: [],
     });
+    apiMocks.listDepartments.mockResolvedValue([]);
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /montar escala/i });
-    const strip = await screen.findByTestId('order-strip');
-    const pills = () => strip.querySelectorAll('.sched-order-pill');
-    expect(pills()).toHaveLength(2);
-    expect(pills()[0].textContent).toContain('Preletor');
-    expect(pills()[1].textContent).toContain('Ofertório');
+    await screen.findByText(/Você está editando a escala/i);
+    const outside = screen.getByTestId('editor-outside-order');
+    expect(within(outside).getByText('Fora da ordem')).toBeTruthy();
+    expect(within(outside).getByText('Dirigente')).toBeTruthy();
+    expect(
+      screen.getAllByTestId('service-role-moment-row').length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Preletor')).toBeTruthy();
+    expect(screen.getByText('Ofertório')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Mover Preletor para baixo' }),
     );
-    await waitFor(() => {
-      expect(pills()[0].textContent).toContain('Ofertório');
-      expect(pills()[1].textContent).toContain('Preletor');
-    });
+    expect(screen.getByText('Preletor agora é o 2º momento.')).toBeTruthy();
   });
 
   it('não mostra setas de ordem quando só há leitura', async () => {
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     expect(
       screen.queryByRole('button', { name: /mover .* para (cima|baixo)/i }),
     ).toBeNull();
     expect(
-      screen.getByText('A ordem é por culto e aparece na agenda, no detalhe e na exportação.'),
+      screen.getByText('A ordem é definida por quem dirige o culto.'),
     ).toBeTruthy();
   });
 
@@ -994,18 +1002,23 @@ describe('editor da escala na página da atividade', () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(
-      await screen.findByRole('heading', { name: /editar escala do grupo/i }),
+      await screen.findByText(/Você está editando a escala do grupo Câmera/i),
     ).toBeTruthy();
     expect(
       screen.getByText(
-        'Editando o grupo Câmera. As alterações valem para quem consulta assim que você salvar.',
+        'Você está editando a escala do grupo Câmera. As alterações valem para quem consulta assim que você salvar.',
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Grupo')).toBeNull();
     expect(screen.queryByText('Adicionar departamento')).toBeNull();
-    expect(
-      screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
-    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
+    );
+    expect(await screen.findByRole('menuitem', {
+      name: 'Adicionar pessoa ao grupo',
+    })).toBeTruthy();
     expect(screen.queryByText(/sem conta/i)).toBeNull();
     expect(
       screen.queryByRole('button', { name: /copiar de outra atividade/i }),
@@ -1019,10 +1032,15 @@ describe('editor da escala na página da atividade', () => {
     });
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
-      screen.getByRole('button', { name: /remover departamento/i }),
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
     );
+    fireEvent.click(await screen.findByRole('menuitem', {
+      name: /remover departamento da escala/i,
+    }));
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByText('Remover Mídia Fictícia da escala?'),
@@ -1035,7 +1053,7 @@ describe('editor da escala na página da atividade', () => {
       }),
     );
     expect(
-      screen.queryByRole('heading', { name: 'Mídia Fictícia' }),
+      screen.queryByTestId('editor-department-1'),
     ).toBeNull();
 
     fireEvent.click(
@@ -1071,10 +1089,15 @@ describe('editor da escala na página da atividade', () => {
     });
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
     fireEvent.click(
-      screen.getByRole('button', { name: /remover departamento/i }),
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
     );
+    fireEvent.click(await screen.findByRole('menuitem', {
+      name: /remover departamento da escala/i,
+    }));
     const removeDialog = await screen.findByRole('dialog');
     fireEvent.click(
       within(removeDialog).getByRole('button', {
@@ -1145,20 +1168,20 @@ describe('editor da escala na página da atividade', () => {
 
     renderWithProviders(<EscalaAtividadePage />);
 
-    await screen.findByRole('heading', { name: /montar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao culto' }));
     fireEvent.click(
       await screen.findByRole('button', { name: 'Mídia Fictícia' }),
     );
     expect(
-      screen.getByRole('heading', { name: 'Mídia Fictícia' }),
+      screen.getByTestId('editor-department-1'),
     ).toBeTruthy();
-    const louvorChip = screen.getByRole('button', { name: 'Louvor Fictício' });
-    fireEvent.click(louvorChip);
+    fireEvent.click(screen.getByRole('button', { name: 'Louvor Fictício' }));
     expect(
-      await screen.findByRole('heading', { name: 'Louvor Fictício' }),
+      await screen.findByTestId('editor-department-2'),
     ).toBeTruthy();
     expect(
-      screen.getByRole('heading', { name: 'Mídia Fictícia' }),
+      screen.getByTestId('editor-department-1'),
     ).toBeTruthy();
 
     fireEvent.click(
@@ -1219,21 +1242,28 @@ describe('editor da escala na página da atividade', () => {
     renderWithProviders(<EscalaAtividadePage />);
 
     expect(
-      await screen.findByRole('heading', { name: /editar escala do grupo/i }),
+      await screen.findByText(/Você está editando a escala do grupo Câmera/i),
     ).toBeTruthy();
     expect(
-      screen.getByText('Este grupo ainda não tem funções cadastradas.'),
+      screen.getByText('Mídia Fictícia ainda sem vagas'),
     ).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: /cadastrar função no grupo/i }),
+      screen.getByRole('link', {
+        name: /cadastrar funções em mídia fictícia/i,
+      }),
     ).toBeTruthy();
     expect(
-      screen.getAllByRole('link', { name: /voltar para a atividade/i }).length,
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByRole('button', { name: /concluir edição/i }),
+    ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /adicionar pessoa ao grupo/i }),
+      screen.getByRole('button', {
+        name: 'Ações do departamento Mídia Fictícia',
+      }),
     );
+    fireEvent.click(await screen.findByRole('menuitem', {
+      name: 'Adicionar pessoa ao grupo',
+    }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(
       within(dialog).getByRole('radio', { name: 'Cadastro manual' }),
@@ -1293,7 +1323,7 @@ describe('editor da escala na página da atividade', () => {
     });
 
     renderWithProviders(<EscalaAtividadePage />);
-    await screen.findByRole('heading', { name: /editar escala/i });
+    await screen.findByText(/Você está editando a escala/i);
 
     const block = screen.getByTestId('group-block-2');
     expect(within(block).getByText('Ausência avisada')).toBeTruthy();
