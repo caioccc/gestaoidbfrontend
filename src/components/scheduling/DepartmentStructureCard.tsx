@@ -26,6 +26,7 @@ import {
   IconUser,
   IconUserPlus,
   IconUsers,
+  IconX,
 } from '@tabler/icons-react';
 import { schedulingApi, toSchedulingApiError } from '../../api/scheduling';
 import PersonPickerInline from './PersonPickerInline';
@@ -135,9 +136,9 @@ export default function DepartmentStructureCard({
   const [pickerFunctionId, setPickerFunctionId] = useState<number | null>(null);
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerSaving, setPickerSaving] = useState(false);
-  const [rotationSavingId, setRotationSavingId] = useState<number | null>(
-    null,
-  );
+  const [personActionSavingId, setPersonActionSavingId] = useState<
+    number | null
+  >(null);
   const [leaderOptions, setLeaderOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -493,7 +494,7 @@ export default function DepartmentStructureCard({
     person: SchedulingCollaborator,
     next: boolean,
   ) => {
-    setRotationSavingId(person.id);
+    setPersonActionSavingId(person.id);
     setError('');
     setNotice('');
     const personName = person.name || person.manual_name || '';
@@ -515,7 +516,40 @@ export default function DepartmentStructureCard({
       .catch((requestError) => {
         setError(toSchedulingApiError(requestError).detail);
       })
-      .finally(() => setRotationSavingId(null));
+      .finally(() => setPersonActionSavingId(null));
+  };
+
+  const removePersonFromFunction = (
+    item: SchedulingDepartmentFunction,
+    person: SchedulingCollaborator,
+  ) => {
+    setPersonActionSavingId(person.id);
+    setError('');
+    setNotice('');
+    const personName = person.name || person.manual_name || '';
+    const functions = (person.functions ?? [])
+      .filter((link) => (
+        link.is_active !== false && link.function !== item.id
+      ))
+      .map((link) => ({
+        function: link.function,
+        is_primary: Boolean(link.is_primary),
+        in_rotation: link.in_rotation !== false,
+      }));
+    schedulingApi
+      .updateCollaborator(person.id, { functions })
+      .then(() => {
+        setNotice(
+          t.scheduling.functionPersonRemoved
+            .replace('{name}', personName)
+            .replace('{function}', item.name),
+        );
+        onChanged();
+      })
+      .catch((requestError) => {
+        setError(toSchedulingApiError(requestError).detail);
+      })
+      .finally(() => setPersonActionSavingId(null));
   };
 
   const renderFunctionRow = (item: SchedulingDepartmentFunction) => {
@@ -552,93 +586,93 @@ export default function DepartmentStructureCard({
               </Text>
             ) : null}
             {people.length > 0 ? (
-              Boolean(item.used_in_activities)
-              && item.rotation_enabled !== false ? (
-                <div
-                  className="sched-rotation-row"
-                  data-testid={`function-rotation-row-${item.id}`}
-                >
-                  <span className="sched-rotation-label">
-                    {t.scheduling.rotationParticipantsLabel}
-                  </span>
-                  {people.map((person) => {
-                    const personName = person.name
-                      || person.manual_name
-                      || '';
-                    const link = (person.functions ?? []).find(
-                      (candidate) => candidate.function === item.id
-                        && candidate.is_active !== false,
-                    );
-                    const inRotation = link?.in_rotation !== false;
-                    const editable = canManageDepartment
-                      || (person.team != null
-                        && managedTeamIds.includes(person.team));
-                    if (!editable) {
-                      return (
-                        <span
-                          key={person.id}
-                          className="sched-rotation-chip sched-rotation-chip--static"
-                        >
-                          <Avatar
-                            size={22}
-                            radius="xl"
-                            src={person.photo_url || undefined}
-                            name={personName}
-                            alt=""
-                            aria-hidden="true"
-                          />
-                          <span>{personName}</span>
-                        </span>
-                      );
-                    }
-                    return (
-                      <button
-                        key={person.id}
-                        type="button"
-                        className="sched-rotation-chip"
-                        aria-pressed={inRotation}
-                        aria-label={
-                          `${t.scheduling.rotationParticipantsLabel}: `
-                          + personName
-                        }
-                        disabled={saving || rotationSavingId === person.id}
-                        onClick={() => toggleRotation(
-                          item, person, !inRotation,
-                        )}
-                      >
+              <ul
+                className="sched-function-people"
+                data-testid={`function-people-${item.id}`}
+              >
+                {people.map((person) => {
+                  const personName = person.name
+                    || person.manual_name
+                    || '';
+                  const link = (person.functions ?? []).find(
+                    (candidate) => candidate.function === item.id
+                      && candidate.is_active !== false,
+                  );
+                  const inRotation = link?.in_rotation !== false;
+                  const rotationActive = Boolean(item.used_in_activities)
+                    && item.rotation_enabled !== false;
+                  const editable = canManageDepartment
+                    || (person.team != null
+                      && managedTeamIds.includes(person.team));
+                  return (
+                    <li
+                      key={person.id}
+                      className="sched-function-person"
+                      data-testid={`function-person-${item.id}-${person.id}`}
+                    >
+                      <span className="sched-function-person-id">
                         <Avatar
-                          size={22}
+                          size={28}
                           radius="xl"
                           src={person.photo_url || undefined}
                           name={personName}
                           alt=""
                           aria-hidden="true"
                         />
-                        <span>{personName}</span>
-                        <IconCheck size={14} aria-hidden="true" />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Group gap={6} wrap="wrap">
-                  {people.map((person) => (
-                    <Group key={person.id} gap={4} wrap="nowrap">
-                      <Avatar
-                        size={24}
-                        radius="xl"
-                        src={person.photo_url || undefined}
-                        name={person.name || person.manual_name || ''}
-                        alt=""
-                        aria-hidden="true"
-                      />
-                      <Text size="xs" c="dimmed">
-                        {person.name || person.manual_name}
-                      </Text>
-                    </Group>
-                  ))}
-                </Group>
-              )
+                        <Text size="sm" fw={500}>
+                          {personName}
+                        </Text>
+                      </span>
+                      {editable ? (
+                        <span className="sched-function-person-actions">
+                          {rotationActive ? (
+                            <button
+                              type="button"
+                              className="sched-rotation-chip"
+                              aria-pressed={inRotation}
+                              aria-label={
+                                `${t.scheduling.rotationParticipantsLabel}: `
+                                + personName
+                              }
+                              disabled={
+                                saving
+                                || personActionSavingId === person.id
+                              }
+                              onClick={() => toggleRotation(
+                                item, person, !inRotation,
+                              )}
+                            >
+                              <IconCheck size={14} aria-hidden="true" />
+                              <span>
+                                {t.scheduling.rotationParticipantsLabel}
+                              </span>
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="sched-btn sched-btn--ghost sched-btn--sm sched-btn--danger-ghost"
+                            aria-label={
+                              t.scheduling.functionRemovePersonAria
+                                .replace('{name}', personName)
+                                .replace('{function}', item.name)
+                            }
+                            disabled={
+                              saving || personActionSavingId === person.id
+                            }
+                            onClick={() => removePersonFromFunction(
+                              item, person,
+                            )}
+                            style={{ minHeight: 48 }}
+                          >
+                            <IconX size={14} aria-hidden="true" />
+                            {t.scheduling.functionRemovePersonAction}
+                          </button>
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
               <Text size="xs" c="dimmed">
                 {t.scheduling.noPeopleInFunction}

@@ -872,6 +872,86 @@ describe('página do departamento', () => {
     ).toBeTruthy();
     expect(apiMocks.getDepartment).toHaveBeenCalledTimes(2);
   });
+
+  it('lista pessoas da função uma por linha e remove direto na Estrutura', async () => {
+    apiMocks.getDepartment.mockResolvedValue({
+      ...schedulingDepartmentDetailFixture,
+      functions: [
+        {
+          id: 10,
+          department: 1,
+          team: 2,
+          name: 'Fotografia',
+          is_active: true,
+          sort_order: 0,
+          used_in_activities: true,
+          default_required_count: 2,
+          rotation_enabled: true,
+        },
+        {
+          id: 11,
+          department: 1,
+          team: null,
+          name: 'Mesa de som',
+          is_active: true,
+          sort_order: 1,
+          used_in_activities: false,
+          default_required_count: 1,
+          rotation_enabled: true,
+        },
+      ],
+      collaborators: [
+        {
+          ...schedulingCollaboratorFixture,
+          functions: [
+            { function: 10, is_primary: true, in_rotation: true },
+            { function: 11, is_primary: false, in_rotation: false },
+          ],
+        },
+        {
+          id: 8,
+          department: 1,
+          member: 43,
+          name: 'Outra Pessoa Fictícia',
+          source: 'MEMBER',
+          has_account: true,
+          is_active: true,
+          photo_url: null,
+          functions: [
+            { function: 10, is_primary: true, in_rotation: false },
+          ],
+        },
+      ],
+    });
+
+    renderWithProviders(<EscalaDepartamentoPage />);
+    await screen.findByRole('heading', { name: /Mídia Fictícia/i });
+    fireEvent.click(screen.getByRole('tab', { name: /estrutura/i }));
+    const list = await screen.findByTestId('function-people-10');
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('Pessoa Fictícia')).toBeTruthy();
+    expect(within(rows[1]).getByText('Outra Pessoa Fictícia')).toBeTruthy();
+    expect(within(rows[1]).getByRole('button', {
+      name: 'Participa do rodízio: Outra Pessoa Fictícia',
+    }).getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(within(rows[0]).getByRole('button', {
+      name: 'Remover Pessoa Fictícia de Fotografia',
+    }));
+    await waitFor(() => expect(apiMocks.updateCollaborator).toHaveBeenCalledWith(
+      7,
+      {
+        functions: [
+          { function: 11, is_primary: false, in_rotation: false },
+        ],
+      },
+    ));
+    expect(
+      await screen.findByText('Pessoa Fictícia saiu de Fotografia.'),
+    ).toBeTruthy();
+    expect(apiMocks.getDepartment).toHaveBeenCalledTimes(2);
+  });
 });
 
 

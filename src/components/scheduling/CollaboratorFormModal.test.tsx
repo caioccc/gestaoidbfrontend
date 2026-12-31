@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingDepartmentDetailFixture } from '../../test/schedulingFixtures';
 
@@ -138,6 +138,50 @@ describe('CollaboratorFormModal', () => {
 
     expect(screen.getByText('Editar pessoa')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
+  });
+
+  it('mostra foto e nome da pessoa sendo editada', () => {
+    renderWithProviders(
+      <CollaboratorFormModal
+        opened
+        onClose={vi.fn()}
+        department={schedulingDepartmentDetailFixture}
+        collaborator={schedulingDepartmentDetailFixture.collaborators![0]}
+      />,
+    );
+
+    const identity = screen.getByTestId('collaborator-edit-identity');
+    expect(within(identity).getByText('Pessoa Fictícia')).toBeTruthy();
+    expect(within(identity).getByTestId('collaborator-edit-avatar'))
+      .toBeTruthy();
+  });
+
+  it('mostra nome e cadastro manual na identidade ao editar pessoa manual', () => {
+    renderWithProviders(
+      <CollaboratorFormModal
+        opened
+        onClose={vi.fn()}
+        department={schedulingDepartmentDetailFixture}
+        collaborator={{
+          id: 9,
+          department: 1,
+          member: null,
+          manual_name: 'Pessoa Manual Fictícia',
+          manual_phone: '',
+          source: 'MANUAL',
+          has_account: false,
+          is_active: true,
+          photo_url: null,
+          functions: [],
+        }}
+      />,
+    );
+
+    const identity = screen.getByTestId('collaborator-edit-identity');
+    expect(within(identity).getByText('Pessoa Manual Fictícia')).toBeTruthy();
+    expect(within(identity).getByText('Cadastro manual')).toBeTruthy();
+    expect(within(identity).getByTestId('collaborator-edit-avatar'))
+      .toBeTruthy();
   });
 
   it('permite o cadastro manual excepcional com nome e telefone', async () => {

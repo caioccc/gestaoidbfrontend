@@ -2573,25 +2573,45 @@ main:has(.scheduling-surface) {
   border-top: 1px solid var(--line);
 }
 
-.sched-rotation-row {
+.sched-function-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding-top: 2px;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
 }
 
-.sched-rotation-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
+.sched-function-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.sched-function-person-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sched-function-person-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .sched-rotation-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px 4px 4px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
@@ -2617,12 +2637,6 @@ main:has(.scheduling-surface) {
 
 .sched-rotation-chip[aria-pressed="false"] svg {
   opacity: 0.3;
-}
-
-.sched-rotation-chip--static {
-  cursor: default;
-  background: var(--surface-2);
-  color: var(--muted);
 }
 
 .sched-rotation-chip:focus-visible {

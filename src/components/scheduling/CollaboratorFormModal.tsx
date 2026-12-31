@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Divider,
@@ -47,6 +48,9 @@ export default function CollaboratorFormModal({
 }: CollaboratorFormModalProps) {
   const { t } = useLanguage();
   const editing = collaborator !== null;
+  const editingName = collaborator
+    ? (collaborator.name || collaborator.manual_name || '')
+    : '';
   const [mode, setMode] = useState<'member' | 'manual'>('member');
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
@@ -274,6 +278,37 @@ export default function CollaboratorFormModal({
       closeButtonProps={{ 'aria-label': t.scheduling.exportClose }}
     >
       <Stack gap="md">
+        {editing && collaborator ? (
+          <Group
+            gap="sm"
+            align="center"
+            wrap="nowrap"
+            data-testid="collaborator-edit-identity"
+          >
+            <Avatar
+              size={50}
+              radius="xl"
+              src={collaborator.photo_url || undefined}
+              name={editingName}
+              alt=""
+              aria-hidden="true"
+              data-testid="collaborator-edit-avatar"
+            />
+            <Stack gap={2} style={{ minWidth: 0 }}>
+              <Group gap={6} wrap="wrap" align="center">
+                <Text fw={600} size="md">
+                  {editingName}
+                </Text>
+                {collaborator.source === 'MANUAL' ? (
+                  <Badge size="xs" variant="light" color="orange">
+                    {t.scheduling.manualRegistration}
+                  </Badge>
+                ) : null}
+              </Group>
+            </Stack>
+          </Group>
+        ) : null}
+
         {!editing ? (
           <SegmentedControl
             value={mode}
@@ -377,20 +412,9 @@ export default function CollaboratorFormModal({
         ) : null}
 
         {editing && collaborator?.source === 'MANUAL' ? (
-          <Stack gap="sm">
-            <TextInput
-              label={t.scheduling.collaboratorName}
-              value={manualName}
-              onChange={(event) => setManualName(event.currentTarget.value)}
-              required
-              size="md"
-              styles={{ input: { minHeight: 48 } }}
-              disabled
-            />
-            <Text size="xs" c="dimmed">
-              {t.scheduling.collaboratorPhone}: {collaborator.manual_phone}
-            </Text>
-          </Stack>
+          <Text size="sm" c="dimmed">
+            {t.scheduling.collaboratorPhone}: {collaborator.manual_phone}
+          </Text>
         ) : null}
 
         {fixedTeamId != null ? (
