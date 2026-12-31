@@ -161,8 +161,8 @@ describe('página Escalas (igreja)', () => {
       container.querySelectorAll('.sched-compact-list a'),
     ).map((link) => link.getAttribute('aria-label'));
     expect(compactLinks).toEqual([
-      'Ver escala: Culto da Noite Fictício',
       'Ver atividade: Aviso Geral Fictício',
+      'Ver escala: Culto da Noite Fictício',
     ]);
 
     fireEvent.click(screen.getByText('Precisam de atenção'));
@@ -753,12 +753,53 @@ describe('atividades já realizadas na agenda (decisão 2026-12-30)', () => {
     expect(screen.queryByText(/Ciência registrada/i)).toBeNull();
     const compact = screen.getByRole('link', {
       name: /ver escala: culto da manhã fictício/i,
-    });
+    }).closest('.sched-compact-item') as HTMLElement;
     expect(compact.textContent).toContain('Falta 1 confirmação');
     expect(compact.textContent).toContain(
       'Esta atividade já aconteceu; o registro fica somente para consulta.',
     );
     expect(compact.textContent).not.toContain('Liderança Fictícia');
+    expect(screen.getByRole('button', {
+      name: /ver detalhes: culto da manhã fictício/i,
+    })).toBeTruthy();
+  });
+
+  it('expande os detalhes de uma atividade já realizada na própria listagem', async () => {
+    apiMocks.overview.mockResolvedValue({
+      ...OVERVIEW,
+      summary: { activities: 1, attention: 0, ready: 0 },
+      activities: [{
+        ...schedulingPendingActivityFixture,
+        has_occurred: true,
+        pending_acknowledgment: null,
+        can_acknowledge_pending: false,
+      }],
+    });
+    renderWithProviders(<EscalasPage />);
+
+    const toggle = await screen.findByRole('button', {
+      name: /ver detalhes: culto da manhã fictício/i,
+    });
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', {
+      name: /ocultar detalhes: culto da manhã fictício/i,
+    })).toBeTruthy();
+    const details = document.getElementById(
+      'compact-details-102',
+    ) as HTMLElement;
+    expect(details).toBeTruthy();
+    expect(within(details).getByText('Departamentos')).toBeTruthy();
+    expect(within(details).getByText('Apoio')).toBeTruthy();
+    expect(within(details).getAllByText('Pessoa Fictícia 3').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', {
+      name: /ocultar detalhes: culto da manhã fictício/i,
+    }));
+    expect(document.getElementById('compact-details-102')).toBeNull();
   });
 
   it('mostra a nota de consulta quando a atividade já aconteceu sem ciência', async () => {
@@ -774,9 +815,9 @@ describe('atividades já realizadas na agenda (decisão 2026-12-30)', () => {
     });
     renderWithProviders(<EscalasPage />);
 
-    const compact = await screen.findByRole('link', {
+    const compact = (await screen.findByRole('link', {
       name: /ver escala: culto da manhã fictício/i,
-    });
+    })).closest('.sched-compact-item') as HTMLElement;
     expect(compact.textContent).toContain(
       'Esta atividade já aconteceu; o registro fica somente para consulta.',
     );

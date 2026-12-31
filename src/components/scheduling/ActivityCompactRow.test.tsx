@@ -1,7 +1,11 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import {
+  schedulingActivityFixture,
+  schedulingNoScaleActivityFixture,
+} from '../../test/schedulingFixtures';
 
 vi.mock('next/link', async () => {
   const ReactModule = await import('react');
@@ -28,6 +32,7 @@ describe('ActivityCompactRow', () => {
         dateLabel="Seg, 14/12 · 19:30"
         title="Culto da Noite"
         status="READY"
+        activity={{ ...schedulingActivityFixture, title: 'Culto da Noite' }}
       />,
     );
 
@@ -35,10 +40,13 @@ describe('ActivityCompactRow', () => {
     expect(screen.getByText('Culto da Noite')).toBeTruthy();
     expect(screen.getByText('Escala completa')).toBeTruthy();
     const link = screen.getByRole('link', {
-      name: 'Ver atividade: Culto da Noite',
+      name: 'Ver escala: Culto da Noite',
     });
     expect(link.getAttribute('href')).toBe('/escalas/atividade/101');
-    expect(container.querySelector('svg.tabler-icon-chevron-right')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Ver detalhes: Culto da Noite' }),
+    ).toBeTruthy();
+    expect(container.querySelector('.sched-compact-row')).toBeTruthy();
     expect(screen.queryByText(/Na igreja/i)).toBeNull();
   });
 
@@ -50,6 +58,10 @@ describe('ActivityCompactRow', () => {
         title="Ensaio do Coral"
         status="NO_SCALE"
         subline="Na igreja: falta 1 confirmação em Mídia (Câmera)."
+        activity={{
+          ...schedulingNoScaleActivityFixture,
+          title: 'Ensaio do Coral',
+        }}
       />,
     );
 
@@ -67,6 +79,7 @@ describe('ActivityCompactRow', () => {
         title="Culto da Noite"
         status="READY"
         actionLabel="Ver escala: Culto da Noite"
+        activity={schedulingActivityFixture}
       />,
     );
 
@@ -82,6 +95,7 @@ describe('ActivityCompactRow', () => {
         dateLabel="Seg, 14/12 · 19:30"
         title="Culto da Noite"
         status="READY"
+        activity={schedulingActivityFixture}
       />,
     );
 
@@ -93,5 +107,42 @@ describe('ActivityCompactRow', () => {
     expect(status).not.toBe(status.toLocaleUpperCase('pt-BR'));
     expect(`${title} ${status}`).not.toMatch(/\d+\s*\/\s*\d+/);
     expect(`${title} ${status}`).not.toMatch(/\d+\s+confirmadas/i);
+  });
+
+  it('expande e contrai os detalhes no próprio local sem abrir a atividade', () => {
+    renderWithProviders(
+      <ActivityCompactRow
+        href="/escalas/atividade/101"
+        dateLabel="Dom, 13/12 · 18:30"
+        title="Culto da Noite Fictício"
+        status="READY"
+        activity={schedulingActivityFixture}
+      />,
+    );
+
+    expect(screen.queryByText('Fotografia')).toBeNull();
+    const toggle = screen.getByRole('button', {
+      name: 'Ver detalhes: Culto da Noite Fictício',
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      screen.getByRole('button', {
+        name: 'Ocultar detalhes: Culto da Noite Fictício',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Fotografia')).toBeTruthy();
+    expect(screen.getAllByText('Pessoa Fictícia 1').length)
+      .toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('link', {
+      name: 'Ver escala: Culto da Noite Fictício',
+    })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Ocultar detalhes: Culto da Noite Fictício',
+    }));
+    expect(screen.queryByText('Fotografia')).toBeNull();
   });
 });

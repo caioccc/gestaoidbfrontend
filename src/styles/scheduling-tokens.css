@@ -566,6 +566,12 @@ main:has(.scheduling-surface) {
 }
 
 /* ---------- ActivityCompactRow ---------- */
+.sched-compact-item {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
 .sched-compact-row {
   display: flex;
   align-items: center;
@@ -573,15 +579,37 @@ main:has(.scheduling-surface) {
   flex-wrap: wrap;
   min-height: 48px;
   padding: 11px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
   color: var(--ink);
-  text-decoration: none;
 }
 
-.sched-compact-row:hover {
+.sched-compact-item:hover {
   background: var(--surface-2);
+}
+
+.sched-compact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.sched-compact-details {
+  padding: 0 16px 12px;
+}
+
+.sched-embedded-details .sched-card-body {
+  padding: 0 0 4px;
+}
+
+.sched-embedded-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sched-embedded-meta .sched-meta {
+  margin: 0;
 }
 
 .sched-compact-date {
@@ -1837,14 +1865,19 @@ main:has(.scheduling-surface) {
   overflow: hidden;
 }
 
-.sched-compact-list .sched-compact-row {
+.sched-compact-list .sched-compact-item {
   border: 0;
   border-radius: 0;
   border-top: 1px solid var(--line);
+  background: transparent;
 }
 
-.sched-compact-list .sched-compact-row:first-child {
+.sched-compact-list .sched-compact-item:first-child {
   border-top: 0;
+}
+
+.sched-compact-list .sched-compact-item:hover {
+  background: var(--surface-2);
 }
 
 .sched-calendar-layout {
@@ -3195,6 +3228,87 @@ main:has(.scheduling-surface) {
     min-width: 0;
     overflow-wrap: anywhere;
   }
+}
+
+.sched-image-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.sched-image-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sched-image-activity-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.sched-image-activity-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.sched-image-activity-option:first-child {
+  border-top: 0;
+}
+
+.sched-image-activity-option input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+
+.sched-image-activity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sched-image-activity-date {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sched-image-activity-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sched-image-empty {
+  width: 100%;
+  max-width: 380px;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  text-align: center;
 }
 
 /* Motivo da ausência no diálogo (US5) */

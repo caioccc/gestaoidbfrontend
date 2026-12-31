@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { schedulingExportPreviewFixture } from '../../test/schedulingFixtures';
 
@@ -162,20 +162,59 @@ describe('MonthlyScaleImage', () => {
     expect(screen.queryByText(/O Senhor é meu pastor/)).toBeNull();
   });
 
-  it('indica quantas atividades ficaram fora do recorte de dez', () => {
+  it('deixa escolher quais atividades entram na imagem e avisa quando nenhuma está selecionada', () => {
     const activity = schedulingExportPreviewFixture.activities[0];
-    renderWithProviders(
-      <MonthlyScaleImage
-        preview={{
-          ...schedulingExportPreviewFixture,
-          activities: Array.from({ length: 11 }, (_, index) => ({
-            ...activity,
-            id: index + 1,
-          })),
-        }}
-      />,
-    );
+    const preview = {
+      ...schedulingExportPreviewFixture,
+      activities: [1, 2, 3].map((id) => ({
+        ...activity,
+        id,
+        title: `Atividade Fictícia ${id}`,
+      })),
+    };
+    renderWithProviders(<MonthlyScaleImage preview={preview} />);
 
-    expect(screen.getByText('+1 atividade')).toBeTruthy();
+    const first = screen.getByRole('checkbox', {
+      name: 'Atividade Fictícia 1',
+    }) as HTMLInputElement;
+    const second = screen.getByRole('checkbox', {
+      name: 'Atividade Fictícia 2',
+    }) as HTMLInputElement;
+    expect(first.checked).toBe(true);
+    expect(second.checked).toBe(false);
+    expect(
+      within(screen.getByTestId('monthly-scale-image'))
+        .getByText('Atividade Fictícia 1'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('monthly-scale-image'))
+        .queryByText('Atividade Fictícia 2'),
+    ).toBeNull();
+
+    fireEvent.click(second);
+    expect(second.checked).toBe(true);
+    expect(
+      within(screen.getByTestId('monthly-scale-image'))
+        .getByText('Atividade Fictícia 2'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar todas' }));
+    expect(
+      (screen.getByRole('checkbox', {
+        name: 'Atividade Fictícia 3',
+      }) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+    expect(first.checked).toBe(false);
+    expect(
+      screen.getByText(
+        'Selecione ao menos uma atividade para gerar a imagem.',
+      ),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /baixar imagem/i }) as
+        HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 });

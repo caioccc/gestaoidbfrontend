@@ -178,6 +178,18 @@ export default function EscalasPage() {
   const visibleActivities = activityFilter === 'attention'
     ? orderedActivities.filter(isAttentionStatus)
     : orderedActivities;
+  // Na lista compacta (atividades prontas, sem escala ou já realizadas),
+  // mostrar as mais recentes primeiro; pendências continuam no topo.
+  const compactListActivities = useMemo(
+    () => visibleActivities
+      .filter((activity) => (
+        !isAttentionStatus(activity)
+        && !isAcknowledgedPending(activity)
+      ))
+      .slice()
+      .reverse(),
+    [visibleActivities],
+  );
   const attentionCount = attentionActivities.length;
   const attentionTitle = attentionCount > 0
     ? `${attentionCount} ${
@@ -482,21 +494,13 @@ export default function EscalasPage() {
                           onPendingAcknowledgmentUpdated={reload}
                         />
                       ))}
-                    {visibleActivities
-                      .filter((activity) => (
-                        !isAttentionStatus(activity)
-                        && !isAcknowledgedPending(activity)
-                      ))
-                      .length > 0 ? (
+                    {compactListActivities.length > 0 ? (
                       <div className="sched-compact-list">
-                        {visibleActivities
-                          .filter((activity) => (
-                            !isAttentionStatus(activity)
-                            && !isAcknowledgedPending(activity)
-                          ))
+                        {compactListActivities
                           .map((activity) => (
                             <ActivityCompactRow
                               key={activity.id}
+                              activity={activity}
                               href={`/escalas/atividade/${activity.id}`}
                               dateLabel={formatActivityDate(
                                 activity.date,

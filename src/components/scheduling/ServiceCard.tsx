@@ -33,6 +33,8 @@ interface ServiceCardProps {
    * para "Escala completa".
    */
   defaultExpanded?: boolean;
+  /** Renderiza só o corpo de detalhes, sem cabeçalho/rodapé (lista compacta). */
+  embedded?: boolean;
   /** Confirmação em um toque na própria lista de pessoas/unidades. */
   onConfirmPerson?: (participationId: number, name: string) => void;
   confirmBusyParticipation?: number | null;
@@ -71,6 +73,7 @@ function unitStatusKey(status: string, state: string): StatusKey {
 export default function ServiceCard({
   activity,
   defaultExpanded,
+  embedded = false,
   onConfirmPerson,
   confirmBusyParticipation,
   onConfirmGroupAssignment,
@@ -81,8 +84,11 @@ export default function ServiceCard({
 }: ServiceCardProps) {
   const { t } = useLanguage();
   const isReady = activity.requires_scale && activity.status === 'READY';
-  const [expanded, setExpanded] = useState(defaultExpanded ?? !isReady);
-  const compact = isReady && !expanded;
+  const [expandedState, setExpandedState] = useState(
+    defaultExpanded ?? !isReady,
+  );
+  const expanded = embedded || expandedState;
+  const compact = !embedded && isReady && !expandedState;
   const activeAck = Boolean(activity.pending_acknowledgment?.active);
   const attention = !activeAck && (
     activity.status === 'OPEN_SLOTS'
@@ -434,7 +440,7 @@ export default function ServiceCard({
     );
   };
 
-  const canToggle = isReady || attention || activeAck;
+  const canToggle = !embedded && (isReady || attention || activeAck);
   const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
     if (!canToggle) return;
     const target = event.target as Node | null;
@@ -449,74 +455,17 @@ export default function ServiceCard({
     ) {
       return;
     }
-    setExpanded((value) => !value);
+    setExpandedState((value) => !value);
   };
 
-  return (
-    <article
-      id={`service-card-${activity.id}`}
-      className={`sched-card${
-        !activeAck && (attention || !compact)
-          ? ' sched-card--attention'
-          : ''
-      }${attention || activeAck ? '' : ' sched-card--plain'}`}
-      aria-label={activity.title}
-      onClick={handleCardClick}
-      style={{ cursor: canToggle ? 'pointer' : undefined }}
-    >
-      <div className="sched-card-head">
-        {compact ? null : (
-          <div className="sched-date-anchor" aria-hidden="true">
-            <span className="sched-date-wd">{weekdayShort}</span>
-            <span className="sched-date-day">{dayNumber}</span>
-            <span className="sched-date-mo">{monthShort}</span>
-          </div>
-        )}
-        <div className="sched-ac-titles">
-          {compact ? (
-            <p className="sched-meta" style={{ marginTop: 0 }}>
-              {kicker}
-            </p>
-          ) : (
-            <p className="sched-meta" style={{ marginTop: 0 }}>
-              {activity.start_time ? (
-                <>
-                  <span>{activity.start_time.slice(0, 5)}</span>
-                  <span className="sched-meta-sep" aria-hidden="true">·</span>
-                </>
-              ) : null}
-              {activity.category ? (
-                <>
-                  <span>{activity.category}</span>
-                  {activity.location ? (
-                    <span className="sched-meta-sep" aria-hidden="true">·</span>
-                  ) : null}
-                </>
-              ) : null}
-              {activity.location ? <span>{activity.location}</span> : null}
-            </p>
-          )}
-          <h3 className="sched-card-title">{activity.title}</h3>
-        </div>
-        {effectiveStatus === 'SCALE_NOT_MOUNTED' ? (
-          <StatusBadge status="SCALE_NOT_MOUNTED" size="md" />
-        ) : (
-          <StatusBadge
-            status={effectiveStatus}
-            size={compact ? 'sm' : 'lg'}
-            missingCount={missingTotal || undefined}
-            pendingCount={pendingTotal || undefined}
-          />
-        )}
-      </div>
-
+  const body = (
       <div
         className="sched-card-body"
         id={`service-card-body-${activity.id}`}
       >
-        {activity.pending_acknowledgment
+        {!embedded && (activity.pending_acknowledgment
           || (activity.can_acknowledge_pending
-            && !activity.has_occurred) ? (
+            && !activity.has_occurred)) ? (
             <PendingAcknowledgmentPanel
               activityId={activity.id}
               pending={activity.pending_acknowledgment}
@@ -527,6 +476,29 @@ export default function ServiceCard({
               onUpdated={() => onPendingAcknowledgmentUpdated?.()}
             />
           ) : null}
+        {embedded && (
+          !activity.requires_scale
+          || Boolean(activity.location)
+          || Boolean(activity.description)
+        ) ? (
+          <div className="sched-embedded-meta">
+            {!activity.requires_scale ? (
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {t.scheduling.statusNoScale}
+              </p>
+            ) : null}
+            {activity.location ? (
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {activity.location}
+              </p>
+            ) : null}
+            {activity.description ? (
+              <p className="sched-meta" style={{ margin: 0 }}>
+                {activity.description}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {compact && activity.departments.length > 0 ? (
           <p className="sched-meta" style={{ marginTop: 0 }}>
             {activity.departments
@@ -754,6 +726,75 @@ export default function ServiceCard({
           </ul>
         ) : null}
       </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="sched-embedded-details">
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <article
+      id={`service-card-${activity.id}`}
+      className={`sched-card${
+        !activeAck && (attention || !compact)
+          ? ' sched-card--attention'
+          : ''
+      }${attention || activeAck ? '' : ' sched-card--plain'}`}
+      aria-label={activity.title}
+      onClick={handleCardClick}
+      style={{ cursor: canToggle ? 'pointer' : undefined }}
+    >
+      <div className="sched-card-head">
+        {compact ? null : (
+          <div className="sched-date-anchor" aria-hidden="true">
+            <span className="sched-date-wd">{weekdayShort}</span>
+            <span className="sched-date-day">{dayNumber}</span>
+            <span className="sched-date-mo">{monthShort}</span>
+          </div>
+        )}
+        <div className="sched-ac-titles">
+          {compact ? (
+            <p className="sched-meta" style={{ marginTop: 0 }}>
+              {kicker}
+            </p>
+          ) : (
+            <p className="sched-meta" style={{ marginTop: 0 }}>
+              {activity.start_time ? (
+                <>
+                  <span>{activity.start_time.slice(0, 5)}</span>
+                  <span className="sched-meta-sep" aria-hidden="true">·</span>
+                </>
+              ) : null}
+              {activity.category ? (
+                <>
+                  <span>{activity.category}</span>
+                  {activity.location ? (
+                    <span className="sched-meta-sep" aria-hidden="true">·</span>
+                  ) : null}
+                </>
+              ) : null}
+              {activity.location ? <span>{activity.location}</span> : null}
+            </p>
+          )}
+          <h3 className="sched-card-title">{activity.title}</h3>
+        </div>
+        {effectiveStatus === 'SCALE_NOT_MOUNTED' ? (
+          <StatusBadge status="SCALE_NOT_MOUNTED" size="md" />
+        ) : (
+          <StatusBadge
+            status={effectiveStatus}
+            size={compact ? 'sm' : 'lg'}
+            missingCount={missingTotal || undefined}
+            pendingCount={pendingTotal || undefined}
+          />
+        )}
+      </div>
+
+      {body}
 
       <div className="sched-card-foot">
         <span className="sched-card-foot-note">
@@ -768,7 +809,7 @@ export default function ServiceCard({
             <button
               type="button"
               className="sched-btn sched-btn--ghost"
-              onClick={() => setExpanded((value) => !value)}
+              onClick={() => setExpandedState((value) => !value)}
               aria-expanded={expanded}
               aria-controls={`service-card-body-${activity.id}`}
               aria-label={`${

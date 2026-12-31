@@ -563,6 +563,7 @@ export default function EscalaDepartamentoPage() {
                                     (activity) => (
                                       <ActivityCompactRow
                                         key={activity.id}
+                                        activity={activity}
                                         href={
                                           `/escalas/atividade/${activity.id}`
                                           + `?from=department:${departmentId}`

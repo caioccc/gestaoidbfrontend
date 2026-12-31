@@ -1202,7 +1202,7 @@ describe('página do departamento para liderança de grupo', () => {
 });
 
 describe('atividades já realizadas no departamento', () => {
-  it('não mostra cobrança, expansão, edição ou ações para atividades que já aconteceram', async () => {
+  it('não mostra cobrança, edição ou ações para atividades que já aconteceram, mas permite expandir detalhes', async () => {
     const occurred = {
       ...schedulingOverviewFixture.activities[0],
       has_occurred: true,
@@ -1256,8 +1256,24 @@ describe('atividades já realizadas no departamento', () => {
     expect(link.getAttribute('href')).toBe(
       '/escalas/atividade/101?from=department:1',
     );
-    expect(link.textContent).toContain('Falta 1 pessoa');
-    expect(link.textContent).not.toContain('Ciência registrada');
+    const compactItem = link.closest('.sched-compact-item') as HTMLElement;
+    expect(compactItem.textContent).toContain('Falta 1 pessoa');
+    expect(compactItem.textContent).not.toContain('Ciência registrada');
+
+    const toggle = screen.getByRole('button', {
+      name: /ver detalhes: culto da noite fictício/i,
+    });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      screen.getByRole('button', {
+        name: /ocultar detalhes: culto da noite fictício/i,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/pode completar|Escalar pessoa|Editar escala/i),
+    ).toBeNull();
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 });
 
